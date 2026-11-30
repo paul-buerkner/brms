@@ -69,8 +69,9 @@ Indicating whether to return predicted values in the original
 order (\code{FALSE}; default) or in the order of the
 time series (\code{TRUE}).}
 
-\item{...}{Further arguments passed to \code{\link{prepare_predictions}}
-that control several aspects of data validation and prediction.}
+\item{...}{Further arguments passed to \code{\link{prepare_predictions}}.
+For Cox models, these include \code{horizon} and \code{nodes}; see
+Details in \code{\link{posterior_epred.brmsfit}}.}
 }
 \description{
 Compute posterior draws of the linear predictor, that is draws before

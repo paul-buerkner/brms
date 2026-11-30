@@ -22,17 +22,16 @@
 #'   Details in \code{\link{posterior_epred.brmsfit}}.
 #'
 #' @details For Cox response predictions, supply a finite nonnegative
-#'   \code{horizon} through \code{...}. Predictions return restricted mean
-#'   survival time \eqn{E[\min(T, horizon)]}, where \eqn{T} is event time,
-#'   rather than the unrestricted mean. No horizon is chosen implicitly.
-#'   \code{nodes} controls the number of Gauss-Legendre nodes per integration
-#'   panel (default 64). This calculation requires \pkg{statmod}.
-#'   These controls are ignored for other families and parameter predictions.
-#'
-#'   When reusing a prepared prediction object, supply \code{horizon} and
-#'   \code{nodes} to \code{\link{prepare_predictions}}, not to subsequent
-#'   \code{posterior_epred} calls. Further arguments cannot be supplied to
-#'   \code{posterior_epred} for an already prepared object.
+#'   \code{horizon} through \code{...}. Predictions return the
+#'   restricted mean survival time \eqn{E[\min(T, horizon)]}, where
+#'   \eqn{T} is the event time, rather than the unrestricted mean. No
+#'   horizon is chosen implicitly.  The involved numerical integration
+#'   uses fixed node Gauss-Legendre quadrature with a default of 64
+#'   nodes between cut points defined by the spline knots of the
+#'   basis, boundaries and truncation bounds. The number of nodes can
+#'   be controlled with the \code{nodes} argument. No error
+#'   estimatation is performed, which can assessed by comparing
+#'   results with different node counts.
 #'
 #' @return An \code{array} of draws. For
 #'   categorical and ordinal models, the output is an S x N x C array.

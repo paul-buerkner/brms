@@ -125,9 +125,7 @@ upper boundary: \code{"constant"} (default), \code{"loglinear"}, or
 
 \item{...}{Further arguments passed to \code{\link{validate_newdata}}.
 For Cox models, also accepts \code{horizon = NULL} and \code{nodes = 64},
-stored for restricted mean survival time predictions. A horizon is
-required only when computing restricted mean survival time; see
-\code{\link{posterior_epred.brmsfit}}.}
+stored for restricted mean survival time predictions.}
 }
 \value{
 An object of class \code{'brmsprep'} or \code{'mvbrmsprep'},
