@@ -276,14 +276,11 @@ pairs.brmsfit <- function(x, pars = NA, variable = NULL, regex = FALSE,
 #' See \code{\link[bayesplot:theme_default]{theme_default}}
 #' for a complete documentation.
 #'
-#' @name theme_default
-#'
 #' @param base_size base font size
 #' @param base_family base font family
 #'
 #' @return A \code{theme} object used in \pkg{ggplot2} graphics.
 #'
 #' @importFrom bayesplot theme_default
-#' @export theme_default
-NULL
-
+#' @export
+theme_default <- bayesplot::theme_default

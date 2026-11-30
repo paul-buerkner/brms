@@ -3,6 +3,12 @@
 \name{theme_default}
 \alias{theme_default}
 \title{Default \pkg{bayesplot} Theme for \pkg{ggplot2} Graphics}
+\usage{
+theme_default(
+  base_size = getOption("bayesplot.base_size", 12),
+  base_family = getOption("bayesplot.base_family", "serif")
+)
+}
 \arguments{
 \item{base_size}{base font size}
 
