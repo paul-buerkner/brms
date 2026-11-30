@@ -68,8 +68,8 @@ fit <- brm(x ~ arma(p = 2, q = 1), data = LakeHuron)
 #> 
 #> SAMPLING FOR MODEL 'anon_model' NOW (CHAIN 1).
 #> Chain 1: 
-#> Chain 1: Gradient evaluation took 2.8e-05 seconds
-#> Chain 1: 1000 transitions using 10 leapfrog steps per transition would take 0.28 seconds.
+#> Chain 1: Gradient evaluation took 5e-05 seconds
+#> Chain 1: 1000 transitions using 10 leapfrog steps per transition would take 0.5 seconds.
 #> Chain 1: Adjust your expectations accordingly!
 #> Chain 1: 
 #> Chain 1: 
@@ -86,15 +86,15 @@ fit <- brm(x ~ arma(p = 2, q = 1), data = LakeHuron)
 #> Chain 1: Iteration: 1800 / 2000 [ 90%]  (Sampling)
 #> Chain 1: Iteration: 2000 / 2000 [100%]  (Sampling)
 #> Chain 1: 
-#> Chain 1:  Elapsed Time: 5.184 seconds (Warm-up)
-#> Chain 1:                0.396 seconds (Sampling)
-#> Chain 1:                5.58 seconds (Total)
+#> Chain 1:  Elapsed Time: 7.315 seconds (Warm-up)
+#> Chain 1:                0.561 seconds (Sampling)
+#> Chain 1:                7.876 seconds (Total)
 #> Chain 1: 
 #> 
 #> SAMPLING FOR MODEL 'anon_model' NOW (CHAIN 2).
 #> Chain 2: 
-#> Chain 2: Gradient evaluation took 2.4e-05 seconds
-#> Chain 2: 1000 transitions using 10 leapfrog steps per transition would take 0.24 seconds.
+#> Chain 2: Gradient evaluation took 3e-05 seconds
+#> Chain 2: 1000 transitions using 10 leapfrog steps per transition would take 0.3 seconds.
 #> Chain 2: Adjust your expectations accordingly!
 #> Chain 2: 
 #> Chain 2: 
@@ -111,15 +111,15 @@ fit <- brm(x ~ arma(p = 2, q = 1), data = LakeHuron)
 #> Chain 2: Iteration: 1800 / 2000 [ 90%]  (Sampling)
 #> Chain 2: Iteration: 2000 / 2000 [100%]  (Sampling)
 #> Chain 2: 
-#> Chain 2:  Elapsed Time: 18.668 seconds (Warm-up)
-#> Chain 2:                20.21 seconds (Sampling)
-#> Chain 2:                38.878 seconds (Total)
+#> Chain 2:  Elapsed Time: 26.25 seconds (Warm-up)
+#> Chain 2:                28.466 seconds (Sampling)
+#> Chain 2:                54.716 seconds (Total)
 #> Chain 2: 
 #> 
 #> SAMPLING FOR MODEL 'anon_model' NOW (CHAIN 3).
 #> Chain 3: 
-#> Chain 3: Gradient evaluation took 2.4e-05 seconds
-#> Chain 3: 1000 transitions using 10 leapfrog steps per transition would take 0.24 seconds.
+#> Chain 3: Gradient evaluation took 3e-05 seconds
+#> Chain 3: 1000 transitions using 10 leapfrog steps per transition would take 0.3 seconds.
 #> Chain 3: Adjust your expectations accordingly!
 #> Chain 3: 
 #> Chain 3: 
@@ -136,15 +136,15 @@ fit <- brm(x ~ arma(p = 2, q = 1), data = LakeHuron)
 #> Chain 3: Iteration: 1800 / 2000 [ 90%]  (Sampling)
 #> Chain 3: Iteration: 2000 / 2000 [100%]  (Sampling)
 #> Chain 3: 
-#> Chain 3:  Elapsed Time: 1.535 seconds (Warm-up)
-#> Chain 3:                0.873 seconds (Sampling)
-#> Chain 3:                2.408 seconds (Total)
+#> Chain 3:  Elapsed Time: 2.181 seconds (Warm-up)
+#> Chain 3:                1.242 seconds (Sampling)
+#> Chain 3:                3.423 seconds (Total)
 #> Chain 3: 
 #> 
 #> SAMPLING FOR MODEL 'anon_model' NOW (CHAIN 4).
 #> Chain 4: 
-#> Chain 4: Gradient evaluation took 2.3e-05 seconds
-#> Chain 4: 1000 transitions using 10 leapfrog steps per transition would take 0.23 seconds.
+#> Chain 4: Gradient evaluation took 3.1e-05 seconds
+#> Chain 4: 1000 transitions using 10 leapfrog steps per transition would take 0.31 seconds.
 #> Chain 4: Adjust your expectations accordingly!
 #> Chain 4: 
 #> Chain 4: 
@@ -161,9 +161,9 @@ fit <- brm(x ~ arma(p = 2, q = 1), data = LakeHuron)
 #> Chain 4: Iteration: 1800 / 2000 [ 90%]  (Sampling)
 #> Chain 4: Iteration: 2000 / 2000 [100%]  (Sampling)
 #> Chain 4: 
-#> Chain 4:  Elapsed Time: 1.693 seconds (Warm-up)
-#> Chain 4:                0.451 seconds (Sampling)
-#> Chain 4:                2.144 seconds (Total)
+#> Chain 4:  Elapsed Time: 2.392 seconds (Warm-up)
+#> Chain 4:                0.64 seconds (Sampling)
+#> Chain 4:                3.032 seconds (Total)
 #> Chain 4: 
 #> Warning: There were 65 divergent transitions after warmup. See
 #> https://mc-stan.org/misc/warnings.html#divergent-transitions-after-warmup
@@ -184,7 +184,7 @@ fit <- brm(x ~ arma(p = 2, q = 1), data = LakeHuron)
 #> https://mc-stan.org/misc/warnings.html#tail-ess
 summary(fit)
 #> Warning: Inference for the model posterior has not converged (some Rhats are > 1.05). Be careful when analysing the results! We recommend running more iterations or setting stronger priors.
-#> Warning: There were 65 divergent transitions after warmup. Increasing adapt_delta above 0.8 may help. See http://mc-stan.org/misc/warnings.html#divergent-transitions-after-warmup
+#> Warning: There were 65 divergent transitions after warmup. Increasing adapt_delta above 0.8 may help. See https://mc-stan.org/misc/warnings.html#divergent-transitions-after-warmup
 #>  Family: gaussian 
 #>   Links: mu = identity 
 #> Formula: x ~ arma(p = 2, q = 1) 

@@ -4,6 +4,15 @@ This theme is imported from the bayesplot package. See
 [`theme_default`](https://mc-stan.org/bayesplot/reference/theme_default.html)
 for a complete documentation.
 
+## Usage
+
+``` r
+theme_default(
+  base_size = getOption("bayesplot.base_size", 12),
+  base_family = getOption("bayesplot.base_family", "serif")
+)
+```
+
 ## Arguments
 
 - base_size:

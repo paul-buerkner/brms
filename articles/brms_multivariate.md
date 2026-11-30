@@ -78,43 +78,43 @@ summary(fit1)
     Multilevel Hyperparameters:
     ~dam (Number of levels: 106) 
                                          Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS
-    sd(tarsus_Intercept)                     0.49      0.05     0.39     0.59 1.01      813
-    sd(back_Intercept)                       0.24      0.08     0.08     0.39 1.01      225
-    cor(tarsus_Intercept,back_Intercept)    -0.51      0.25    -0.94    -0.02 1.00      482
+    sd(tarsus_Intercept)                     0.48      0.05     0.39     0.59 1.00      737
+    sd(back_Intercept)                       0.25      0.07     0.10     0.39 1.00      363
+    cor(tarsus_Intercept,back_Intercept)    -0.50      0.22    -0.92    -0.10 1.00      650
                                          Tail_ESS
-    sd(tarsus_Intercept)                     1539
-    sd(back_Intercept)                        257
-    cor(tarsus_Intercept,back_Intercept)      681
+    sd(tarsus_Intercept)                     1420
+    sd(back_Intercept)                        714
+    cor(tarsus_Intercept,back_Intercept)      749
 
     ~fosternest (Number of levels: 104) 
                                          Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS
-    sd(tarsus_Intercept)                     0.27      0.06     0.16     0.38 1.00      546
-    sd(back_Intercept)                       0.36      0.06     0.23     0.47 1.00      378
-    cor(tarsus_Intercept,back_Intercept)     0.68      0.20     0.24     0.98 1.01      214
+    sd(tarsus_Intercept)                     0.27      0.05     0.16     0.37 1.00      665
+    sd(back_Intercept)                       0.35      0.06     0.23     0.47 1.00      519
+    cor(tarsus_Intercept,back_Intercept)     0.68      0.21     0.22     0.98 1.03      231
                                          Tail_ESS
-    sd(tarsus_Intercept)                      831
-    sd(back_Intercept)                        748
-    cor(tarsus_Intercept,back_Intercept)      570
+    sd(tarsus_Intercept)                     1160
+    sd(back_Intercept)                        926
+    cor(tarsus_Intercept,back_Intercept)      545
 
     Regression Coefficients:
                      Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS Tail_ESS
-    tarsus_Intercept    -0.41      0.07    -0.53    -0.27 1.00     1671     1443
-    back_Intercept      -0.01      0.07    -0.14     0.12 1.00     2668     1554
-    tarsus_sexMale       0.77      0.06     0.66     0.88 1.00     4754     1433
-    tarsus_sexUNK        0.23      0.13    -0.02     0.49 1.00     3328     1698
-    tarsus_hatchdate    -0.04      0.06    -0.15     0.08 1.00     1549     1729
-    back_sexMale         0.01      0.07    -0.12     0.14 1.00     4141     1426
-    back_sexUNK          0.15      0.15    -0.15     0.44 1.00     4306     1271
-    back_hatchdate      -0.09      0.05    -0.19     0.01 1.00     2574     1470
+    tarsus_Intercept    -0.40      0.07    -0.54    -0.27 1.00     1960     1780
+    back_Intercept      -0.01      0.06    -0.14     0.12 1.00     2691     1561
+    tarsus_sexMale       0.77      0.06     0.65     0.88 1.00     5115     1409
+    tarsus_sexUNK        0.23      0.13    -0.03     0.48 1.00     4672     1636
+    tarsus_hatchdate    -0.04      0.06    -0.16     0.07 1.00     1803     1223
+    back_sexMale         0.01      0.07    -0.12     0.14 1.00     4482     1496
+    back_sexUNK          0.15      0.15    -0.14     0.46 1.00     3787     1274
+    back_hatchdate      -0.09      0.05    -0.19     0.01 1.00     2824     1475
 
     Further Distributional Parameters:
                  Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS Tail_ESS
-    sigma_tarsus     0.76      0.02     0.72     0.80 1.00     2062     1560
-    sigma_back       0.90      0.02     0.86     0.95 1.00     2267     1571
+    sigma_tarsus     0.76      0.02     0.72     0.80 1.00     2805     1416
+    sigma_back       0.90      0.02     0.85     0.95 1.00     3274     1569
 
     Residual Correlations: 
                         Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS Tail_ESS
-    rescor(tarsus,back)    -0.05      0.04    -0.13     0.02 1.00     2668     1501
+    rescor(tarsus,back)    -0.05      0.04    -0.13     0.02 1.00     3100     1427
 
     Draws were sampled using sampling(NUTS). For each parameter, Bulk_ESS
     and Tail_ESS are effective sample size measures, and Rhat is the potential
@@ -160,8 +160,8 @@ bayes_R2(fit1)
 ```
 
               Estimate  Est.Error      Q2.5     Q97.5
-    R2tarsus 0.4335361 0.02684106 0.3800573 0.4855231
-    R2back   0.1986669 0.02855627 0.1420680 0.2551324
+    R2tarsus 0.4331568 0.02576287 0.3821361 0.4828646
+    R2back   0.1999621 0.02806899 0.1465519 0.2555043
 
 Clearly, there is much variation in both animal characteristics that we
 can not explain, but apparently we can explain more of the variation in
@@ -210,40 +210,40 @@ summary(fit2)
     Multilevel Hyperparameters:
     ~dam (Number of levels: 106) 
                                          Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS
-    sd(tarsus_Intercept)                     0.48      0.05     0.39     0.59 1.00      849
-    sd(back_Intercept)                       0.26      0.08     0.10     0.40 1.00      334
-    cor(tarsus_Intercept,back_Intercept)    -0.49      0.22    -0.92    -0.05 1.00      576
+    sd(tarsus_Intercept)                     0.48      0.05     0.40     0.59 1.00      847
+    sd(back_Intercept)                       0.25      0.07     0.10     0.39 1.00      403
+    cor(tarsus_Intercept,back_Intercept)    -0.51      0.22    -0.93    -0.06 1.00      427
                                          Tail_ESS
-    sd(tarsus_Intercept)                     1257
-    sd(back_Intercept)                        674
-    cor(tarsus_Intercept,back_Intercept)      572
+    sd(tarsus_Intercept)                      976
+    sd(back_Intercept)                        784
+    cor(tarsus_Intercept,back_Intercept)      685
 
     ~fosternest (Number of levels: 104) 
                                          Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS
-    sd(tarsus_Intercept)                     0.27      0.05     0.17     0.38 1.00      809
-    sd(back_Intercept)                       0.34      0.06     0.22     0.46 1.00      516
-    cor(tarsus_Intercept,back_Intercept)     0.68      0.21     0.19     0.98 1.00      297
+    sd(tarsus_Intercept)                     0.27      0.05     0.16     0.37 1.00      664
+    sd(back_Intercept)                       0.35      0.06     0.23     0.46 1.00      538
+    cor(tarsus_Intercept,back_Intercept)     0.69      0.20     0.24     0.98 1.00      317
                                          Tail_ESS
-    sd(tarsus_Intercept)                     1291
-    sd(back_Intercept)                       1138
-    cor(tarsus_Intercept,back_Intercept)      535
+    sd(tarsus_Intercept)                     1079
+    sd(back_Intercept)                        794
+    cor(tarsus_Intercept,back_Intercept)      490
 
     Regression Coefficients:
                      Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS Tail_ESS
-    tarsus_Intercept    -0.41      0.07    -0.54    -0.28 1.00     2095     1695
-    back_Intercept      -0.00      0.05    -0.11     0.10 1.00     2638     1606
-    tarsus_sexMale       0.77      0.06     0.67     0.88 1.00     4818     1399
-    tarsus_sexUNK        0.23      0.12    -0.02     0.47 1.00     3489     1544
-    back_hatchdate      -0.08      0.05    -0.18     0.01 1.00     2802     1373
+    tarsus_Intercept    -0.41      0.07    -0.54    -0.28 1.00     1263     1247
+    back_Intercept       0.00      0.06    -0.10     0.11 1.00     2127     1634
+    tarsus_sexMale       0.77      0.06     0.65     0.88 1.00     4040     1542
+    tarsus_sexUNK        0.23      0.13    -0.03     0.49 1.00     3458     1310
+    back_hatchdate      -0.08      0.05    -0.18     0.02 1.00     2397     1140
 
     Further Distributional Parameters:
                  Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS Tail_ESS
-    sigma_tarsus     0.76      0.02     0.72     0.80 1.00     3182     1404
-    sigma_back       0.90      0.02     0.85     0.95 1.00     2384     1354
+    sigma_tarsus     0.76      0.02     0.72     0.80 1.00     2281     1589
+    sigma_back       0.90      0.02     0.86     0.95 1.00     2177     1244
 
     Residual Correlations: 
                         Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS Tail_ESS
-    rescor(tarsus,back)    -0.05      0.04    -0.12     0.02 1.00     3708     1725
+    rescor(tarsus,back)    -0.05      0.04    -0.13     0.02 1.00     3214     1562
 
     Draws were sampled using sampling(NUTS). For each parameter, Bulk_ESS
     and Tail_ESS are effective sample size measures, and Rhat is the potential
@@ -262,17 +262,17 @@ loo(fit1, fit2)
     Computed from 2000 by 828 log-likelihood matrix.
 
              Estimate   SE
-    elpd_loo  -2126.2 33.6
-    p_loo       176.0  7.5
-    looic      4252.4 67.3
+    elpd_loo  -2126.9 33.5
+    p_loo       177.1  7.3
+    looic      4253.7 67.1
     ------
     MCSE of elpd_loo is NA.
-    MCSE and ESS estimates assume MCMC draws (r_eff in [0.5, 2.1]).
+    MCSE and ESS estimates assume MCMC draws (r_eff in [0.5, 1.8]).
 
     Pareto k diagnostic values:
                              Count Pct.    Min. ESS
-    (-Inf, 0.7]   (good)     827   99.9%   77      
-       (0.7, 1]   (bad)        1    0.1%   <NA>    
+    (-Inf, 0.7]   (good)     826   99.8%   91      
+       (0.7, 1]   (bad)        2    0.2%   <NA>    
        (1, Inf)   (very bad)   0    0.0%   <NA>    
     See help('pareto-k-diagnostic') for details.
 
@@ -281,16 +281,16 @@ loo(fit1, fit2)
     Computed from 2000 by 828 log-likelihood matrix.
 
              Estimate   SE
-    elpd_loo  -2124.1 33.6
-    p_loo       173.9  7.4
-    looic      4248.1 67.3
+    elpd_loo  -2124.3 33.5
+    p_loo       173.1  7.2
+    looic      4248.6 67.1
     ------
     MCSE of elpd_loo is NA.
     MCSE and ESS estimates assume MCMC draws (r_eff in [0.4, 1.9]).
 
     Pareto k diagnostic values:
                              Count Pct.    Min. ESS
-    (-Inf, 0.7]   (good)     827   99.9%   73      
+    (-Inf, 0.7]   (good)     827   99.9%   114     
        (0.7, 1]   (bad)        1    0.1%   <NA>    
        (1, Inf)   (very bad)   0    0.0%   <NA>    
     See help('pareto-k-diagnostic') for details.
@@ -298,7 +298,7 @@ loo(fit1, fit2)
     Model comparisons:
      model elpd_diff se_diff p_worse       diag_diff      diag_elpd
       fit2       0.0     0.0      NA                 1 k_psis > 0.7
-      fit1      -2.2     1.3    0.95 |elpd_diff| < 4 1 k_psis > 0.7
+      fit1      -2.5     1.3    0.98 |elpd_diff| < 4 2 k_psis > 0.7
 
 Apparently, there is no noteworthy difference in the model fit.
 Accordingly, we do not really need to model `sex` and `hatchdate` for
@@ -352,44 +352,44 @@ summary(fit3)
 
     Smoothing Spline Hyperparameters:
                            Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS Tail_ESS
-    sds(back_shatchdate_1)     2.51      1.68     0.25     6.97 1.03       71       44
+    sds(back_shatchdate_1)     1.97      1.02     0.34     4.44 1.00      512      629
 
     Multilevel Hyperparameters:
     ~dam (Number of levels: 106) 
                                          Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS
-    sd(tarsus_Intercept)                     0.47      0.05     0.38     0.57 1.02      176
-    sd(back_Intercept)                       0.24      0.07     0.11     0.37 1.01      157
-    cor(tarsus_Intercept,back_Intercept)    -0.52      0.21    -0.93    -0.09 1.00      499
+    sd(tarsus_Intercept)                     0.47      0.05     0.38     0.57 1.00      962
+    sd(back_Intercept)                       0.24      0.07     0.10     0.37 1.00      414
+    cor(tarsus_Intercept,back_Intercept)    -0.53      0.22    -0.95    -0.10 1.00      578
                                          Tail_ESS
-    sd(tarsus_Intercept)                      120
-    sd(back_Intercept)                        630
-    cor(tarsus_Intercept,back_Intercept)      760
+    sd(tarsus_Intercept)                     1353
+    sd(back_Intercept)                        730
+    cor(tarsus_Intercept,back_Intercept)      666
 
     ~fosternest (Number of levels: 104) 
                                          Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS
-    sd(tarsus_Intercept)                     0.26      0.05     0.16     0.36 1.03      149
-    sd(back_Intercept)                       0.31      0.05     0.20     0.42 1.01      584
-    cor(tarsus_Intercept,back_Intercept)     0.64      0.23     0.18     0.97 1.02      129
+    sd(tarsus_Intercept)                     0.26      0.05     0.15     0.37 1.01      645
+    sd(back_Intercept)                       0.31      0.06     0.19     0.42 1.00      696
+    cor(tarsus_Intercept,back_Intercept)     0.67      0.22     0.20     0.98 1.01      319
                                          Tail_ESS
-    sd(tarsus_Intercept)                      951
-    sd(back_Intercept)                       1099
-    cor(tarsus_Intercept,back_Intercept)      512
+    sd(tarsus_Intercept)                      815
+    sd(back_Intercept)                       1056
+    cor(tarsus_Intercept,back_Intercept)      707
 
     Regression Coefficients:
                          Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS Tail_ESS
-    tarsus_Intercept        -0.41      0.06    -0.54    -0.28 1.01     1421     1634
-    back_Intercept          -0.01      0.06    -0.11     0.10 1.03       72       51
-    tarsus_sexMale           0.78      0.06     0.66     0.88 1.01      524     1334
-    tarsus_sexUNK            0.22      0.12    -0.01     0.45 1.01      844     1270
-    sigma_tarsus_sexFem     -0.30      0.04    -0.39    -0.22 1.02       96       83
-    sigma_tarsus_sexMale    -0.24      0.04    -0.32    -0.17 1.01     2478     1492
-    sigma_tarsus_sexUNK     -0.41      0.13    -0.64    -0.14 1.02      102      387
-    back_shatchdate_1        0.05      4.09    -7.74     9.48 1.05       48       26
+    tarsus_Intercept        -0.41      0.07    -0.54    -0.28 1.00     1732     1654
+    back_Intercept           0.00      0.05    -0.10     0.10 1.00     2359     1449
+    tarsus_sexMale           0.77      0.06     0.66     0.88 1.00     3614     1692
+    tarsus_sexUNK            0.22      0.12    -0.02     0.45 1.00     3328     1442
+    sigma_tarsus_sexFem     -0.30      0.04    -0.38    -0.22 1.00     3093     1640
+    sigma_tarsus_sexMale    -0.24      0.04    -0.32    -0.17 1.00     3387     1557
+    sigma_tarsus_sexUNK     -0.39      0.13    -0.63    -0.13 1.00     3009     1559
+    back_shatchdate_1       -0.14      3.28    -5.90     7.31 1.00     1722     1627
 
     Further Distributional Parameters:
                  Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS Tail_ESS
-    sigma_back       0.90      0.02     0.85     0.95 1.03      405      895
-    alpha_tarsus    -1.17      0.47    -1.87    -0.15 1.03      104      212
+    sigma_back       0.90      0.02     0.86     0.95 1.00     2974     1666
+    alpha_tarsus    -1.21      0.44    -1.86     0.14 1.00     1856      744
 
     Draws were sampled using sampling(NUTS). For each parameter, Bulk_ESS
     and Tail_ESS are effective sample size measures, and Rhat is the potential

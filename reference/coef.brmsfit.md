@@ -62,8 +62,8 @@ fit <- brm(count ~ zAge + zBase * Trt + (1+Trt|visit),
 #> 
 #> SAMPLING FOR MODEL 'anon_model' NOW (CHAIN 1).
 #> Chain 1: 
-#> Chain 1: Gradient evaluation took 3.4e-05 seconds
-#> Chain 1: 1000 transitions using 10 leapfrog steps per transition would take 0.34 seconds.
+#> Chain 1: Gradient evaluation took 4.2e-05 seconds
+#> Chain 1: 1000 transitions using 10 leapfrog steps per transition would take 0.42 seconds.
 #> Chain 1: Adjust your expectations accordingly!
 #> Chain 1: 
 #> Chain 1: 
@@ -80,15 +80,15 @@ fit <- brm(count ~ zAge + zBase * Trt + (1+Trt|visit),
 #> Chain 1: Iteration: 1800 / 2000 [ 90%]  (Sampling)
 #> Chain 1: Iteration: 2000 / 2000 [100%]  (Sampling)
 #> Chain 1: 
-#> Chain 1:  Elapsed Time: 0.544 seconds (Warm-up)
-#> Chain 1:                0.455 seconds (Sampling)
-#> Chain 1:                0.999 seconds (Total)
+#> Chain 1:  Elapsed Time: 0.672 seconds (Warm-up)
+#> Chain 1:                0.404 seconds (Sampling)
+#> Chain 1:                1.076 seconds (Total)
 #> Chain 1: 
 #> 
 #> SAMPLING FOR MODEL 'anon_model' NOW (CHAIN 2).
 #> Chain 2: 
-#> Chain 2: Gradient evaluation took 2.4e-05 seconds
-#> Chain 2: 1000 transitions using 10 leapfrog steps per transition would take 0.24 seconds.
+#> Chain 2: Gradient evaluation took 3.2e-05 seconds
+#> Chain 2: 1000 transitions using 10 leapfrog steps per transition would take 0.32 seconds.
 #> Chain 2: Adjust your expectations accordingly!
 #> Chain 2: 
 #> Chain 2: 
@@ -105,39 +105,42 @@ fit <- brm(count ~ zAge + zBase * Trt + (1+Trt|visit),
 #> Chain 2: Iteration: 1800 / 2000 [ 90%]  (Sampling)
 #> Chain 2: Iteration: 2000 / 2000 [100%]  (Sampling)
 #> Chain 2: 
-#> Chain 2:  Elapsed Time: 0.485 seconds (Warm-up)
-#> Chain 2:                0.35 seconds (Sampling)
-#> Chain 2:                0.835 seconds (Total)
+#> Chain 2:  Elapsed Time: 0.69 seconds (Warm-up)
+#> Chain 2:                0.46 seconds (Sampling)
+#> Chain 2:                1.15 seconds (Total)
 #> Chain 2: 
-#> Warning: There were 3 divergent transitions after warmup. See
+#> Warning: There were 11 divergent transitions after warmup. See
 #> https://mc-stan.org/misc/warnings.html#divergent-transitions-after-warmup
 #> to find out why this is a problem and how to eliminate them.
 #> Warning: Examine the pairs() plot to diagnose sampling problems
+#> Warning: Tail Effective Samples Size (ESS) is too low, indicating posterior variances and tail quantiles may be unreliable.
+#> Running the chains for more iterations may help. See
+#> https://mc-stan.org/misc/warnings.html#tail-ess
 ## extract population and group-level coefficients separately
 fixef(fit)
 #>              Estimate Est.Error       Q2.5     Q97.5
-#> Intercept   8.4080560 0.9655297  6.3413222 10.130798
-#> zAge        1.6382347 0.5237024  0.6278908  2.639194
-#> zBase       7.0265912 0.7639634  5.4769891  8.482213
-#> Trt1       -0.7099839 1.3194749 -3.3396086  1.723281
-#> zBase:Trt1  4.7828378 1.0198244  2.8581711  6.749996
+#> Intercept   8.3716279 1.0028999  6.2087230 10.190321
+#> zAge        1.6245994 0.5282701  0.5455688  2.643661
+#> zBase       7.0501842 0.7572983  5.5616908  8.546452
+#> Trt1       -0.5927007 1.2218190 -2.9970946  1.738375
+#> zBase:Trt1  4.7618957 1.0195038  2.7144485  6.726039
 ranef(fit)
 #> $visit
 #> , , Intercept
 #> 
-#>      Estimate Est.Error      Q2.5    Q97.5
-#> 1  0.34135610 0.9382166 -1.226836 2.772130
-#> 2  0.09968401 0.8782179 -1.696261 2.183759
-#> 3  0.14431020 0.9119715 -1.480372 2.288115
-#> 4 -0.20093860 0.9044591 -2.163351 1.678969
+#>     Estimate Est.Error      Q2.5    Q97.5
+#> 1  0.3102856 0.8995246 -1.360894 2.446982
+#> 2  0.0801343 0.8601508 -1.725855 2.095115
+#> 3  0.1392769 0.8853900 -1.434887 2.171628
+#> 4 -0.2047956 0.9154643 -2.204669 1.579486
 #> 
 #> , , Trt1
 #> 
-#>     Estimate Est.Error      Q2.5    Q97.5
-#> 1  0.2068644  1.129104 -1.896670 2.884655
-#> 2  0.2626932  1.181336 -2.087958 3.195214
-#> 3  0.1311467  1.152926 -2.244617 2.814154
-#> 4 -0.2176979  1.209247 -3.083865 2.291449
+#>      Estimate Est.Error      Q2.5    Q97.5
+#> 1  0.17105282  1.122687 -2.020024 2.910870
+#> 2  0.22931775  1.122036 -1.707828 2.823479
+#> 3  0.06168533  1.037131 -2.217565 2.427720
+#> 4 -0.27960752  1.068951 -3.028197 1.664268
 #> 
 #> 
 ## extract combined coefficients
@@ -145,43 +148,43 @@ coef(fit)
 #> $visit
 #> , , Intercept
 #> 
-#>   Estimate Est.Error     Q2.5     Q97.5
-#> 1 8.749412 0.9369108 7.026388 10.724609
-#> 2 8.507740 0.9026341 6.773999 10.419782
-#> 3 8.552366 0.9153059 6.673310 10.425008
-#> 4 8.207117 0.9397999 6.178842  9.968766
+#>   Estimate Est.Error     Q2.5    Q97.5
+#> 1 8.681914 0.9689050 6.678896 10.60484
+#> 2 8.451762 0.9640951 6.470299 10.30163
+#> 3 8.510905 0.9379206 6.604017 10.36025
+#> 4 8.166832 0.9804468 6.061248 10.01828
 #> 
 #> , , Trt1
 #> 
 #>     Estimate Est.Error      Q2.5    Q97.5
-#> 1 -0.5031195  1.241760 -2.803109 2.036540
-#> 2 -0.4472907  1.290644 -2.880706 2.143415
-#> 3 -0.5788371  1.244170 -2.903376 1.944472
-#> 4 -0.9276818  1.319342 -3.659297 1.526786
+#> 1 -0.4216479  1.281070 -2.906681 2.291069
+#> 2 -0.3633830  1.301537 -2.805155 2.297225
+#> 3 -0.5310154  1.272230 -2.980399 2.002401
+#> 4 -0.8723083  1.323127 -3.566915 1.683035
 #> 
 #> , , zAge
 #> 
 #>   Estimate Est.Error      Q2.5    Q97.5
-#> 1 1.638235 0.5237024 0.6278908 2.639194
-#> 2 1.638235 0.5237024 0.6278908 2.639194
-#> 3 1.638235 0.5237024 0.6278908 2.639194
-#> 4 1.638235 0.5237024 0.6278908 2.639194
+#> 1 1.624599 0.5282701 0.5455688 2.643661
+#> 2 1.624599 0.5282701 0.5455688 2.643661
+#> 3 1.624599 0.5282701 0.5455688 2.643661
+#> 4 1.624599 0.5282701 0.5455688 2.643661
 #> 
 #> , , zBase
 #> 
 #>   Estimate Est.Error     Q2.5    Q97.5
-#> 1 7.026591 0.7639634 5.476989 8.482213
-#> 2 7.026591 0.7639634 5.476989 8.482213
-#> 3 7.026591 0.7639634 5.476989 8.482213
-#> 4 7.026591 0.7639634 5.476989 8.482213
+#> 1 7.050184 0.7572983 5.561691 8.546452
+#> 2 7.050184 0.7572983 5.561691 8.546452
+#> 3 7.050184 0.7572983 5.561691 8.546452
+#> 4 7.050184 0.7572983 5.561691 8.546452
 #> 
 #> , , zBase:Trt1
 #> 
 #>   Estimate Est.Error     Q2.5    Q97.5
-#> 1 4.782838  1.019824 2.858171 6.749996
-#> 2 4.782838  1.019824 2.858171 6.749996
-#> 3 4.782838  1.019824 2.858171 6.749996
-#> 4 4.782838  1.019824 2.858171 6.749996
+#> 1 4.761896  1.019504 2.714448 6.726039
+#> 2 4.761896  1.019504 2.714448 6.726039
+#> 3 4.761896  1.019504 2.714448 6.726039
+#> 4 4.761896  1.019504 2.714448 6.726039
 #> 
 #> 
 # }

@@ -93,14 +93,14 @@ summary(fit_imp1)
 
     Regression Coefficients:
               Estimate Est.Error l-95% CI u-95% CI
-    Intercept    14.71      8.19    -0.80    30.41
-    age           1.75      4.86    -7.37    12.25
-    chl           0.09      0.04     0.00     0.17
-    age:chl      -0.02      0.02    -0.07     0.02
+    Intercept    15.18      7.58     0.12    30.28
+    age           0.68      4.44    -7.88     9.76
+    chl           0.09      0.04     0.01     0.17
+    age:chl      -0.02      0.02    -0.06     0.02
 
     Further Distributional Parameters:
           Estimate Est.Error l-95% CI u-95% CI
-    sigma     3.33      0.76     2.13     5.06
+    sigma     3.30      0.55     2.41     4.55
 
     Draws were sampled using sampling(NUTS). Overall Rhat and ESS estimates
     are not informative for brm_multiple models and are hence not displayed.
@@ -141,66 +141,66 @@ lapply(draws_per_dat, summarise_draws, default_convergence_measures())
      [38;5;246m# A tibble: 8 × 4 [39m
       variable     rhat ess_bulk ess_tail
        [3m [38;5;246m<chr> [39m [23m        [3m [38;5;246m<dbl> [39m [23m     [3m [38;5;246m<dbl> [39m [23m     [3m [38;5;246m<dbl> [39m [23m
-     [38;5;250m1 [39m b_Intercept  1.00     575.     555.
-     [38;5;250m2 [39m b_age        1.00     586.     576.
-     [38;5;250m3 [39m b_chl        1.00     600.     637.
-     [38;5;250m4 [39m b_age:chl    1.01     537.     490.
-     [38;5;250m5 [39m sigma        1.00     918.     [4m1 [24m115.
-     [38;5;250m6 [39m Intercept    1.00     [4m1 [24m260.     [4m1 [24m160.
-     [38;5;250m7 [39m lprior       1.00     856.     [4m1 [24m064.
-     [38;5;250m8 [39m lp__         1.00     602.     813.
+     [38;5;250m1 [39m b_Intercept  1.00     773.     [4m1 [24m120.
+     [38;5;250m2 [39m b_age        1.00     751.     706.
+     [38;5;250m3 [39m b_chl        1.00     786.     [4m1 [24m211.
+     [38;5;250m4 [39m b_age:chl    1.00     741.     760.
+     [38;5;250m5 [39m sigma        1.00     897.     [4m1 [24m142.
+     [38;5;250m6 [39m Intercept    1.00     996.     999.
+     [38;5;250m7 [39m lprior       1.00     830.     947.
+     [38;5;250m8 [39m lp__         1.00     602.     739.
 
     [[2]]
      [38;5;246m# A tibble: 8 × 4 [39m
       variable     rhat ess_bulk ess_tail
        [3m [38;5;246m<chr> [39m [23m        [3m [38;5;246m<dbl> [39m [23m     [3m [38;5;246m<dbl> [39m [23m     [3m [38;5;246m<dbl> [39m [23m
-     [38;5;250m1 [39m b_Intercept  1.01     412.     539.
-     [38;5;250m2 [39m b_age        1.01     413.     418.
-     [38;5;250m3 [39m b_chl        1.01     451.     549.
-     [38;5;250m4 [39m b_age:chl    1.01     396.     433.
-     [38;5;250m5 [39m sigma        1.00     950.     966.
-     [38;5;250m6 [39m Intercept    1.00     [4m1 [24m117.     [4m1 [24m130.
-     [38;5;250m7 [39m lprior       1.00     954.     902.
-     [38;5;250m8 [39m lp__         1.00     618.     708.
+     [38;5;250m1 [39m b_Intercept 1.00      605.     747.
+     [38;5;250m2 [39m b_age       1.00      587.     701.
+     [38;5;250m3 [39m b_chl       1.00      581.     843.
+     [38;5;250m4 [39m b_age:chl   1.00      544.     616.
+     [38;5;250m5 [39m sigma       1.00      892.     [4m1 [24m076.
+     [38;5;250m6 [39m Intercept   1.000     [4m1 [24m189.     [4m1 [24m042.
+     [38;5;250m7 [39m lprior      1.01      813.     921.
+     [38;5;250m8 [39m lp__        1.00      611.     [4m1 [24m078.
 
     [[3]]
      [38;5;246m# A tibble: 8 × 4 [39m
       variable     rhat ess_bulk ess_tail
        [3m [38;5;246m<chr> [39m [23m        [3m [38;5;246m<dbl> [39m [23m     [3m [38;5;246m<dbl> [39m [23m     [3m [38;5;246m<dbl> [39m [23m
-     [38;5;250m1 [39m b_Intercept  1.00     890.     [4m1 [24m070.
-     [38;5;250m2 [39m b_age        1.00     827.     937.
-     [38;5;250m3 [39m b_chl        1.00     973.     [4m1 [24m103.
-     [38;5;250m4 [39m b_age:chl    1.00     818.     949.
-     [38;5;250m5 [39m sigma        1.01     [4m1 [24m139.     [4m1 [24m234.
-     [38;5;250m6 [39m Intercept    1.00     [4m1 [24m246.     [4m1 [24m034.
-     [38;5;250m7 [39m lprior       1.00     892.     [4m1 [24m091.
-     [38;5;250m8 [39m lp__         1.00     594.     [4m1 [24m062.
+     [38;5;250m1 [39m b_Intercept 1.000     702.     847.
+     [38;5;250m2 [39m b_age       1.00      707.     857.
+     [38;5;250m3 [39m b_chl       1.000     711.     890.
+     [38;5;250m4 [39m b_age:chl   0.999     678.     772.
+     [38;5;250m5 [39m sigma       1.00      942.     868.
+     [38;5;250m6 [39m Intercept   1.00      [4m1 [24m259.     [4m1 [24m125.
+     [38;5;250m7 [39m lprior      1.000     902.     956.
+     [38;5;250m8 [39m lp__        1.00      700.     744.
 
     [[4]]
      [38;5;246m# A tibble: 8 × 4 [39m
       variable     rhat ess_bulk ess_tail
        [3m [38;5;246m<chr> [39m [23m        [3m [38;5;246m<dbl> [39m [23m     [3m [38;5;246m<dbl> [39m [23m     [3m [38;5;246m<dbl> [39m [23m
-     [38;5;250m1 [39m b_Intercept  1.01     691.     972.
-     [38;5;250m2 [39m b_age        1.01     671.     985.
-     [38;5;250m3 [39m b_chl        1.01     733.     973.
-     [38;5;250m4 [39m b_age:chl    1.01     643.     890.
-     [38;5;250m5 [39m sigma        1.00     957.     931.
-     [38;5;250m6 [39m Intercept    1.00     [4m1 [24m238.     [4m1 [24m061.
-     [38;5;250m7 [39m lprior       1.00     879.     931.
-     [38;5;250m8 [39m lp__         1.00     705.     [4m1 [24m043.
+     [38;5;250m1 [39m b_Intercept  1.00     612.     786.
+     [38;5;250m2 [39m b_age        1.00     596.     609.
+     [38;5;250m3 [39m b_chl        1.00     619.     918.
+     [38;5;250m4 [39m b_age:chl    1.00     567.     629.
+     [38;5;250m5 [39m sigma        1.00     [4m1 [24m153.     [4m1 [24m101.
+     [38;5;250m6 [39m Intercept    1.00     998.     935.
+     [38;5;250m7 [39m lprior       1.00     [4m1 [24m073.     946.
+     [38;5;250m8 [39m lp__         1.01     680.     985.
 
     [[5]]
      [38;5;246m# A tibble: 8 × 4 [39m
       variable     rhat ess_bulk ess_tail
        [3m [38;5;246m<chr> [39m [23m        [3m [38;5;246m<dbl> [39m [23m     [3m [38;5;246m<dbl> [39m [23m     [3m [38;5;246m<dbl> [39m [23m
-     [38;5;250m1 [39m b_Intercept  1.00     487.     836.
-     [38;5;250m2 [39m b_age        1.01     462.     805.
-     [38;5;250m3 [39m b_chl        1.00     514.     756.
-     [38;5;250m4 [39m b_age:chl    1.01     447.     763.
-     [38;5;250m5 [39m sigma        1.00     865.     836.
-     [38;5;250m6 [39m Intercept    1.00     [4m1 [24m028.     905.
-     [38;5;250m7 [39m lprior       1.00     809.     789.
-     [38;5;250m8 [39m lp__         1.00     677.     928.
+     [38;5;250m1 [39m b_Intercept  1.00     602.     859.
+     [38;5;250m2 [39m b_age        1.00     621.     876.
+     [38;5;250m3 [39m b_chl        1.00     618.     836.
+     [38;5;250m4 [39m b_age:chl    1.00     589.     702.
+     [38;5;250m5 [39m sigma        1.00     960.     910.
+     [38;5;250m6 [39m Intercept    1.00     [4m1 [24m145.     [4m1 [24m182.
+     [38;5;250m7 [39m lprior       1.00     913.     955.
+     [38;5;250m8 [39m lp__         1.00     722.     988.
 
 The convergence of each of the submodels looks good. Accordingly, we can
 proceed with further post-processing and interpretation of the results.
@@ -283,17 +283,17 @@ summary(fit_imp2)
 
     Regression Coefficients:
                   Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS Tail_ESS
-    bmi_Intercept    13.94      8.95    -3.19    31.91 1.00     1593     1589
-    chl_Intercept   136.79     22.70    90.85   180.71 1.00     3662     3195
-    bmi_age          -4.86      5.80   -16.81     5.78 1.00     1326     1584
-    chl_age          31.60     11.55     8.88    54.50 1.00     3658     3111
-    bmi_michl         0.12      0.05     0.03     0.21 1.00     1662     1656
-    bmi_michl:age    -0.01      0.03    -0.05     0.05 1.00     1355     1434
+    bmi_Intercept    12.94      9.35    -6.40    31.93 1.02      465     1233
+    chl_Intercept   115.58     71.70  -129.77   178.63 1.20       16       13
+    bmi_age          -3.94      6.25   -16.06     8.52 1.06       48       56
+    chl_age          31.52     21.37    -7.51    75.91 1.11     2942       31
+    bmi_michl         0.12      0.05     0.03     0.22 1.01      824     1639
+    bmi_michl:age    -0.01      0.03    -0.06     0.05 1.06       56      101
 
     Further Distributional Parameters:
               Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS Tail_ESS
-    sigma_bmi     3.27      0.72     2.16     4.97 1.00     1469     2358
-    sigma_chl    36.54      6.29    26.31    50.85 1.00     2414     3163
+    sigma_bmi     3.29      0.76     2.14     5.10 1.00     1143     1911
+    sigma_chl    53.68     49.30    26.65   208.89 1.22       13       12
 
     Draws were sampled using sampling(NUTS). For each parameter, Bulk_ESS
     and Tail_ESS are effective sample size measures, and Rhat is the potential
