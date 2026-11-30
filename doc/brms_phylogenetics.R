@@ -20,9 +20,9 @@ library(brms)
 ggplot2::theme_set(theme_default())
 
 ## ---------------------------------------------------------------------------------------
-phylo <- ape::read.nexus("https://paul-buerkner.github.io/data/phylo.nex")
+phylo <- ape::read.nexus("http://paulbuerkner.com/data/phylo.nex")
 data_simple <- read.table(
-  "https://paul-buerkner.github.io/data/data_simple.txt",
+  "http://paulbuerkner.com/data/data_simple.txt",
   header = TRUE
 )
 head(data_simple)
@@ -56,7 +56,7 @@ plot(hyp)
 
 ## ---------------------------------------------------------------------------------------
 data_repeat <- read.table(
-  "https://paul-buerkner.github.io/data/data_repeat.txt",
+  "http://paulbuerkner.com/data/data_repeat.txt",
   header = TRUE
 )
 data_repeat$spec_mean_cf <-
@@ -112,7 +112,7 @@ hyp <- paste(
 
 ## ---------------------------------------------------------------------------------------
 data_fisher <- read.table(
-  "https://paul-buerkner.github.io/data/data_effect.txt",
+  "http://paulbuerkner.com/data/data_effect.txt",
   header = TRUE
 )
 data_fisher$obs <- 1:nrow(data_fisher)
@@ -137,7 +137,7 @@ plot(model_fisher)
 
 ## ---------------------------------------------------------------------------------------
 data_pois <- read.table(
-  "https://paul-buerkner.github.io/data/data_pois.txt",
+  "http://paulbuerkner.com/data/data_pois.txt",
   header = TRUE
 )
 data_pois$obs <- 1:nrow(data_pois)

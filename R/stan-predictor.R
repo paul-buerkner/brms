@@ -1728,7 +1728,7 @@ stan_ac <- function(bframe, prior, threads, normalize, ...) {
       )
     } else if (acframe_car$type %in% "icar") {
       # intrinsic car based on the case study of Mitzi Morris
-      # http://mc-stan.org/users/documentation/case-studies/icar_stan.html
+      # https://mc-stan.org/users/documentation/case-studies/icar_stan.html
       str_add(out$par) <- glue(
         "  // parameters for the ICAR structure\n",
         "  vector[Nloc{p}] zcar{p};\n"
@@ -1750,7 +1750,7 @@ stan_ac <- function(bframe, prior, threads, normalize, ...) {
       )
     } else if (acframe_car$type == "bym2") {
       # BYM2 car based on the case study of Mitzi Morris
-      # http://mc-stan.org/users/documentation/case-studies/icar_stan.html
+      # https://mc-stan.org/users/documentation/case-studies/icar_stan.html
       str_add(out$data) <- glue(
         "  // scaling factor of the spatial CAR component\n",
         "  real<lower=0> car_scale{p};\n"

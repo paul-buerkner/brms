@@ -293,7 +293,7 @@ log_lik_gaussian_lagsar <- function(i, prep) {
   Y <- as.numeric(prep$data$Y)
   I <- diag(prep$nobs)
   stopifnot(i == 1)
-  # see http://mc-stan.org/loo/articles/loo2-non-factorizable.html
+  # see https://mc-stan.org/loo/articles/loo2-non-factorizable.html
   .log_lik <- function(s) {
     IB <- I - with(prep$ac, lagsar[s, ] * Msar)
     Cinv <- t(IB) %*% IB / sigma[s]^2
@@ -315,7 +315,7 @@ log_lik_student_lagsar <- function(i, prep) {
   Y <- as.numeric(prep$data$Y)
   I <- diag(prep$nobs)
   stopifnot(i == 1)
-  # see http://mc-stan.org/loo/articles/loo2-non-factorizable.html
+  # see https://mc-stan.org/loo/articles/loo2-non-factorizable.html
   .log_lik <- function(s) {
     df <- nu[s]
     IB <- I - with(prep$ac, lagsar[s, ] * Msar)
