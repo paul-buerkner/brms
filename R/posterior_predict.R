@@ -1113,13 +1113,17 @@ posterior_predict_ordinal <- function(i, prep, output = "random", ...) {
 
 posterior_predict_custom <- function(i, prep, output = "random",
                                      p = NULL, ...) {
-  # Capture p here so it is not forwarded via ... into custom methods.
-  # Otherwise p partially matches the prep formal before positional
-  # matching runs (prep becomes NULL).
   fun <- custom_family_method(prep$family, "posterior_predict")
   args <- names(formals(fun))
+  # i and prep are passed positionally because older custom methods name
+  # the second argument 'draws'. Named arguments must therefore match
+  # exactly: a named p would partially match an argument called 'prep'.
   if ("output" %in% args) {
-    fun(i = i, prep = prep, output = output, p = p, ...)
+    if ("p" %in% args) {
+      fun(i, prep, output = output, p = p, ...)
+    } else {
+      fun(i, prep, output = output, ...)
+    }
   } else {
     # older custom methods may not accept output yet
     if (!identical(output, "random")) {
@@ -1128,7 +1132,7 @@ posterior_predict_custom <- function(i, prep, output = "random",
         "Only output = 'random' is currently supported."
       )
     }
-    fun(i = i, prep = prep, ...)
+    fun(i, prep, ...)
   }
 }
 
