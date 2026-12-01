@@ -134,15 +134,15 @@ fit <- brm(count ~ zAge + zBase * Trt
 #> Chain 1: Iteration: 1800 / 2000 [ 90%]  (Sampling)
 #> Chain 1: Iteration: 2000 / 2000 [100%]  (Sampling)
 #> Chain 1: 
-#> Chain 1:  Elapsed Time: 2.439 seconds (Warm-up)
-#> Chain 1:                1.666 seconds (Sampling)
-#> Chain 1:                4.105 seconds (Total)
+#> Chain 1:  Elapsed Time: 1.484 seconds (Warm-up)
+#> Chain 1:                1.008 seconds (Sampling)
+#> Chain 1:                2.492 seconds (Total)
 #> Chain 1: 
 #> 
 #> SAMPLING FOR MODEL 'anon_model' NOW (CHAIN 2).
 #> Chain 2: 
-#> Chain 2: Gradient evaluation took 2.9e-05 seconds
-#> Chain 2: 1000 transitions using 10 leapfrog steps per transition would take 0.29 seconds.
+#> Chain 2: Gradient evaluation took 2.7e-05 seconds
+#> Chain 2: 1000 transitions using 10 leapfrog steps per transition would take 0.27 seconds.
 #> Chain 2: Adjust your expectations accordingly!
 #> Chain 2: 
 #> Chain 2: 
@@ -159,15 +159,15 @@ fit <- brm(count ~ zAge + zBase * Trt
 #> Chain 2: Iteration: 1800 / 2000 [ 90%]  (Sampling)
 #> Chain 2: Iteration: 2000 / 2000 [100%]  (Sampling)
 #> Chain 2: 
-#> Chain 2:  Elapsed Time: 2.583 seconds (Warm-up)
-#> Chain 2:                2.063 seconds (Sampling)
-#> Chain 2:                4.646 seconds (Total)
+#> Chain 2:  Elapsed Time: 1.554 seconds (Warm-up)
+#> Chain 2:                1.244 seconds (Sampling)
+#> Chain 2:                2.798 seconds (Total)
 #> Chain 2: 
 #> 
 #> SAMPLING FOR MODEL 'anon_model' NOW (CHAIN 3).
 #> Chain 3: 
-#> Chain 3: Gradient evaluation took 2.8e-05 seconds
-#> Chain 3: 1000 transitions using 10 leapfrog steps per transition would take 0.28 seconds.
+#> Chain 3: Gradient evaluation took 2.5e-05 seconds
+#> Chain 3: 1000 transitions using 10 leapfrog steps per transition would take 0.25 seconds.
 #> Chain 3: Adjust your expectations accordingly!
 #> Chain 3: 
 #> Chain 3: 
@@ -184,15 +184,15 @@ fit <- brm(count ~ zAge + zBase * Trt
 #> Chain 3: Iteration: 1800 / 2000 [ 90%]  (Sampling)
 #> Chain 3: Iteration: 2000 / 2000 [100%]  (Sampling)
 #> Chain 3: 
-#> Chain 3:  Elapsed Time: 2.351 seconds (Warm-up)
-#> Chain 3:                1.886 seconds (Sampling)
-#> Chain 3:                4.237 seconds (Total)
+#> Chain 3:  Elapsed Time: 1.422 seconds (Warm-up)
+#> Chain 3:                1.136 seconds (Sampling)
+#> Chain 3:                2.558 seconds (Total)
 #> Chain 3: 
 #> 
 #> SAMPLING FOR MODEL 'anon_model' NOW (CHAIN 4).
 #> Chain 4: 
-#> Chain 4: Gradient evaluation took 2.8e-05 seconds
-#> Chain 4: 1000 transitions using 10 leapfrog steps per transition would take 0.28 seconds.
+#> Chain 4: Gradient evaluation took 2.5e-05 seconds
+#> Chain 4: 1000 transitions using 10 leapfrog steps per transition would take 0.25 seconds.
 #> Chain 4: Adjust your expectations accordingly!
 #> Chain 4: 
 #> Chain 4: 
@@ -209,9 +209,9 @@ fit <- brm(count ~ zAge + zBase * Trt
 #> Chain 4: Iteration: 1800 / 2000 [ 90%]  (Sampling)
 #> Chain 4: Iteration: 2000 / 2000 [100%]  (Sampling)
 #> Chain 4: 
-#> Chain 4:  Elapsed Time: 2.289 seconds (Warm-up)
-#> Chain 4:                1.655 seconds (Sampling)
-#> Chain 4:                3.944 seconds (Total)
+#> Chain 4:  Elapsed Time: 1.37 seconds (Warm-up)
+#> Chain 4:                1.001 seconds (Sampling)
+#> Chain 4:                2.371 seconds (Total)
 #> Chain 4: 
 #> Warning: There were 12 divergent transitions after warmup. See
 #> https://mc-stan.org/misc/warnings.html#divergent-transitions-after-warmup
