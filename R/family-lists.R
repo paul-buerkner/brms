@@ -430,9 +430,7 @@
     links = c("identity", "log", "inverse", "softplus", "squareplus"),
     dpars = c("mu", "sigma", "quantile"), type = "real",
     ybounds = c(-Inf, Inf), closed = c(NA, NA),
-    ad = c("weights", "subset", "cens", "trunc", "mi", "index"),
-    include = "fun_asym_laplace.stan",
-    normalized = ""
+    ad = c("weights", "subset", "cens", "trunc", "mi", "index")
   )
 }
 
@@ -442,7 +440,7 @@
     dpars = c("mu", "sigma", "quantile", "zi"), type = "real",
     ybounds = c(-Inf, Inf), closed = c(NA, NA),
     ad = c("weights", "subset", "cens", "trunc", "index"),
-    include = c("fun_asym_laplace.stan", "fun_zero_inflated_asym_laplace.stan")
+    include = "fun_zero_inflated_asym_laplace.stan"
   )
 }
 

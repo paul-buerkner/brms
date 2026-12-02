@@ -1,3 +1,4 @@
+  // Stan uses twice the brms scale for the continuous part.
   /* zero-inflated asymmetric laplace log-PDF for a single response
    * Args:
    *   y: the response value
@@ -14,7 +15,7 @@
       return bernoulli_lpmf(1 | zi);
     } else {
       return bernoulli_lpmf(0 | zi) +
-             asym_laplace_lpdf(y | mu, sigma, quantile);
+             skew_double_exponential_lpdf(y | mu, 2 * sigma, quantile);
     }
   }
   /* zero-inflated asymmetric laplace log-PDF for a single response
@@ -33,7 +34,7 @@
       return bernoulli_logit_lpmf(1 | zi);
     } else {
       return bernoulli_logit_lpmf(0 | zi) +
-             asym_laplace_lpdf(y | mu, sigma, quantile);
+             skew_double_exponential_lpdf(y | mu, 2 * sigma, quantile);
     }
   }
   // zero-inflated asymmetric laplace log-CDF function
@@ -41,11 +42,11 @@
                                        real quantile, real zi) {
     if (y < 0) {
       return bernoulli_lpmf(0 | zi) +
-             asym_laplace_lcdf(y | mu, sigma, quantile);
+             skew_double_exponential_lcdf(y | mu, 2 * sigma, quantile);
     } else {
       return log_sum_exp(bernoulli_lpmf(1 | zi),
                          bernoulli_lpmf(0 | zi) +
-                         asym_laplace_lcdf(y | mu, sigma, quantile));
+                         skew_double_exponential_lcdf(y | mu, 2 * sigma, quantile));
     }
   }
   // zero-inflated asymmetric laplace log-CCDF function
@@ -53,10 +54,10 @@
                                         real quantile, real zi) {
     if (y > 0) {
       return bernoulli_lpmf(0 | zi) +
-             asym_laplace_lccdf(y | mu, sigma, quantile);
+             skew_double_exponential_lccdf(y | mu, 2 * sigma, quantile);
     } else {
       return log_sum_exp(bernoulli_lpmf(1 | zi),
                          bernoulli_lpmf(0 | zi) +
-                         asym_laplace_lccdf(y | mu, sigma, quantile));
+                         skew_double_exponential_lccdf(y | mu, 2 * sigma, quantile));
     }
   }
