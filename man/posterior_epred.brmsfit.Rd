@@ -57,8 +57,9 @@ Indicating whether to return predicted values in the original
 order (\code{FALSE}; default) or in the order of the
 time series (\code{TRUE}).}
 
-\item{...}{Further arguments passed to \code{\link{prepare_predictions}}
-that control several aspects of data validation and prediction.}
+\item{...}{Further arguments passed to \code{\link{prepare_predictions}}.
+For Cox models, these include \code{horizon} and \code{nodes}; see
+Details in \code{\link{posterior_epred.brmsfit}}.}
 }
 \value{
 An \code{array} of draws. For
@@ -80,6 +81,18 @@ residual error is ignored there. However, the estimated means of both methods
 averaged across draws should be very similar.
 }
 \details{
+For Cox response predictions, supply a finite nonnegative
+  \code{horizon} through \code{...}. Predictions return the
+  restricted mean survival time \eqn{E[\min(T, horizon)]}, where
+  \eqn{T} is the event time, rather than the unrestricted mean. No
+  horizon is chosen implicitly.  The involved numerical integration
+  uses fixed node Gauss-Legendre quadrature with a default of 64
+  nodes between cut points defined by the spline knots of the
+  basis, boundaries and truncation bounds. The number of nodes can
+  be controlled with the \code{nodes} argument. No error
+  estimatation is performed, which can assessed by comparing
+  results with different node counts.
+
 \code{NA} values within factors in \code{newdata},
   are interpreted as if all dummy variables of this factor are
   zero. This allows, for instance, to make predictions of the grand mean
