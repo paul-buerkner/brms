@@ -2586,6 +2586,19 @@ test_that("centering design matrices can be changed correctly", {
   expect_match2(scode, "nlp_eta += Intercept_eta + Xc_eta * b_eta;")
 })
 
+test_that("priors can be sampled with normalize = FALSE", {
+  dat <- data.frame(y = rnorm(40), g = rep(1:8, 5), x = rnorm(40))
+  bprior <- prior(normal(0, 1), class = b) +
+    prior(normal(0, 2), class = sd)
+  scode <- stancode(y ~ x + (1 + x | g), dat, prior = bprior,
+                    sample_prior = TRUE, normalize = FALSE)
+  expect_match2(scode, "lprior += normal_lupdf(b | 0, 1);")
+  expect_match2(scode, "real prior_b = normal_rng(0,1);")
+  expect_match2(scode, "real prior_sigma = student_t_rng(3,")
+  expect_match2(scode, "real prior_sd_1 = normal_rng(0,2);")
+  expect_match2(scode, "real prior_cor_1 = lkj_corr_rng(M_1,1)[1, 2];")
+})
+
 test_that("to_vector() is correctly removed from prior of SD parameters", {
   # see https://discourse.mc-stan.org/t/prior-for-sd-generate-parsing-text-error/12292/5
   dat <- data.frame(
