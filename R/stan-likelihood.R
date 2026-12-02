@@ -567,9 +567,10 @@ stan_log_lik_shifted_lognormal <- function(bterms, ...) {
   sdist("lognormal", p$mu, p$sigma, shift = paste0(" - ", p$ndt))
 }
 
-stan_log_lik_asym_laplace <- function(bterms,...) {
-  p <- stan_log_lik_dpars(bterms, reqn = TRUE)
-  sdist("asym_laplace", p$mu, p$sigma, p$quantile, vec = FALSE)
+stan_log_lik_asym_laplace <- function(bterms, ...) {
+  p <- stan_log_lik_dpars(bterms)
+  # Stan's scale is twice the scale used for brms priors and estimates.
+  sdist("skew_double_exponential", p$mu, paste0("2 * ", p$sigma), p$quantile)
 }
 
 stan_log_lik_skew_normal <- function(bterms, ...) {

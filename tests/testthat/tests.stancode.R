@@ -1465,7 +1465,7 @@ test_that("weighted, censored, and truncated likelihoods are correct", {
   expect_match2(scode, "target += (poisson_lcdf(Y[n] | mu[n]) > -1e-10 ?")
 
   scode <- stancode(y | cens(x) ~ 1, dat, family = asym_laplace())
-  expect_match2(scode, "target += asym_laplace_lccdf(Y[n] | mu[n], sigma, quantile);")
+  expect_match2(scode, "target += skew_double_exponential_lccdf(Y[Jrcens[1:Nrcens]] | mu[Jrcens[1:Nrcens]], 2 * sigma, quantile);")
 
   scode <- stancode(bf(y | cens(x) ~ 1, shape ~ 1), dat, family = Gamma())
   expect_match2(scode, "target += gamma_lpdf(Y[Jevent[1:Nevent]] | shape[Jevent[1:Nevent]], shape[Jevent[1:Nevent]] ./ mu[Jevent[1:Nevent]]);")
@@ -1473,8 +1473,8 @@ test_that("weighted, censored, and truncated likelihoods are correct", {
   dat$x[1] <- 2
   scode <- stancode(y | cens(x, y2) ~ 1, dat, family = asym_laplace())
   expect_match2(scode, paste0(
-    "target += log_diff_exp(asym_laplace_lcdf(rcens[n] | mu[n], sigma, quantile), ",
-    "asym_laplace_lcdf(Y[n] | mu[n], sigma, quantile));"
+    "target += log_diff_exp(skew_double_exponential_lcdf(rcens[n] | mu[n], 2 * sigma, quantile), ",
+    "skew_double_exponential_lcdf(Y[n] | mu[n], 2 * sigma, quantile));"
   ))
 
   dat$x <- 1
@@ -1710,22 +1710,31 @@ test_that("fixing auxiliary parameters is possible", {
 test_that("Stan code of quantile regression models is correct", {
   data <- data.frame(y = rnorm(10), x = rnorm(10), c = 1)
   scode <- stancode(y ~ x, data, family = asym_laplace())
-  expect_match2(scode, "target += asym_laplace_lpdf(Y[n] | mu[n], sigma, quantile)")
+  expect_match2(scode, "target += skew_double_exponential_lpdf(Y | mu, 2 * sigma, quantile)")
 
   scode <- stancode(bf(y ~ x, quantile = 0.75), data, family = asym_laplace())
   expect_match2(scode, "real quantile = 0.75;")
 
   scode <- stancode(y | cens(c) ~ x, data, family = asym_laplace())
-  expect_match2(scode, "target += asym_laplace_lccdf(Y[n] | mu[n], sigma, quantile)")
+  expect_match2(scode, "target += skew_double_exponential_lccdf(Y[Jrcens[1:Nrcens]] | mu[Jrcens[1:Nrcens]], 2 * sigma, quantile)")
 
   scode <- stancode(bf(y ~ x, sigma ~ x), data, family = asym_laplace())
-  expect_match2(scode, "target += asym_laplace_lpdf(Y[n] | mu[n], sigma[n], quantile)")
+  expect_match2(scode, "vector[N] sigma = rep_vector(0.0, N);")
+  expect_match2(scode, "target += skew_double_exponential_lpdf(Y | mu, 2 * sigma, quantile)")
+
+  scode <- stancode(y ~ x, data, family = asym_laplace(), normalize = FALSE)
+  expect_match2(scode, "target += skew_double_exponential_lupdf(Y | mu, 2 * sigma, quantile)")
+  expect_false(grepl("real asym_laplace_lpdf", scode, fixed = TRUE))
+
+  scode <- stancode(y | trunc(lb = min(y) - 1) ~ x, data, family = asym_laplace())
+  expect_match2(scode, "skew_double_exponential_lccdf(lb[n] | mu[n], 2 * sigma, quantile)")
 
   scode <- stancode(bf(y ~ x, quantile = 0.75), data,
                          family = brmsfamily("zero_inflated_asym_laplace"))
   expect_match2(scode,
     "target += zero_inflated_asym_laplace_lpdf(Y[n] | mu[n], sigma, quantile, zi)"
   )
+  expect_match2(scode, "skew_double_exponential_lpdf(y | mu, 2 * sigma, quantile)")
 })
 
 test_that("Stan code of addition term 'rate' is correct", {
