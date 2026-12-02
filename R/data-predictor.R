@@ -988,10 +988,14 @@ data_special_prior <- function(bframe, data, prior, sdata = NULL) {
   # it is still the same as the order in the Stan code
   Kscales <- 0
   if (has_special_prior(prior, px, class = "b")) {
+    # coefficients with their own prior are excluded from the special prior
+    coef_b <- special_prior_coef_b(bframe)
+    n_excluded <- sum(special_prior_excluded(prior, bframe, coef_b))
     Kscales <- Kscales +
       sdata[[paste0("Kc", p)]] %||% sdata[[paste0("K", p)]] %||% 0 +
       sdata[[paste0("Ksp", p)]] %||% 0 +
-      sdata[[paste0("Ks", p)]] %||% 0
+      sdata[[paste0("Ks", p)]] %||% 0 -
+      n_excluded
   }
   if (has_special_prior(prior, px, class = "sds")) {
     take <- grepl(paste0("^nb", p, "_"), names(sdata))
