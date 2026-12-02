@@ -545,6 +545,8 @@ stan_rngprior <- function(tpar_prior, par_declars, gen_quantities,
     return(list())
   }
   tpar_prior <- strsplit(gsub(" |\\n", "", tpar_prior), ";")[[1]]
+  # with normalize = FALSE, the priors use '_lupdf' instead of '_lpdf'
+  tpar_prior <- gsub("_lupdf\\(", "_lpdf(", tpar_prior)
   # D will contain all relevant information about the priors
   D <- data.frame(prior = tpar_prior[nzchar(tpar_prior)])
   pars_regex <- "(?<=(_lpdf\\())[^|]+"
