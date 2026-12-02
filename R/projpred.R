@@ -51,17 +51,20 @@
 #'   With \code{latent = TRUE}, \pkg{brms} defines the functions for
 #'   response-scale analyses (see the latent-projection vignette of
 #'   \pkg{projpred}) for the families \code{gaussian}, \code{bernoulli},
-#'   \code{poisson}, \code{negbinomial}, \code{weibull}, \code{lognormal},
-#'   \code{beta_binomial}, \code{zero_inflated_binomial}, and
-#'   \code{zero_inflated_beta_binomial}. These functions support the addition
-#'   terms \code{cens} (except interval censoring) and \code{trunc} (with the
-#'   same bounds for all observations, and not for the last three families).
-#'   For the last three families, these functions also support \code{trials}
-#'   if all observations have the same number of trials. The latent projection
-#'   itself does not use the numbers of trials, but with these functions,
-#'   predictions for new data with another number of trials give an error.
-#'   For other families and addition terms, \pkg{brms} gives a warning, and
-#'   the response-scale results are \code{NA} or not valid.
+#'   \code{binomial}, \code{poisson}, \code{negbinomial}, \code{weibull},
+#'   \code{lognormal}, \code{beta_binomial}, \code{zero_inflated_binomial},
+#'   and \code{zero_inflated_beta_binomial}. These functions support the
+#'   addition terms \code{cens} (except interval censoring), \code{trunc}
+#'   (with the same bounds for all observations; not for the beta-binomial and
+#'   zero-inflated families), and \code{trials} (with the same number of
+#'   trials for all observations; predictions for new data with another
+#'   number of trials give an error). For \code{binomial} models with one
+#'   trial per observation and without \code{cens} and \code{trunc},
+#'   \pkg{projpred} defines the functions instead. For other families and
+#'   addition terms, \pkg{brms} gives a warning, and the response-scale
+#'   results are \code{NA} or not valid. For \code{binomial} models, it gives
+#'   an error instead, unless the user passes all of \code{latent_ilink},
+#'   \code{latent_ll_oscale}, and \code{latent_ppd_oscale}.
 #'
 #'   With \code{latent = FALSE}, \pkg{projpred} ignores the addition terms
 #'   \code{se}, \code{mi} (with argument \code{sdy}), \code{trunc},
@@ -205,16 +208,41 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
     user_oscale <- any(oscale_args %in% names(list(...)))
     # the latent projection of projpred does not support observation weights
     mdata <- .extract_model_data(object, resp = resp, extract_y = FALSE)
-    if (latent_uses_trials(family_name)) {
+    # binomial models with one trial per observation and without 'cens' and
+    # 'trunc' use the functions of projpred (which ignore 'cens' and 'trunc')
+    binom_ad <- c("cens", "trunc")
+    binom_ad <- any(ulapply(bterms$adforms[binom_ad], is.formula))
+    binom_one <- family_name == "binomial" && !binom_ad &&
+      isTRUE(all((object$brms_latent_trials %||% mdata$weights) == 1))
+    if (latent_uses_trials(family_name) && !binom_one) {
       # K-fold refits take the numbers of trials from the full fit (see
       # 'cvrefbuilder' below), so that all folds use the same functions
       trials_fit <- object$brms_latent_trials %||% unique(mdata$weights)
+      # with observation weights of 1, the binomial functions of projpred
+      # would use one trial per observation and ignore 'cens' and 'trunc',
+      # so these binomial models need all response-scale functions from brms
+      # or from the user
+      binom_hint <- paste0(
+        "Pass all of 'latent_ilink', 'latent_ll_oscale', and ",
+        "'latent_ppd_oscale' via '...' (see ?projpred::extend_family)."
+      )
       if (!user_oscale) {
         unsupported <- latent_oscale_unsupported(
           family_name, bterms, data = object$data, trials = trials_fit
         )
         if (is.null(unsupported)) {
           trials_oscale <- trials_fit
+        } else if (family_name == "binomial") {
+          stop2("brms has no response-scale functions of the latent ",
+                "projection for family 'binomial' with ", unsupported, ". ",
+                binom_hint)
+        }
+      } else if (family_name == "binomial") {
+        binom_funs <- c("latent_ilink", "latent_ll_oscale",
+                        "latent_ppd_oscale")
+        if (!all(binom_funs %in% names(list(...)))) {
+          stop2("brms does not add its response-scale functions for family ",
+                "'binomial' if you pass some of them. ", binom_hint)
         }
       }
     } else if (!isTRUE(all(mdata$weights == 1))) {
@@ -545,6 +573,8 @@ latent_oscale_families <- function() {
     negbinomial = list(),
     weibull = list(),
     lognormal = list(dis = "sigma"),
+    # with one trial per observation, projpred defines the functions
+    binomial = list(trials = TRUE),
     beta_binomial = list(trials = TRUE),
     zero_inflated_binomial = list(trials = TRUE),
     zero_inflated_beta_binomial = list(trials = TRUE)
@@ -572,14 +602,17 @@ latent_uses_trials <- function(family_name) {
 }
 
 # Check if brms can define the response-scale functions of the latent
-# projection for a family other than binomial, categorical, and ordinal ones.
+# projection for a family other than categorical and ordinal ones, and for
+# binomial models with numbers of trials other than 1 (projpred defines the
+# functions for binomial models with one trial per observation).
 #
 # @param family_name The brms name of the family.
 # @param bterms A brmsterms object.
 # @param data The data of the model.
 # @param trials The unique numbers of trials of the model (only used for the
 #   families with `trials = TRUE` in latent_oscale_families(); NULL counts as
-#   numbers of trials that vary).
+#   numbers of trials that vary, so do not use NULL for binomial models with
+#   one trial per observation).
 #
 # @return NULL if brms can define the functions. Otherwise, the reason for the
 #   warning of latent_oscale_funs().
@@ -698,14 +731,11 @@ warn_projpred_ignored_ad <- function(family_name, bterms, data) {
 #   supports it) `latent_epred` to be passed to projpred::extend_family().
 latent_oscale_funs <- function(object, family, family_name, bterms, resp,
                                trials = NULL, warn = TRUE) {
-  binom_ad <- c("cens", "trunc")
-  binom_ad <- binom_ad[ulapply(bterms$adforms[binom_ad], is.formula)]
-  if (family_name == "binomial" && length(binom_ad)) {
-    # the projpred functions for binomial models ignore these terms
-    unsupported <- paste0("addition argument(s) ", collapse_comma(binom_ad),
-                          " in family 'binomial'")
-  } else if (family_name == "binomial" || is_categorical(family) ||
-             is_ordinal(family)) {
+  # binomial models with one trial per observation and without 'cens' and
+  # 'trunc' (no 'trials' here, see get_refmodel.brmsfit()) use the functions
+  # of projpred
+  if ((family_name == "binomial" && is.null(trials)) ||
+      is_categorical(family) || is_ordinal(family)) {
     # projpred defines the functions for these families
     return(NULL)
   } else {
@@ -836,7 +866,16 @@ latent_oscale_funs <- function(object, family, family_name, bterms, resp,
       idxs = idxs_prjdraws
     )
     out <- lapply(seq_cols(ilpreds_resamp), pp_fun, prep = prep_pp)
-    do_call(cbind, out)
+    out <- do_call(cbind, out)
+    if (use_int(prep_pp$family)) {
+      # as in posterior_predict(): round the invalid draws of truncated
+      # discrete families (at the bounds -/+ 1e-10) to the bounds; its warning
+      # names argument 'ntrys', which projpred does not pass
+      out <- check_discrete_trunc_bounds(
+        out, lb = prep_pp$data$lb, ub = prep_pp$data$ub
+      )
+    }
+    out
   }
   out <- nlist(latent_ilink, latent_ll_oscale, latent_ppd_oscale)
   # check for the feature instead of a version number, so that development
