@@ -325,7 +325,9 @@ check_latent_oscale <- function(fit, cens = NULL, trials = NULL, info = NULL) {
   )
   expect_equivalent(ll, log_lik(fit), info = info)
   # projpred versions with argument 'latent_epred' get the expected values
-  if ("latent_epred" %in% names(formals(projpred::extend_family))) {
+  # (projpred's own functions have no 'latent_epred')
+  if ("latent_epred" %in% names(formals(projpred::extend_family)) &&
+      !is.null(ref$family$latent_epred)) {
     epred <- ref$family$latent_epred(
       ilpreds, dis = ref$dis, cl_ref = seq_len(ndraws(fit))
     )
@@ -374,6 +376,25 @@ test_that("projpred latent projection has response-scale functions",
       expect_null(bounds_attr, info = fam)
     }
   }
+  # Poisson and Bernoulli models without addition terms use the functions of
+  # projpred (Bernoulli: if the installed projpred has them)
+  fit_pois <- brm(y_pois ~ x1 + x2 + x3, data = dat, family = poisson(),
+                  refresh = 0)
+  out <- check_latent_oscale(fit_pois, info = "poisson without cens")
+  expect_identical(out$ref$family$latent_ll_oscale,
+                   projpred:::latent_ll_oscale_poiss)
+  ref_bern <- projpred::get_refmodel(fits$bernoulli, latent = TRUE)
+  if (brms:::projpred_has_oscale_funs(bernoulli())) {
+    expect_identical(ref_bern$family$latent_ll_oscale,
+                     projpred:::latent_ll_oscale_binom_nocats)
+  } else {
+    expect_false(identical(ref_bern$family$latent_ll_oscale,
+                           projpred:::latent_ll_oscale_binom_nocats))
+  }
+  # the censored Poisson model keeps the functions of brms
+  ref_cens <- projpred::get_refmodel(fits$poisson, latent = TRUE)
+  expect_false(identical(ref_cens$family$latent_ll_oscale,
+                         projpred:::latent_ll_oscale_poiss))
 }))
 
 test_that("projpred latent projection supports families with trials",
