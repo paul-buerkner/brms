@@ -2,6 +2,8 @@
 
 ## brms 2.24.0
 
+CRAN release: 2026-12-01
+
 #### New Features
 
 - Fit models with the new `stanli` backend (`backend = "stanli"`), which

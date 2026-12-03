@@ -95,24 +95,7 @@ fit <- brm(rating ~ treat + period + carry + (1|subject),
            data = inhaler, cores = 2)
 #> Compiling Stan program...
 #> Start sampling
-#> 1400 / 2000 [ 70%]  (Sampling)
-#> Chain 1: Iteration: 1400 / 2000 [ 70%]  (Sampling)
-#> Chain 2: Iteration: 1600 / 2000 [ 80%]  (Sampling)
-#> Chain 1: Iteration: 1600 / 2000 [ 80%]  (Sampling)
-#> Chain 2: Iteration: 1800 / 2000 [ 90%]  (Sampling)
-#> Chain 1: Iteration: 1800 / 2000 [ 90%]  (Sampling)
-#> Chain 2: Iteration: 2000 / 2000 [100%]  (Sampling)
-#> Chain 2: 
-#> Chain 2:  Elapsed Time: 0.742 seconds (Warm-up)
-#> Chain 2:                0.365 seconds (Sampling)
-#> Chain 2:                1.107 seconds (Total)
-#> Chain 2: 
-#> Chain 1: Iteration: 2000 / 2000 [100%]  (Sampling)
-#> Chain 1: 
-#> Chain 1:  Elapsed Time: 0.811 seconds (Warm-up)
-#> Chain 1:                0.366 seconds (Sampling)
-#> Chain 1:                1.177 seconds (Total)
-#> Chain 1: 
+#> 
 
 ## extract predictive errors
 pe <- predictive_error(fit)

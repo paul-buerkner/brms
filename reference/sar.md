@@ -62,32 +62,32 @@ fit2 <- brm(CRIME ~ INC + HOVAL + sar(COL.nb, type = "error"),
 #> Compiling Stan program...
 #> Start sampling
 summary(fit2)
-#>        -0.97      0.38    -1.73    -0.22 1.00     1418     1045
-#> HOVAL        -0.30      0.09    -0.49    -0.11 1.00     1692     1364
+#> 1467     1530
+#> HOVAL        -0.30      0.10    -0.49    -0.10 1.01     2098     1412
 #> 
 #> Further Distributional Parameters:
 #>       Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS Tail_ESS
-#> sigma    10.40      1.16     8.46    12.93 1.00     1644     1398
+#> sigma    10.41      1.20     8.44    13.16 1.00     1760     1319
 #> 
 #> Draws were sampled using sampling(NUTS). For each parameter, Bulk_ESS
 #> and Tail_ESS are effective sample size measures, and Rhat is the potential
 #> scale reduction factor on split chains (at convergence, Rhat = 1).
 #> ng)
-#> Chain 1: Iteration: 1600 / 2000 [ 80%]  (Sampling)
-#> Chain 2: Iteration: 1600 / 2000 [ 80%]  (Sampling)
 #> Chain 1: Iteration: 1800 / 2000 [ 90%]  (Sampling)
-#> Chain 2: Iteration: 1800 / 2000 [ 90%]  (Sampling)
+#> Chain 2: Iteration: 1400 / 2000 [ 70%]  (Sampling)
 #> Chain 1: Iteration: 2000 / 2000 [100%]  (Sampling)
 #> Chain 1: 
-#> Chain 1:  Elapsed Time: 0.305 seconds (Warm-up)
-#> Chain 1:                0.192 seconds (Sampling)
-#> Chain 1:                0.497 seconds (Total)
+#> Chain 1:  Elapsed Time: 0.209 seconds (Warm-up)
+#> Chain 1:                0.151 seconds (Sampling)
+#> Chain 1:                0.36 seconds (Total)
 #> Chain 1: 
+#> Chain 2: Iteration: 1600 / 2000 [ 80%]  (Sampling)
+#> Chain 2: Iteration: 1800 / 2000 [ 90%]  (Sampling)
 #> Chain 2: Iteration: 2000 / 2000 [100%]  (Sampling)
 #> Chain 2: 
-#> Chain 2:  Elapsed Time: 0.268 seconds (Warm-up)
-#> Chain 2:                0.18 seconds (Sampling)
-#> Chain 2:                0.448 seconds (Total)
+#> Chain 2:  Elapsed Time: 0.216 seconds (Warm-up)
+#> Chain 2:                0.145 seconds (Sampling)
+#> Chain 2:                0.361 seconds (Total)
 #> Chain 2: 
 plot(fit2)
 

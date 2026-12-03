@@ -59,8 +59,8 @@ fit <- brm(count ~ zAge + zBase * Trt + (1|patient),
 #> 
 #> SAMPLING FOR MODEL 'anon_model' NOW (CHAIN 1).
 #> Chain 1: 
-#> Chain 1: Gradient evaluation took 4.3e-05 seconds
-#> Chain 1: 1000 transitions using 10 leapfrog steps per transition would take 0.43 seconds.
+#> Chain 1: Gradient evaluation took 4.4e-05 seconds
+#> Chain 1: 1000 transitions using 10 leapfrog steps per transition would take 0.44 seconds.
 #> Chain 1: Adjust your expectations accordingly!
 #> Chain 1: 
 #> Chain 1: 
@@ -77,9 +77,9 @@ fit <- brm(count ~ zAge + zBase * Trt + (1|patient),
 #> Chain 1: Iteration: 1800 / 2000 [ 90%]  (Sampling)
 #> Chain 1: Iteration: 2000 / 2000 [100%]  (Sampling)
 #> Chain 1: 
-#> Chain 1:  Elapsed Time: 1.265 seconds (Warm-up)
-#> Chain 1:                1.11 seconds (Sampling)
-#> Chain 1:                2.375 seconds (Total)
+#> Chain 1:  Elapsed Time: 1.233 seconds (Warm-up)
+#> Chain 1:                1.084 seconds (Sampling)
+#> Chain 1:                2.317 seconds (Total)
 #> Chain 1: 
 #> 
 #> SAMPLING FOR MODEL 'anon_model' NOW (CHAIN 2).
@@ -102,15 +102,15 @@ fit <- brm(count ~ zAge + zBase * Trt + (1|patient),
 #> Chain 2: Iteration: 1800 / 2000 [ 90%]  (Sampling)
 #> Chain 2: Iteration: 2000 / 2000 [100%]  (Sampling)
 #> Chain 2: 
-#> Chain 2:  Elapsed Time: 1.185 seconds (Warm-up)
-#> Chain 2:                0.909 seconds (Sampling)
-#> Chain 2:                2.094 seconds (Total)
+#> Chain 2:  Elapsed Time: 1.155 seconds (Warm-up)
+#> Chain 2:                0.885 seconds (Sampling)
+#> Chain 2:                2.04 seconds (Total)
 #> Chain 2: 
 #> 
 #> SAMPLING FOR MODEL 'anon_model' NOW (CHAIN 3).
 #> Chain 3: 
-#> Chain 3: Gradient evaluation took 1.8e-05 seconds
-#> Chain 3: 1000 transitions using 10 leapfrog steps per transition would take 0.18 seconds.
+#> Chain 3: Gradient evaluation took 2.4e-05 seconds
+#> Chain 3: 1000 transitions using 10 leapfrog steps per transition would take 0.24 seconds.
 #> Chain 3: Adjust your expectations accordingly!
 #> Chain 3: 
 #> Chain 3: 
@@ -127,9 +127,9 @@ fit <- brm(count ~ zAge + zBase * Trt + (1|patient),
 #> Chain 3: Iteration: 1800 / 2000 [ 90%]  (Sampling)
 #> Chain 3: Iteration: 2000 / 2000 [100%]  (Sampling)
 #> Chain 3: 
-#> Chain 3:  Elapsed Time: 1.209 seconds (Warm-up)
-#> Chain 3:                0.874 seconds (Sampling)
-#> Chain 3:                2.083 seconds (Total)
+#> Chain 3:  Elapsed Time: 1.171 seconds (Warm-up)
+#> Chain 3:                0.846 seconds (Sampling)
+#> Chain 3:                2.017 seconds (Total)
 #> Chain 3: 
 #> 
 #> SAMPLING FOR MODEL 'anon_model' NOW (CHAIN 4).
@@ -152,9 +152,9 @@ fit <- brm(count ~ zAge + zBase * Trt + (1|patient),
 #> Chain 4: Iteration: 1800 / 2000 [ 90%]  (Sampling)
 #> Chain 4: Iteration: 2000 / 2000 [100%]  (Sampling)
 #> Chain 4: 
-#> Chain 4:  Elapsed Time: 1.117 seconds (Warm-up)
-#> Chain 4:                0.88 seconds (Sampling)
-#> Chain 4:                1.997 seconds (Total)
+#> Chain 4:  Elapsed Time: 1.089 seconds (Warm-up)
+#> Chain 4:                0.859 seconds (Sampling)
+#> Chain 4:                1.948 seconds (Total)
 #> Chain 4: 
 variables(fit)
 #> [1] "b_Intercept"           "b_zAge"                "b_zBase"              

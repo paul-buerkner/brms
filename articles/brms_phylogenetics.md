@@ -220,20 +220,20 @@ summary(model_repeat1)
     Multilevel Hyperparameters:
     ~phylo (Number of levels: 200) 
                   Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS Tail_ESS
-    sd(Intercept)    16.42      1.92    12.87    20.33 1.00     1599     2905
+    sd(Intercept)    16.31      1.88    12.77    20.15 1.00     1498     2234
 
     ~species (Number of levels: 200) 
                   Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS Tail_ESS
-    sd(Intercept)     5.00      0.86     3.22     6.65 1.00      935     1459
+    sd(Intercept)     5.03      0.85     3.35     6.66 1.00     1138     1273
 
     Regression Coefficients:
                  Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS Tail_ESS
-    Intercept       36.25      7.70    20.65    51.20 1.00     4939     4352
-    spec_mean_cf     5.10      0.10     4.90     5.30 1.00     9731     4556
+    Intercept       36.07      7.64    20.84    50.69 1.00     4232     3683
+    spec_mean_cf     5.10      0.10     4.90     5.30 1.00     7837     4857
 
     Further Distributional Parameters:
           Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS Tail_ESS
-    sigma     8.10      0.21     7.72     8.51 1.00     4535     3846
+    sigma     8.11      0.21     7.71     8.52 1.00     5192     3879
 
     Draws were sampled using sampling(NUTS). For each parameter, Bulk_ESS
     and Tail_ESS are effective sample size measures, and Rhat is the potential
@@ -301,21 +301,21 @@ summary(model_repeat2)
     Multilevel Hyperparameters:
     ~phylo (Number of levels: 200) 
                   Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS Tail_ESS
-    sd(Intercept)    16.40      1.89    12.90    20.33 1.00     1231     1664
+    sd(Intercept)    16.32      1.89    12.84    20.23 1.00     1489     2102
 
     ~species (Number of levels: 200) 
                   Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS Tail_ESS
-    sd(Intercept)     5.00      0.88     3.18     6.67 1.00      892     1259
+    sd(Intercept)     5.03      0.87     3.27     6.67 1.00      809      841
 
     Regression Coefficients:
                    Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS Tail_ESS
-    Intercept         35.94      7.70    20.44    50.44 1.00     2647     3396
-    spec_mean_cf       5.10      0.10     4.89     5.30 1.00     5518     4251
-    within_spec_cf    -0.06      0.19    -0.43     0.31 1.00    12264     3162
+    Intercept         36.13      7.74    21.11    51.39 1.00     3688     3539
+    spec_mean_cf       5.10      0.10     4.89     5.30 1.00     7605     4881
+    within_spec_cf    -0.06      0.19    -0.43     0.31 1.00     9718     4097
 
     Further Distributional Parameters:
           Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS Tail_ESS
-    sigma     8.11      0.21     7.72     8.53 1.00     6194     4398
+    sigma     8.11      0.21     7.72     8.53 1.00     4774     4248
 
     Draws were sampled using sampling(NUTS). For each parameter, Bulk_ESS
     and Tail_ESS are effective sample size measures, and Rhat is the potential
@@ -406,15 +406,15 @@ summary(model_fisher)
     Multilevel Hyperparameters:
     ~obs (Number of levels: 200) 
                   Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS Tail_ESS
-    sd(Intercept)     0.05      0.03     0.00     0.10 1.00      909     1590
+    sd(Intercept)     0.05      0.03     0.00     0.11 1.00      939     1765
 
     ~phylo (Number of levels: 200) 
                   Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS Tail_ESS
-    sd(Intercept)     0.06      0.04     0.00     0.15 1.00      848     1974
+    sd(Intercept)     0.06      0.04     0.00     0.14 1.00      808     1497
 
     Regression Coefficients:
               Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS Tail_ESS
-    Intercept     0.16      0.04     0.08     0.24 1.00     2833     2446
+    Intercept     0.16      0.04     0.08     0.24 1.00     3078     2521
 
     Further Distributional Parameters:
           Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS Tail_ESS
@@ -494,16 +494,16 @@ summary(model_pois)
     Multilevel Hyperparameters:
     ~obs (Number of levels: 200) 
                   Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS Tail_ESS
-    sd(Intercept)     0.18      0.08     0.01     0.34 1.00      553      720
+    sd(Intercept)     0.18      0.09     0.02     0.35 1.00      713      888
 
     ~phylo (Number of levels: 200) 
                   Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS Tail_ESS
-    sd(Intercept)     0.18      0.10     0.02     0.39 1.00      794      875
+    sd(Intercept)     0.18      0.10     0.02     0.41 1.00      802     1164
 
     Regression Coefficients:
               Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS Tail_ESS
-    Intercept    -2.08      0.20    -2.49    -1.69 1.00     2421     2518
-    cofactor      0.25      0.01     0.23     0.27 1.00     3383     2828
+    Intercept    -2.09      0.21    -2.50    -1.68 1.00     3598     2763
+    cofactor      0.25      0.01     0.23     0.27 1.00     4458     2817
 
     Draws were sampled using sampling(NUTS). For each parameter, Bulk_ESS
     and Tail_ESS are effective sample size measures, and Rhat is the potential
@@ -545,16 +545,16 @@ summary(model_normal)
     Multilevel Hyperparameters:
     ~phylo (Number of levels: 200) 
                   Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS Tail_ESS
-    sd(Intercept)     0.70      0.50     0.03     1.90 1.00     1073     1849
+    sd(Intercept)     0.72      0.51     0.04     1.94 1.00      953     1657
 
     Regression Coefficients:
               Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS Tail_ESS
-    Intercept    -3.07      0.63    -4.35    -1.81 1.00     4122     2614
-    cofactor      0.68      0.04     0.60     0.76 1.00     7831     2907
+    Intercept    -3.07      0.67    -4.42    -1.73 1.00     3047     1738
+    cofactor      0.68      0.04     0.59     0.77 1.00     6460     2319
 
     Further Distributional Parameters:
           Estimate Est.Error l-95% CI u-95% CI Rhat Bulk_ESS Tail_ESS
-    sigma     3.43      0.18     3.11     3.80 1.00     5754     2508
+    sigma     3.43      0.18     3.09     3.81 1.00     4173     2949
 
     Draws were sampled using sampling(NUTS). For each parameter, Bulk_ESS
     and Tail_ESS are effective sample size measures, and Rhat is the potential
@@ -598,17 +598,17 @@ loo(model_pois, model_normal)
     Computed from 4000 by 200 log-likelihood matrix.
 
              Estimate   SE
-    elpd_loo   -348.4 17.0
-    p_loo        30.2  3.5
-    looic       696.9 34.0
+    elpd_loo   -348.3 17.0
+    p_loo        30.4  3.5
+    looic       696.5 34.0
     ------
     MCSE of elpd_loo is NA.
-    MCSE and ESS estimates assume MCMC draws (r_eff in [0.4, 1.6]).
+    MCSE and ESS estimates assume MCMC draws (r_eff in [0.4, 1.7]).
 
     Pareto k diagnostic values:
                              Count Pct.    Min. ESS
-    (-Inf, 0.7]   (good)     197   98.5%   125     
-       (0.7, 1]   (bad)        3    1.5%   <NA>    
+    (-Inf, 0.7]   (good)     198   99.0%   336     
+       (0.7, 1]   (bad)        2    1.0%   <NA>    
        (1, Inf)   (very bad)   0    0.0%   <NA>    
     See help('pareto-k-diagnostic') for details.
 
@@ -618,19 +618,19 @@ loo(model_pois, model_normal)
 
              Estimate   SE
     elpd_loo   -536.0 15.9
-    p_loo        10.2  2.3
-    looic      1071.9 31.8
+    p_loo        10.3  2.2
+    looic      1072.0 31.8
     ------
     MCSE of elpd_loo is 0.1.
-    MCSE and ESS estimates assume MCMC draws (r_eff in [0.5, 1.7]).
+    MCSE and ESS estimates assume MCMC draws (r_eff in [0.4, 1.7]).
 
     All Pareto k estimates are good (k < 0.7).
     See help('pareto-k-diagnostic') for details.
 
     Model comparisons:
             model elpd_diff se_diff p_worse diag_diff      diag_elpd
-       model_pois       0.0     0.0      NA           3 k_psis > 0.7
-     model_normal    -187.5    17.9    1.00                         
+       model_pois       0.0     0.0      NA           2 k_psis > 0.7
+     model_normal    -187.7    18.0    1.00                         
 
 Since smaller values of loo indicate better fit, it is again evident
 that the Poisson model fits the data better than the normal model. Of
