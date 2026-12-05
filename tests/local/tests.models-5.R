@@ -384,7 +384,10 @@ test_that("projpred latent projection has response-scale functions",
   expect_identical(out$ref$family$latent_ll_oscale,
                    projpred:::latent_ll_oscale_poiss)
   ref_bern <- projpred::get_refmodel(fits$bernoulli, latent = TRUE)
-  if (brms:::projpred_has_oscale_funs(bernoulli())) {
+  # get_refmodel.brmsfit() passes bernoulli() as 'binomial' to projpred
+  fam_bern <- bernoulli()
+  fam_bern$family <- "binomial"
+  if (brms:::projpred_has_oscale_funs(fam_bern)) {
     expect_identical(ref_bern$family$latent_ll_oscale,
                      projpred:::latent_ll_oscale_binom_nocats)
   } else {
@@ -430,11 +433,23 @@ test_that("projpred latent projection supports families with trials",
                                         extract_y = FALSE)$weights,
                  rep(1, 5), info = fam)
     dat_new$n_bb <- 10
-    expect_error(
-      ref$extract_model_data(fit, newdata = dat_new, extract_y = FALSE),
-      paste0("number of trials of the reference model (", trials, ")"),
-      fixed = TRUE
-    )
+    if (brms:::projpred_has_oscale_vars()) {
+      # projpred passes the numbers of trials of the new data to the
+      # functions, so the expected counts change by the ratio of the trials
+      expect_equal(ref$extract_model_data(fit, newdata = dat_new,
+                                          extract_y = FALSE)$weights,
+                   rep(1, 5), info = fam)
+      pred_old <- predict(ref, newdata = dat[1:5, ], type = "response")
+      pred_new <- predict(ref, newdata = dat_new, type = "response")
+      expect_equal(unname(pred_new / pred_old), rep(10 / trials, 5),
+                   info = fam)
+    } else {
+      expect_error(
+        ref$extract_model_data(fit, newdata = dat_new, extract_y = FALSE),
+        paste0("number of trials of the reference model (", trials, ")"),
+        fixed = TRUE
+      )
+    }
   }
 
   # binomial with cens() and trunc()
@@ -587,15 +602,31 @@ test_that("projpred latent projection warns or stops for unsupported models",
                empty = TRUE)
   expect_error(projpred::get_refmodel(fit_w, latent = TRUE),
                "does not support 'weights' or 'trials'")
-  # binomial models with trials other than 1 stop if brms cannot define the
-  # functions (projpred's functions would use one trial per observation)
   dat$n_var <- rep(c(10, 20), length.out = N)
-  dat$y_var <- pmin(dat$y_bin, dat$n_var)
-  fit_tr_var <- brm(y_var | trials(n_var) ~ x1, data = dat,
-                    family = binomial(), empty = TRUE)
-  expect_error(projpred::get_refmodel(fit_tr_var, latent = TRUE),
-               "numbers of trials that vary between observations",
-               fixed = TRUE)
+  if (brms:::projpred_has_oscale_vars()) {
+    # brms names the trials column of 'data_oscale' as projpred does, also
+    # for expressions longer than the default width of deparse()
+    # TODO: replace projpred:::latent_oscale_data() if projpred exports a
+    # function that gives these names
+    trials_long <- ~ I(n_var + n_var + n_var + n_var + n_var + n_var + n_var +
+                         n_var + n_var + n_var)
+    expect_equal(
+      brms:::oscale_var_label(trials_long[[2]]),
+      names(projpred:::latent_oscale_data(
+        list(latent_oscale_vars = trials_long), dat
+      ))
+    )
+  } else {
+    # binomial models with varying numbers of trials stop if brms cannot
+    # define the functions, because projpred's functions would use one trial
+    # per observation
+    dat$y_var <- pmin(dat$y_bin, dat$n_var)
+    fit_tr_var <- brm(y_var | trials(n_var) ~ x1, data = dat,
+                      family = binomial(), empty = TRUE)
+    expect_error(projpred::get_refmodel(fit_tr_var, latent = TRUE),
+                 "numbers of trials that vary between observations",
+                 fixed = TRUE)
+  }
   fit_tr <- brm(y_bin | trials(n_bb) ~ x1, data = dat, family = binomial(),
                 empty = TRUE)
   expect_error(
@@ -615,38 +646,118 @@ test_that("projpred latent projection handles varying numbers of trials",
   fit <- brm(y_var | trials(n_var) ~ x1 + x2, data = dat,
              family = beta_binomial(), refresh = 0)
 
-  # the projection works, and the response-scale results are NA
-  expect_warning(
-    ref <- projpred::get_refmodel(fit, latent = TRUE),
-    "numbers of trials that vary between observations", fixed = TRUE
-  )
-  expect_equal(ref$wobs, rep(1, N))
-  ll <- ref$family$latent_ll_oscale(
-    t(ref$mu), dis = ref$dis, y_oscale = ref$y_oscale, cens = NULL,
-    cl_ref = seq_len(ndraws(fit))
-  )
-  expect_true(all(is.na(ll)))
-  vs <- projpred::varsel(ref, nterms_max = 1, verbose = FALSE)
-  expect_is(vs, "vsel")
-  # new data can have other numbers of trials
-  dat_new <- dat[1:4, ]
-  dat_new$n_var <- 30
-  expect_equal(ref$extract_model_data(fit, newdata = dat_new,
-                                      extract_y = FALSE)$weights,
-               rep(1, 4))
+  if (brms:::projpred_has_oscale_vars()) {
+    # projpred passes the numbers of trials of each observation to the
+    # functions of brms, which give the log likelihood of the fit
+    expect_warning(ref <- projpred::get_refmodel(fit, latent = TRUE), NA)
+    expect_equal(ref$wobs, rep(1, N))
+    expect_equal(deparse(ref$family$latent_oscale_vars), "~I(n_var)")
+    S <- ndraws(fit)
+    data_oscale <- data.frame("I(n_var)" = dat$n_var, check.names = FALSE)
+    ilpreds <- ref$family$latent_ilink(t(ref$mu), cl_ref = seq_len(S),
+                                       data_oscale = data_oscale)
+    expect_equivalent(ilpreds, posterior_epred(fit))
+    ll <- ref$family$latent_ll_oscale(
+      ilpreds, dis = ref$dis, y_oscale = ref$y_oscale, cens = NULL,
+      cl_ref = seq_len(S), data_oscale = data_oscale
+    )
+    expect_equivalent(ll, log_lik(fit))
+    # without 'data_oscale', the functions cannot know the numbers of trials
+    expect_error(ref$family$latent_ilink(t(ref$mu), cl_ref = seq_len(S)),
+                 "need the numbers of trials", fixed = TRUE)
+    expect_error(
+      ref$family$latent_ilink(t(ref$mu), cl_ref = seq_len(S),
+                              data_oscale = data.frame(n = dat$n_var)),
+      "Argument 'data_oscale' has no column 'I(n_var)'.", fixed = TRUE
+    )
+    vs <- projpred::varsel(ref, nterms_max = 1, verbose = FALSE)
+    expect_true(all(is.finite(summary(vs, stats = "elpd")$perf_sub$elpd)))
+    # new data can have other numbers of trials: the expected counts change
+    # by the ratio of the numbers of trials
+    prj <- projpred::project(ref, predictor_terms = "x1", ndraws = 20,
+                             verbose = FALSE)
+    dat_new <- dat[1:4, ]
+    dat_new$n_var <- 30
+    pred_old <- projpred::proj_linpred(prj, newdata = dat[1:4, ],
+                                       transform = TRUE)$pred
+    pred_new <- projpred::proj_linpred(prj, newdata = dat_new,
+                                       transform = TRUE)$pred
+    expect_equal(unname(pred_new / pred_old),
+                 matrix(30 / dat$n_var[1:4], nrow(pred_old), 4, byrow = TRUE))
+    # a K-fold refit gets the functions with the numbers of trials of each
+    # observation as well
+    fit_fold <- update(fit, newdata = dat[dat$n_var == 20, ], refresh = 0)
+    ref_fold <- ref$cvrefbuilder(fit_fold)
+    data_fold <- data.frame("I(n_var)" = fit_fold$data$n_var,
+                            check.names = FALSE)
+    ilpreds_fold <- ref_fold$family$latent_ilink(
+      t(ref_fold$mu), cl_ref = seq_len(ndraws(fit_fold)),
+      data_oscale = data_fold
+    )
+    ll_fold <- ref_fold$family$latent_ll_oscale(
+      ilpreds_fold, dis = ref_fold$dis, y_oscale = ref_fold$y_oscale,
+      cens = NULL, cl_ref = seq_len(ndraws(fit_fold)), data_oscale = data_fold
+    )
+    expect_equivalent(ll_fold, log_lik(fit_fold))
+  } else {
+    # the projection works, and the response-scale results are NA
+    expect_warning(
+      ref <- projpred::get_refmodel(fit, latent = TRUE),
+      "numbers of trials that vary between observations", fixed = TRUE
+    )
+    expect_equal(ref$wobs, rep(1, N))
+    ll <- ref$family$latent_ll_oscale(
+      t(ref$mu), dis = ref$dis, y_oscale = ref$y_oscale, cens = NULL,
+      cl_ref = seq_len(ndraws(fit))
+    )
+    expect_true(all(is.na(ll)))
+    vs <- projpred::varsel(ref, nterms_max = 1, verbose = FALSE)
+    expect_is(vs, "vsel")
+    # new data can have other numbers of trials
+    dat_new <- dat[1:4, ]
+    dat_new$n_var <- 30
+    expect_equal(ref$extract_model_data(fit, newdata = dat_new,
+                                        extract_y = FALSE)$weights,
+                 rep(1, 4))
 
-  # a K-fold refit with one number of trials uses the decision of the full
-  # fit, so it gets no brms functions and accepts other numbers of trials
-  fit_fold <- update(fit, newdata = dat[dat$n_var == 20, ], refresh = 0)
-  ref_fold <- ref$cvrefbuilder(fit_fold)
-  expect_equal(ref_fold$extract_model_data(fit_fold, newdata = dat[1:4, ],
-                                           extract_y = FALSE)$weights,
-               rep(1, 4))
-  ll_fold <- ref_fold$family$latent_ll_oscale(
-    t(ref_fold$mu), dis = ref_fold$dis, y_oscale = ref_fold$y_oscale,
-    cens = NULL, cl_ref = seq_len(ndraws(fit_fold))
+    # a K-fold refit with one number of trials uses the decision of the full
+    # fit, so it gets no brms functions and accepts other numbers of trials
+    fit_fold <- update(fit, newdata = dat[dat$n_var == 20, ], refresh = 0)
+    ref_fold <- ref$cvrefbuilder(fit_fold)
+    expect_equal(ref_fold$extract_model_data(fit_fold, newdata = dat[1:4, ],
+                                             extract_y = FALSE)$weights,
+                 rep(1, 4))
+    ll_fold <- ref_fold$family$latent_ll_oscale(
+      t(ref_fold$mu), dis = ref_fold$dis, y_oscale = ref_fold$y_oscale,
+      cens = NULL, cl_ref = seq_len(ndraws(fit_fold))
+    )
+    expect_true(all(is.na(ll_fold)))
+  }
+}))
+
+test_that("projpred latent projection supports binomial with varying trials",
+          suppressWarnings({
+  # with projpred versions without 'latent_oscale_vars', brms stops for these
+  # models
+  skip_if_not(brms:::projpred_has_oscale_vars(),
+              "projpred has no argument 'latent_oscale_vars'")
+  set.seed(1234)
+  dat <- sim_latent_data()
+  dat$n_var <- rep(c(10, 20), length.out = nrow(dat))
+  dat$y_bin_var <- pmin(dat$y_bin, dat$n_var)
+  fit <- brm(y_bin_var | trials(n_var) ~ x1 + x2, data = dat,
+             family = binomial(), refresh = 0)
+  ref <- projpred::get_refmodel(fit, latent = TRUE)
+  S <- ndraws(fit)
+  data_oscale <- data.frame("I(n_var)" = dat$n_var, check.names = FALSE)
+  ilpreds <- ref$family$latent_ilink(t(ref$mu), cl_ref = seq_len(S),
+                                     data_oscale = data_oscale)
+  expect_equivalent(ilpreds, posterior_epred(fit))
+  ll <- ref$family$latent_ll_oscale(
+    ilpreds, dis = ref$dis, y_oscale = ref$y_oscale, cens = NULL,
+    cl_ref = seq_len(S), data_oscale = data_oscale
   )
-  expect_true(all(is.na(ll_fold)))
+  expect_equivalent(ll, log_lik(fit))
 }))
 
 test_that("projpred latent projection keeps user-supplied functions",

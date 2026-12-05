@@ -95,13 +95,11 @@ The \code{extract_model_data} function used internally by
   and \code{zero_inflated_beta_binomial}. These functions support the
   addition terms \code{cens} (except interval censoring), \code{trunc}
   (with the same bounds for all observations; not for the beta-binomial and
-  zero-inflated families), and \code{trials} (with the same number of
-  trials for all observations; predictions for new data with another
-  number of trials give an error). For \code{binomial} models with one
-  trial per observation and without \code{cens} and \code{trunc}, and for
-  \code{poisson} and \code{bernoulli} models without addition terms,
-  \pkg{projpred} defines the functions instead. For other families and
-  addition terms, \pkg{brms} gives a warning, and the response-scale
+  zero-inflated families), and \code{trials}. For \code{binomial} models
+  with one trial per observation and without \code{cens} and \code{trunc},
+  and for \code{poisson} and \code{bernoulli} models without addition
+  terms, \pkg{projpred} defines the functions instead. For other families
+  and addition terms, \pkg{brms} gives a warning, and the response-scale
   results are \code{NA} or not valid. For \code{binomial} models, it gives
   an error instead, unless the user passes all of \code{latent_ilink},
   \code{latent_ll_oscale}, and \code{latent_ppd_oscale}.
