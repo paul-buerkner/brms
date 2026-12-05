@@ -139,6 +139,15 @@ test_that("com_poisson Stan functions match the R implementation", {
   )
 })
 
+test_that("gen_poisson1 reduces to Poisson when sigma = 1", {
+  mu <- 3
+  x <- 0:15
+  p <- c(0.1, 0.5, 0.9)
+  expect_equal(brms:::dgen_poisson1(x, mu = mu, sigma = 1), dpois(x, mu))
+  expect_equal(brms:::pgen_poisson1(x, mu = mu, sigma = 1), ppois(x, mu))
+  expect_equal(brms:::qgen_poisson1(p, mu = mu, sigma = 1), qpois(p, mu))
+})
+
 test_that("qexgaussian handles probabilities outside (0, 1)", {
   entry <- dist_registry_get("exgaussian")[[1]]
   res <- SW(call_dist(entry$q, c(-1, 0, 1, 1.5), entry$params))

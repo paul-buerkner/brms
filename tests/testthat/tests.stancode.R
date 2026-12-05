@@ -1747,6 +1747,9 @@ test_that("Stan code of addition term 'rate' is correct", {
   scode <- stancode(y | rate(time) ~ x, data, brmsfamily("negbinomial2"))
   expect_match2(scode, "target += neg_binomial_2_log_lpmf(Y | mu + log_denom, inv(sigma) .* denom);")
 
+  scode <- stancode(y | rate(time) ~ x, data, brmsfamily("gen_poisson1"))
+  expect_match2(scode, "target += gen_poisson1_lpmf(Y[n] | mu[n] .* denom[n], sigma);")
+
   scode <- stancode(y | rate(time) + cens(1) ~ x, data, geometric())
   expect_match2(scode,
     "target += neg_binomial_2_lpmf(Y[Jevent[1:Nevent]] | mu[Jevent[1:Nevent]] .* denom[Jevent[1:Nevent]], 1 .* denom[Jevent[1:Nevent]]);"
@@ -2290,6 +2293,16 @@ test_that("Stan code for advanced count data distribution is correct", {
     data = epilepsy, family = brmsfamily("com_poisson")
   )
   expect_match2(scode, "target += com_poisson_log_lpmf(Y[n] | mu[n], shape);")
+
+  scode <- stancode(
+    count ~ zAge + zBase * Trt + (1|patient),
+    data = epilepsy, family = brmsfamily("gen_poisson1")
+  )
+  expect_match2(scode, "mu = exp(mu);")
+  expect_match2(scode, "target += gen_poisson1_lpmf(Y[n] | mu[n], sigma);")
+  expect_match2(scode, "real<lower=0.5> sigma;")
+  expect_match2(scode, "lprior += student_t_lpdf(sigma | 3, 1, 2.5)")
+  expect_match2(scode, "- 1 * student_t_lccdf(0.5 | 3, 1, 2.5);")
 })
 
 test_that("argument 'stanvars' is handled correctly", {
