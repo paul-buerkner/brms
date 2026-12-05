@@ -1692,6 +1692,13 @@ dpar_bounds <- function(dpar, suffix = "", family = NULL) {
     ub <- family$ub[[dpar_class]]
     return(nlist(lb, ub))
   }
+  if (is.function(family$bounds)) {
+    # use default bounds stored in families
+    out <- family$bounds(dpar_class)
+    if (!is.null(out)) {
+      return(out)
+    }
+  }
   min_Y <- glue("min_Y{suffix}")
   out <- switch(dpar_class,
     sigma = list(lb = "0", ub = ""),

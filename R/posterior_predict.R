@@ -663,6 +663,17 @@ posterior_predict_com_poisson <- function(i, prep, output = "random", ...) {
   )
 }
 
+posterior_predict_gen_poisson1 <- function(i, prep, output = "random", ...) {
+  mu <- get_dpar(prep, "mu", i)
+  mu <- multiply_dpar_rate_denom(mu, prep, i = i)
+  sigma <- get_dpar(prep, "sigma", i)
+
+  predict_discrete_helper(
+    i = i, prep = prep, output = output,
+    distribution = "gen_poisson1", mu = mu, sigma = sigma, ...
+  )
+}
+
 posterior_predict_exponential <- function(i, prep, output = "random", ...) {
   mu <- get_dpar(prep, "mu", i = i)
   rate <- 1 / mu
