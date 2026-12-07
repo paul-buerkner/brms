@@ -471,7 +471,7 @@ test_that("posterior_predict for cox models matches the survival function", {
   times <- ub * c(0.2, 0.5, 0.9, 1.2, 2)
   for (i in 1:2) {
     set.seed(i)
-    target <- rexp(ns, rate = mu[, i])
+    target <- -log(runif(ns)) / mu[, i]
     set.seed(i)
     pred <- brms:::posterior_predict_cox(i, prep = prep)
     expect_equal(length(pred), ns)
@@ -482,10 +482,36 @@ test_that("posterior_predict for cox models matches the survival function", {
     expect_lt(max(abs(colMeans(outer(pred, times, ">")) - surv)), 0.02)
   }
 
-  expect_error(
-    brms:::posterior_predict_cox(1, prep = prep, output = "pit"),
-    "not yet implemented for family 'cox'"
+  # CDF, density and quantiles inside and after the spline domain
+  pp <- function(...) brms:::posterior_predict_cox(1, prep = prep, ...)
+  for (tt in ub * c(0.5, 1.5)) {
+    cdf <- 1 - exp(-mu[, 1] * cbhaz(rep(tt, ns), sbhaz[[1]]))
+    expect_equal(pp(output = "pit", q = tt), cdf)
+    expect_equal(
+      pp(output = "probability", q = tt, lower.tail = FALSE, log.p = TRUE),
+      log1p(-cdf)
+    )
+    h <- 1e-5 * ub
+    dens <- (pp(output = "pit", q = tt + h) - pp(output = "pit", q = tt - h)) /
+      (2 * h)
+    expect_equal(pp(output = "density", q = tt), dens, tolerance = 1e-5)
+  }
+  expect_true(all(pp(output = "pit", q = -1) == 0))
+  expect_true(all(pp(output = "density", q = -1) == 0))
+  quant <- pp(output = "quantile", p = 0.3)
+  expect_equal(
+    cbhaz(quant, sbhaz[[1]]) * mu[, 1], rep(-log(0.7), ns), tolerance = 1e-8
   )
+  expect_equal(
+    pp(output = "quantile", p = log(0.7), lower.tail = FALSE, log.p = TRUE),
+    quant
+  )
+  expect_true(all(pp(output = "quantile", p = 0, log.p = TRUE) == Inf))
+  prep$data$Y <- c(ub / 2, ub)
+  expect_equal(pp(output = "pit"), pp(output = "pit", q = ub / 2))
+  prep$data$Y[1] <- NA
+  expect_true(all(is.na(pp(output = "pit"))))
+
   prep$data$lb <- c(0.1, 0.1)
   expect_error(
     brms:::posterior_predict_cox(1, prep = prep),

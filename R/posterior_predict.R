@@ -87,9 +87,12 @@
 #'   outputs other than \code{"random"} yet; requesting an unsupported
 #'   combination raises an error.
 #'
-#'   For family \code{cox}, the event times are drawn by inversion of the
-#'   survival function. After the upper boundary knot of the spline of the
-#'   baseline hazard, the baseline hazard stays at its value at this knot.
+#'   For family \code{cox}, all outputs use the fitted spline of the
+#'   baseline hazard. The baseline hazard is zero before the lower boundary
+#'   knot of this spline. After the upper boundary knot, it stays at its
+#'   value at this knot. Random draws are computed by inversion of the
+#'   survival function. For a censored observation, \code{output = "pit"}
+#'   gives the CDF at the censoring time.
 #'
 #'   For truncated discrete models only: In the absence of any general
 #'   algorithm to sample from truncated discrete distributions, rejection
@@ -826,16 +829,28 @@ posterior_predict_zero_inflated_asym_laplace <- function(i, prep,
   out
 }
 
-posterior_predict_cox <- function(i, prep, output = "random", ...) {
-  validate_pp_output_support("cox", output)
+posterior_predict_cox <- function(i, prep, output = "random", q = NULL,
+                                 ...) {
   if (!is.null(prep$data$lb) || !is.null(prep$data$ub)) {
     stop2("Truncation is not yet implemented in 'posterior_predict' ",
           "for family 'cox'.")
   }
-  bhaz <- prep$bhaz
-  sbhaz <- bhaz$sbhaz[[bhaz$Jgrbhaz[i]]]
+  sbhaz <- prep$bhaz$sbhaz[[prep$bhaz$Jgrbhaz[i]]]
+  basis <- prep$bhaz$basis
   mu <- get_dpar(prep, "mu", i = i)
-  rcox(prep$ndraws, mu = mu, sbhaz = sbhaz, basis = bhaz$basis)
+  haz_q <- list()
+  if (output %in% c("probability", "pit", "density")) {
+    if (is.null(q)) {
+      q <- prep$data$Y[i]
+    }
+    # the CDF and the density need the baseline hazard at 'q'
+    haz_q <- bhaz_at_times(q, sbhaz, basis)
+  }
+  predict_continuous_helper(
+    i = i, prep = prep, output = output, distribution = "cox", q = q,
+    mu = mu, bhaz = haz_q$bhaz, cbhaz = haz_q$cbhaz, sbhaz = sbhaz,
+    basis = basis, ...
+  )
 }
 
 posterior_predict_hurdle_poisson <- function(i, prep, output = "random", ...) {
@@ -1168,14 +1183,14 @@ posterior_predict_mixture <- function(i, prep, output = "random", ...) {
 # ------------ predict helper-functions ----------------------
 
 # families that currently only support output = "random"
-# (multivariate, time-series, compositional, diffusion, and cox models)
+# (multivariate, time-series, compositional, and diffusion models)
 pp_output_random_only_families <- c(
   "gaussian_mv", "student_mv",
   "gaussian_time", "student_time",
   "gaussian_lagsar", "student_lagsar",
   "gaussian_errorsar", "student_errorsar",
   "gaussian_fcor", "student_fcor",
-  "wiener", "cox",
+  "wiener",
   "multinomial", "dirichlet_multinomial",
   "dirichlet", "dirichlet2", "logistic_normal",
   "mixture"

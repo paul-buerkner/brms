@@ -1965,22 +1965,51 @@ pcox <- function(q, mu, bhaz, cbhaz, lower.tail = TRUE, log.p = FALSE) {
   out
 }
 
-# random numbers from the cox proportional hazards model with a constant
+# baseline hazard and cumulative baseline hazard of the cox model
+# @param t vector of times of length one or 'nrow(sbhaz)'
+# @param sbhaz matrix of the spline coefficients of the baseline hazard
+#   with one row per value
+# @param basis M-spline basis matrix of the baseline hazard
+# @return a list with elements 'bhaz' and 'cbhaz'
+bhaz_at_times <- function(t, sbhaz, basis) {
+  Zbhaz <- bhaz_basis_matrix(t, basis = basis)
+  Zcbhaz <- bhaz_basis_matrix(t, integrate = TRUE, basis = basis)
+  if (length(t) == 1L) {
+    bhaz <- tcrossprod(sbhaz, Zbhaz)
+    cbhaz <- tcrossprod(sbhaz, Zcbhaz)
+  } else {
+    bhaz <- rowSums(sbhaz * Zbhaz)
+    cbhaz <- rowSums(sbhaz * Zcbhaz)
+  }
+  list(bhaz = as.vector(bhaz), cbhaz = as.vector(cbhaz))
+}
+
+# quantile function of the cox proportional hazards model with a constant
 # baseline hazard after the upper boundary knot of the spline
-# @param n number of random values
+# @param p vector of probabilities
 # @param mu positive location parameter
 # @param sbhaz matrix of the spline coefficients of the baseline hazard
-#   with one row per random value
+#   with one row per value
 # @param basis M-spline basis matrix of the baseline hazard
-# @param tol tolerance of the random values relative to the width of
-#   the spline domain
-rcox <- function(n, mu, sbhaz, basis, tol = 1e-10) {
+# @param lower.tail are the probabilities P(T <= t) or P(T > t)?
+# @param log.p are the probabilities given on the log scale?
+# @param tol tolerance of the quantiles relative to the width of the
+#   spline domain
+# @return a vector of quantiles with one value per row of 'sbhaz'
+qcox <- function(p, mu, sbhaz, basis, lower.tail = TRUE, log.p = FALSE,
+                 tol = 1e-10) {
   bounds <- attr(basis, "Boundary.knots")
-  # a random value t solves cbhaz(t) = e / mu for an exponential draw e
-  target <- rexp(n, rate = mu)
+  if (lower.tail) {
+    log_surv <- if (log.p) log1m_prob(p) else log1p(-p)
+  } else {
+    log_surv <- if (log.p) p else log(p)
+  }
+  # the quantile t solves cbhaz(t) = -log_surv / mu
+  target <- rep_len(-log_surv / mu, nrow(sbhaz))
+  target[target < 0] <- NaN
   grid <- seq(bounds[1], bounds[2], length.out = 50L)
   Zcbhaz <- bhaz_basis_matrix(grid, integrate = TRUE, basis = basis)
-  cbhaz_grid <- tcrossprod(sbhaz, Zcbhaz)
+  cbhaz_grid <- unname(tcrossprod(sbhaz, Zcbhaz))
   cbhaz_ub <- cbhaz_grid[, length(grid)]
   Zbhaz_ub <- bhaz_basis_matrix(bounds[2], basis = basis)
   bhaz_ub <- as.vector(tcrossprod(sbhaz, Zbhaz_ub))
@@ -1997,13 +2026,11 @@ rcox <- function(n, mu, sbhaz, basis, tol = 1e-10) {
   # newton steps solve cbhaz(t) = target, and bisection steps replace
   # the newton steps that leave the bracket
   while (length(todo)) {
-    sbhaz_todo <- sbhaz[todo, , drop = FALSE]
-    Zcbhaz <- bhaz_basis_matrix(x, integrate = TRUE, basis = basis)
-    Zbhaz <- bhaz_basis_matrix(x, basis = basis)
-    resid <- rowSums(sbhaz_todo * Zcbhaz) - target[todo]
+    haz_x <- bhaz_at_times(x, sbhaz[todo, , drop = FALSE], basis)
+    resid <- haz_x$cbhaz - target[todo]
     lo <- ifelse(resid < 0, x, lo)
     hi <- ifelse(resid > 0, x, hi)
-    x_new <- x - resid / rowSums(sbhaz_todo * Zbhaz)
+    x_new <- x - resid / haz_x$bhaz
     outside <- !is.finite(x_new) | x_new <= lo | x_new >= hi
     x_new[outside] <- (lo[outside] + hi[outside]) / 2
     out[todo] <- x_new
@@ -2014,6 +2041,18 @@ rcox <- function(n, mu, sbhaz, basis, tol = 1e-10) {
     x <- x_new[keep]
   }
   out
+}
+
+# random numbers from the cox proportional hazards model with a constant
+# baseline hazard after the upper boundary knot of the spline
+# @param n number of random values
+# @param mu positive location parameter
+# @param sbhaz matrix of the spline coefficients of the baseline hazard
+#   with one row per random value
+# @param basis M-spline basis matrix of the baseline hazard
+# @return a vector of 'n' random values
+rcox <- function(n, mu, sbhaz, basis) {
+  qcox(runif(n), mu = mu, sbhaz = sbhaz, basis = basis, lower.tail = FALSE)
 }
 
 # ensures that posterior_predict and friends can safely find these functions
