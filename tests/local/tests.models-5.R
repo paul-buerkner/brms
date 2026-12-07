@@ -544,6 +544,76 @@ test_that("projpred latent functions use refits, clusters, and weights",
   expect_equivalent(ppd, matrix(ppd_base, 3))
 }))
 
+test_that("projpred latent projection supports Cox models", suppressWarnings({
+  set.seed(1234)
+  dat <- sim_latent_data()
+  N <- nrow(dat)
+  fit <- brm(y_weib | cens(c_weib) ~ x1 + x2 + x3, data = dat,
+             family = cox(), refresh = 0)
+  S <- ndraws(fit)
+  warns <- capture_warnings(ref <- projpred::get_refmodel(fit, latent = TRUE))
+  expect_false(any(grepl("not yet implemented in brms", warns)))
+  # brms has no expected values of Cox models
+  expect_null(ref$family$latent_epred)
+
+  # with all draws, the functions give the brms results, also for a subset of
+  # the observations in another order
+  ilpreds <- posterior_linpred(fit, transform = TRUE)
+  ll <- ref$family$latent_ll_oscale(
+    ilpreds, dis = ref$dis, y_oscale = ref$y_oscale, cens = dat$c_weib,
+    cl_ref = seq_len(S)
+  )
+  expect_equivalent(ll, log_lik(fit))
+  idx <- c(17, 3, 50)
+  ll_sub <- ref$family$latent_ll_oscale(
+    ilpreds[, idx], dis = ref$dis, y_oscale = ref$y_oscale[idx],
+    cens = dat$c_weib[idx], cl_ref = seq_len(S)
+  )
+  expect_equivalent(ll_sub, log_lik(fit)[, idx])
+
+  # clustered draws with weights, compared with the baseline hazard from the
+  # stored basis
+  cl_ref <- rep(1:2, length.out = S)
+  wdraws_ref <- runif(S)
+  sbhaz <- as.matrix(fit, variable = "^sbhaz\\[", regex = TRUE)
+  sbhaz_cl <- rbind(
+    colSums(sbhaz[cl_ref == 1, ] * wdraws_ref[cl_ref == 1]) /
+      sum(wdraws_ref[cl_ref == 1]),
+    colSums(sbhaz[cl_ref == 2, ] * wdraws_ref[cl_ref == 2]) /
+      sum(wdraws_ref[cl_ref == 2])
+  )
+  bs <- fit$basis$bhaz$basis_matrix
+  Zbhaz <- brms:::bhaz_basis_matrix(dat$y_weib, basis = bs)
+  Zcbhaz <- brms:::bhaz_basis_matrix(dat$y_weib, integrate = TRUE, basis = bs)
+  bhaz <- tcrossprod(sbhaz_cl, Zbhaz)
+  cbhaz <- tcrossprod(sbhaz_cl, Zcbhaz)
+  mu <- rbind(exp(dat$eta), exp(0.5 * dat$eta))
+  ll_cl <- ref$family$latent_ll_oscale(
+    mu, dis = c(NA, NA), y_oscale = dat$y_weib, cens = dat$c_weib,
+    cl_ref = cl_ref, wdraws_ref = wdraws_ref
+  )
+  cens_mat <- matrix(dat$c_weib == 1, 2, N, byrow = TRUE)
+  ll_base <- ifelse(cens_mat, -mu * cbhaz, log(bhaz) + log(mu) - mu * cbhaz)
+  expect_equivalent(ll_cl, ll_base)
+
+  # brms 2.23.0 stored the basis with the predictor terms, and fits without a
+  # stored basis get the basis of the data of the fit
+  fit_old <- fit
+  fit_old$basis$dpars$mu$bhaz <- fit_old$basis$bhaz
+  fit_old$basis$bhaz <- NULL
+  bterms <- brmsterms(formula(fit))
+  expect_equal(brms:::latent_bhaz_basis(fit_old, bterms, resp = NULL), bs)
+  fit_old$basis <- NULL
+  expect_equal(brms:::latent_bhaz_basis(fit_old, bterms, resp = NULL), bs)
+
+  vs <- projpred::varsel(ref, nterms_max = 2, verbose = FALSE)
+  smry <- summary(vs, stats = "elpd")$perf_sub
+  expect_true(all(is.finite(smry$elpd)))
+  # brms has no predictive draws of Cox models
+  prj <- projpred::project(ref, predictor_terms = "x1", nclusters = 5)
+  expect_error(projpred::proj_predict(prj), "family 'cox'")
+}))
+
 test_that("projpred latent projection warns or stops for unsupported models",
           suppressWarnings({
   set.seed(1234)
@@ -555,6 +625,7 @@ test_that("projpred latent projection warns or stops for unsupported models",
   dat$y2 <- dat$y_weib + 1
   dat$ub_var <- 100 + seq_len(N)
   dat$denom <- runif(N, 0.5, 2)
+  dat$g <- rep(c("a", "b"), length.out = N)
   fits_unsupp <- list(
     "family 'gamma'" = brm(y_weib ~ x1, data = dat, family = Gamma("log"),
                            empty = TRUE),
@@ -564,6 +635,9 @@ test_that("projpred latent projection warns or stops for unsupported models",
                               family = negbinomial(), empty = TRUE),
     "addition argument 'rate'" = brm(y_nb | rate(denom) ~ x1, data = dat,
                                      family = negbinomial(), empty = TRUE),
+    "baseline hazards that vary between groups" =
+      brm(y_weib | cens(c_weib) + bhaz(gr = g) ~ x1, data = dat,
+          family = cox(), empty = TRUE),
     # brms has no expected values of truncated beta-binomial models
     "addition argument 'trunc' in family 'beta_binomial'" =
       brm(y_bb | trials(n_bb) + trunc(ub = 20) ~ x1, data = dat,
@@ -592,6 +666,8 @@ test_that("projpred latent projection warns or stops for unsupported models",
                "addition argument 'mi'")
   expect_equal(unsupp_reason(y_weib | trunc(lb = 0) ~ x1, "student"),
                "family 'student' with addition argument(s) 'trunc'")
+  expect_equal(unsupp_reason(y_weib | trunc(ub = 10) ~ x1, "cox"),
+               "addition argument 'trunc' in family 'cox'")
   expect_null(
     unsupp_reason(y_weib | cens(c_weib) + trunc(lb = 0) ~ x1, "gaussian")
   )

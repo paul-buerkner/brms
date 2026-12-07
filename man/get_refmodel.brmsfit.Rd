@@ -91,18 +91,31 @@ The \code{extract_model_data} function used internally by
   response-scale analyses (see the latent-projection vignette of
   \pkg{projpred}) for the families \code{gaussian}, \code{bernoulli},
   \code{binomial}, \code{poisson}, \code{negbinomial}, \code{weibull},
-  \code{lognormal}, \code{beta_binomial}, \code{zero_inflated_binomial},
-  and \code{zero_inflated_beta_binomial}. These functions support the
-  addition terms \code{cens} (except interval censoring), \code{trunc}
-  (with the same bounds for all observations; not for the beta-binomial and
-  zero-inflated families), and \code{trials}. For \code{binomial} models
-  with one trial per observation and without \code{cens} and \code{trunc},
-  and for \code{poisson} and \code{bernoulli} models without addition
-  terms, \pkg{projpred} defines the functions instead. For other families
-  and addition terms, \pkg{brms} gives a warning, and the response-scale
-  results are \code{NA} or not valid. For \code{binomial} models, it gives
-  an error instead, unless the user passes all of \code{latent_ilink},
-  \code{latent_ll_oscale}, and \code{latent_ppd_oscale}.
+  \code{lognormal}, \code{cox}, \code{beta_binomial},
+  \code{zero_inflated_binomial}, and \code{zero_inflated_beta_binomial}.
+  These functions support the addition terms \code{cens} (except interval
+  censoring), \code{trunc} (with the same bounds for all observations; not
+  for the \code{cox}, beta-binomial, and zero-inflated families), and
+  \code{trials}. For \code{cox} models, the baseline hazard must be the
+  same for all observations (no argument \code{gr} in \code{bhaz}).
+  \pkg{brms} has no predictive draws of \code{cox} models, so
+  \code{\link[projpred:proj_predict]{proj_predict}} gives an error.
+  \pkg{brms} also has no expected values of \code{cox} models, so the
+  response-scale predictions (for example of
+  \code{\link[projpred:proj_linpred]{proj_linpred}}) are relative hazards,
+  and the response-scale performance statistics other than the ELPD, MLPD,
+  and GMPD compare the response values with these relative hazards. In
+  \eqn{K}-fold cross-validation, the baseline hazard of a fold is not
+  defined for times above the times of its training data, so the
+  log-likelihood values of such held-out observations can be invalid. For
+  \code{binomial} models with one trial per observation and without
+  \code{cens} and \code{trunc}, and for \code{poisson} and \code{bernoulli}
+  models without addition terms, \pkg{projpred} defines the functions
+  instead. For other families and addition terms, \pkg{brms} gives a
+  warning, and the response-scale results are \code{NA} or not valid. For
+  \code{binomial} models, it gives an error instead, unless the user passes
+  all of \code{latent_ilink}, \code{latent_ll_oscale}, and
+  \code{latent_ppd_oscale}.
 
   With \code{latent = FALSE}, \pkg{projpred} ignores the addition terms
   \code{se}, \code{mi} (with argument \code{sdy}), \code{trunc},
