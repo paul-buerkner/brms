@@ -1125,6 +1125,14 @@ test_that("cox baseline hazard basis is fixed after model fitting", {
 
     # a single new observation is not enough to define a basis on its own
     expect_equal(nrow(standata(fit, newdata = data[1, ])$Zbhaz), 1)
+
+    # new data without the response give missing rows of the basis
+    sdata_new <- standata(
+      fit, newdata = data[1:3, "x", drop = FALSE], check_response = FALSE
+    )
+    expect_true(all(is.na(sdata_new$Zbhaz)))
+    expect_true(all(is.na(sdata_new$Zcbhaz)))
+    expect_equal(attr(sdata_new$Zbhaz, "knots"), attr(sdata$Zbhaz, "knots"))
   }
 })
 

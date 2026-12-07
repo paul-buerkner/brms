@@ -571,7 +571,14 @@ bhaz_basis_matrix <- function(y, args = list(), integrate = FALSE,
       # which are the same of M-Splines and I-Splines
       class(basis) <- c("matrix", "ISpline")
     }
-    return(predict(basis, y))
+    # splines2 stops if all values are missing, as in new data without
+    # the response, so missing values are evaluated at the lower boundary
+    # knot and then set to NA
+    miss <- is.na(y)
+    y[miss] <- attr(basis, "Boundary.knots")[1]
+    out <- predict(basis, y)
+    out[miss, ] <- NA
+    return(out)
   }
   args <- as.list(args)
   args$x <- y
