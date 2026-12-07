@@ -512,11 +512,66 @@ test_that("posterior_predict for cox models matches the survival function", {
   prep$data$Y[1] <- NA
   expect_true(all(is.na(pp(output = "pit"))))
 
-  prep$data$lb <- c(0.1, 0.1)
-  expect_error(
-    brms:::posterior_predict_cox(1, prep = prep),
-    "Truncation is not yet implemented in 'posterior_predict'"
+  # truncated predictions are conditional on the bounds
+  lb <- ub / 4
+  ub_trunc <- ub * 1.2
+  prep$data$lb <- rep(lb, 2)
+  prep$data$ub <- rep(ub_trunc, 2)
+  cbhaz_at <- function(tt) {
+    sapply(sbhaz, function(sb) cbhaz(rep(tt, ns), sb))
+  }
+  prep$bhaz$cbhaz_lb <- cbhaz_at(lb)
+  prep$bhaz$cbhaz_ub <- cbhaz_at(ub_trunc)
+  surv <- function(tt) exp(-mu[, 1] * cbhaz(rep(tt, ns), sbhaz[[1]]))
+  cdf <- (surv(lb) - surv(ub / 2)) / (surv(lb) - surv(ub_trunc))
+  expect_equal(pp(output = "pit", q = ub / 2), cdf)
+  pred <- pp()
+  expect_true(all(pred >= lb & pred <= ub_trunc))
+  expect_lt(abs(mean(pred <= ub / 2) - mean(cdf)), 0.02)
+  quant <- pp(output = "quantile", p = 0.3)
+  expect_equal(pp(output = "pit", q = quant), rep(0.3, ns), tolerance = 1e-6)
+  h <- 1e-5 * ub
+  dens <- (pp(output = "pit", q = ub / 2 + h) -
+    pp(output = "pit", q = ub / 2 - h)) / (2 * h)
+  expect_equal(pp(output = "density", q = ub / 2), dens, tolerance = 1e-5)
+  expect_true(all(pp(output = "pit", q = 2 * ub) == 1))
+  expect_true(all(pp(output = "density", q = lb / 2) == 0))
+})
+
+test_that("prepare_predictions of cox models evaluates the bounds", {
+  skip_if_not_installed("splines2")
+  set.seed(1234)
+  data <- data.frame(
+    y = rexp(30) + 1, x = rnorm(30), g = rep(c("a", "b"), 15)
   )
+  data$lb <- data$y / 2
+  data$y2 <- data$y + 1
+  data$cens <- rep(c(0, 2), 15)
+  bform <- bf(
+    y | cens(cens, y2) + trunc(lb = lb) + bhaz(gr = g) ~ x,
+    family = brmsfamily("cox")
+  )
+  fit <- brm(bform, data = data, empty = TRUE)
+  bframe <- brms:::brmsframe(fit$formula, data = fit$data)
+  sdata <- standata(fit)
+  K <- sdata$Kbhaz
+  sbhaz <- list(a = matrix(runif(4 * K), 4), b = matrix(runif(4 * K), 4))
+  draws <- cbind(sbhaz$a, sbhaz$b)
+  colnames(draws) <- c(
+    paste0("sbhaz[a,", 1:K, "]"), paste0("sbhaz[b,", 1:K, "]")
+  )
+  draws <- posterior::as_draws_matrix(draws)
+  prep <- brms:::prepare_predictions_bhaz(bframe$dpars$mu, draws, sdata)
+  for (b in c("lb", "rcens")) {
+    Zcbhaz_b <- sdata[[paste0("Zcbhaz_", b)]]
+    cbhaz_b <- matrix(NA_real_, 4, nrow(data))
+    for (k in names(sbhaz)) {
+      take <- data$g == k
+      cbhaz_b[, take] <- sbhaz[[k]] %*% t(Zcbhaz_b[take, ])
+    }
+    expect_equal(prep[[paste0("cbhaz_", b)]], cbhaz_b)
+  }
+  expect_null(prep$cbhaz_ub)
 })
 
 test_that("posterior_predict_custom runs without errors", {

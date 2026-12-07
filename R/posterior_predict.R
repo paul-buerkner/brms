@@ -831,10 +831,6 @@ posterior_predict_zero_inflated_asym_laplace <- function(i, prep,
 
 posterior_predict_cox <- function(i, prep, output = "random", q = NULL,
                                  ...) {
-  if (!is.null(prep$data$lb) || !is.null(prep$data$ub)) {
-    stop2("Truncation is not yet implemented in 'posterior_predict' ",
-          "for family 'cox'.")
-  }
   sbhaz <- prep$bhaz$sbhaz[[prep$bhaz$Jgrbhaz[i]]]
   basis <- prep$bhaz$basis
   mu <- get_dpar(prep, "mu", i = i)
@@ -846,11 +842,69 @@ posterior_predict_cox <- function(i, prep, output = "random", q = NULL,
     # the CDF and the density need the baseline hazard at 'q'
     haz_q <- bhaz_at_times(q, sbhaz, basis)
   }
-  predict_continuous_helper(
-    i = i, prep = prep, output = output, distribution = "cox", q = q,
-    mu = mu, bhaz = haz_q$bhaz, cbhaz = haz_q$cbhaz, sbhaz = sbhaz,
-    basis = basis, ...
-  )
+  if (is.null(prep$data$lb) && is.null(prep$data$ub)) {
+    out <- predict_continuous_helper(
+      i = i, prep = prep, output = output, distribution = "cox", q = q,
+      mu = mu, bhaz = haz_q$bhaz, cbhaz = haz_q$cbhaz, sbhaz = sbhaz,
+      basis = basis, ...
+    )
+  } else {
+    out <- posterior_predict_cox_trunc(
+      i, prep = prep, output = output, mu = mu, sbhaz = sbhaz,
+      basis = basis, q = q, haz_q = haz_q, ...
+    )
+  }
+  out
+}
+
+# predictions of truncated cox models
+# the generic helpers evaluate the CDF at the truncation bounds with the
+# arguments of the response, but the CDF of the cox model needs the
+# cumulative baseline hazard at each bound
+# @param i,prep,output,q,p,lower.tail,log.p,log see 'posterior_predict'
+# @param mu,sbhaz,basis arguments of 'qcox'
+# @param haz_q baseline hazard and cumulative baseline hazard at 'q'
+# @return a vector with one value per draw
+posterior_predict_cox_trunc <- function(i, prep, output, mu, sbhaz, basis,
+                                        q = NULL, haz_q = NULL, p = NULL,
+                                        lower.tail = TRUE, log.p = FALSE,
+                                        log = FALSE, ...) {
+  lb <- prep$data$lb[i] %||% -Inf
+  ub <- prep$data$ub[i] %||% Inf
+  cbhaz_lb <- prep$bhaz$cbhaz_lb[, i] %||% 0
+  cbhaz_ub <- prep$bhaz$cbhaz_ub[, i] %||% Inf
+  # log probability between the bounds relative to the survival at 'lb'
+  log_prob <- log1m_exp(mu * (cbhaz_lb - cbhaz_ub))
+  if (output %in% c("random", "quantile")) {
+    if (output == "random") {
+      p <- runif(prep$ndraws)
+    } else {
+      if (is.null(p)) {
+        stop2("Argument 'p' must be specified when output = 'quantile'.")
+      }
+      p <- validate_p_dist(p, lower.tail = lower.tail, log.p = log.p)
+    }
+    # log survival of the quantiles of the distribution without truncation
+    log_surv <- -mu * cbhaz_lb + log1p(-p * exp(log_prob))
+    out <- qcox(log_surv, mu, sbhaz, basis, lower.tail = FALSE, log.p = TRUE)
+  } else if (output == "density") {
+    out <- log(mu * haz_q$bhaz) - mu * (haz_q$cbhaz - cbhaz_lb) - log_prob
+    out[q < lb | q > ub] <- -Inf
+    if (!log) {
+      out <- exp(out)
+    }
+  } else {
+    out <- exp(log1m_prob(mu * (cbhaz_lb - haz_q$cbhaz)) - log_prob)
+    out[q < lb] <- 0
+    out[q > ub] <- 1
+    if (!lower.tail) {
+      out <- 1 - out
+    }
+    if (log.p) {
+      out <- log(out)
+    }
+  }
+  out
 }
 
 posterior_predict_hurdle_poisson <- function(i, prep, output = "random", ...) {
