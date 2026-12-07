@@ -1133,6 +1133,17 @@ test_that("cox baseline hazard basis is fixed after model fitting", {
     expect_true(all(is.na(sdata_new$Zbhaz)))
     expect_true(all(is.na(sdata_new$Zcbhaz)))
     expect_equal(attr(sdata_new$Zbhaz, "knots"), attr(sdata$Zbhaz, "knots"))
+
+    # the baseline hazard stays constant after the upper boundary knot
+    ub <- attr(sdata$Zbhaz, "Boundary.knots")[2]
+    newdata <- data[1:2, ]
+    newdata$y <- c(ub, ub + 10)
+    sdata_new <- standata(fit, newdata = newdata)
+    expect_equal(sdata_new$Zbhaz[2, ], sdata_new$Zbhaz[1, ])
+    expect_equal(
+      sdata_new$Zcbhaz[2, ],
+      sdata_new$Zcbhaz[1, ] + 10 * sdata_new$Zbhaz[1, ]
+    )
   }
 })
 
