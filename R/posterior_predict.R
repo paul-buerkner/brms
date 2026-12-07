@@ -87,6 +87,10 @@
 #'   outputs other than \code{"random"} yet; requesting an unsupported
 #'   combination raises an error.
 #'
+#'   For family \code{cox}, the event times are drawn by inversion of the
+#'   survival function. After the upper boundary knot of the spline of the
+#'   baseline hazard, the baseline hazard stays at its value at this knot.
+#'
 #'   For truncated discrete models only: In the absence of any general
 #'   algorithm to sample from truncated discrete distributions, rejection
 #'   sampling is applied in this special case. This means that values are
@@ -823,8 +827,15 @@ posterior_predict_zero_inflated_asym_laplace <- function(i, prep,
 }
 
 posterior_predict_cox <- function(i, prep, output = "random", ...) {
-  stop2("Cannot sample from the posterior predictive ",
-        "distribution for family 'cox'.")
+  validate_pp_output_support("cox", output)
+  if (!is.null(prep$data$lb) || !is.null(prep$data$ub)) {
+    stop2("Truncation is not yet implemented in 'posterior_predict' ",
+          "for family 'cox'.")
+  }
+  bhaz <- prep$bhaz
+  sbhaz <- bhaz$sbhaz[[bhaz$Jgrbhaz[i]]]
+  mu <- get_dpar(prep, "mu", i = i)
+  rcox(prep$ndraws, mu = mu, sbhaz = sbhaz, basis = bhaz$basis)
 }
 
 posterior_predict_hurdle_poisson <- function(i, prep, output = "random", ...) {
@@ -1157,14 +1168,14 @@ posterior_predict_mixture <- function(i, prep, output = "random", ...) {
 # ------------ predict helper-functions ----------------------
 
 # families that currently only support output = "random"
-# (multivariate, time-series, compositional, and diffusion models)
+# (multivariate, time-series, compositional, diffusion, and cox models)
 pp_output_random_only_families <- c(
   "gaussian_mv", "student_mv",
   "gaussian_time", "student_time",
   "gaussian_lagsar", "student_lagsar",
   "gaussian_errorsar", "student_errorsar",
   "gaussian_fcor", "student_fcor",
-  "wiener",
+  "wiener", "cox",
   "multinomial", "dirichlet_multinomial",
   "dirichlet", "dirichlet2", "logistic_normal",
   "mixture"

@@ -440,6 +440,59 @@ test_that("posterior_predict for the wiener diffusion model runs without errors"
   expect_equal(nrow(brms:::posterior_predict_wiener(i, prep)), ns)
 })
 
+test_that("posterior_predict for cox models matches the survival function", {
+  set.seed(1234)
+  ns <- 10000
+  basis <- brms:::bhaz_basis_matrix(
+    rexp(50), args = list(df = 5, intercept = TRUE)
+  )
+  ub <- attr(basis, "Boundary.knots")[2]
+  sb1 <- c(0.1, 0.3, 0.2, 0.3, 0.1)
+  sb2 <- c(0.4, 0.1, 0.1, 0.1, 0.3)
+  # the draws of the first group alternate between two spline coefficients
+  sbhaz <- list(
+    rbind(sb1, sb2)[rep(1:2, ns / 2), ],
+    matrix(sb2, ns, 5, byrow = TRUE)
+  )
+  mu <- cbind(exp(rnorm(ns, log(0.5), 0.5)), 2)
+  prep <- structure(list(ndraws = ns, nobs = 2), class = "brmsprep")
+  prep$dpars <- list(mu = mu)
+  prep$data <- list()
+  prep$bhaz <- list(basis = basis, sbhaz = sbhaz, Jgrbhaz = c(1, 2))
+  # cumulative baseline hazard with a constant hazard after the last knot
+  cbhaz <- function(t, sb) {
+    Zcbhaz <- brms:::bhaz_basis_matrix(
+      pmin(t, ub), integrate = TRUE, basis = basis
+    )
+    Zbhaz_ub <- brms:::bhaz_basis_matrix(ub, basis = basis)
+    out <- rowSums(Zcbhaz * sb) + pmax(t - ub, 0) * (sb %*% t(Zbhaz_ub))
+    as.vector(out)
+  }
+  times <- ub * c(0.2, 0.5, 0.9, 1.2, 2)
+  for (i in 1:2) {
+    set.seed(i)
+    target <- rexp(ns, rate = mu[, i])
+    set.seed(i)
+    pred <- brms:::posterior_predict_cox(i, prep = prep)
+    expect_equal(length(pred), ns)
+    expect_equal(cbhaz(pred, sbhaz[[i]]), target, tolerance = 1e-8)
+    surv <- sapply(times, function(t)
+      mean(exp(-mu[, i] * cbhaz(rep(t, ns), sbhaz[[i]])))
+    )
+    expect_lt(max(abs(colMeans(outer(pred, times, ">")) - surv)), 0.02)
+  }
+
+  expect_error(
+    brms:::posterior_predict_cox(1, prep = prep, output = "pit"),
+    "not yet implemented for family 'cox'"
+  )
+  prep$data$lb <- c(0.1, 0.1)
+  expect_error(
+    brms:::posterior_predict_cox(1, prep = prep),
+    "Truncation is not yet implemented in 'posterior_predict'"
+  )
+})
+
 test_that("posterior_predict_custom runs without errors", {
   ns <- 15
   nobs <- 10

@@ -151,6 +151,10 @@ Besides random draws, related quantities such as CDF or PIT
   outputs other than \code{"random"} yet; requesting an unsupported
   combination raises an error.
 
+  For family \code{cox}, the event times are drawn by inversion of the
+  survival function. After the upper boundary knot of the spline of the
+  baseline hazard, the baseline hazard stays at its value at this knot.
+
   For truncated discrete models only: In the absence of any general
   algorithm to sample from truncated discrete distributions, rejection
   sampling is applied in this special case. This means that values are

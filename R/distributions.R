@@ -1965,6 +1965,57 @@ pcox <- function(q, mu, bhaz, cbhaz, lower.tail = TRUE, log.p = FALSE) {
   out
 }
 
+# random numbers from the cox proportional hazards model with a constant
+# baseline hazard after the upper boundary knot of the spline
+# @param n number of random values
+# @param mu positive location parameter
+# @param sbhaz matrix of the spline coefficients of the baseline hazard
+#   with one row per random value
+# @param basis M-spline basis matrix of the baseline hazard
+# @param tol tolerance of the random values relative to the width of
+#   the spline domain
+rcox <- function(n, mu, sbhaz, basis, tol = 1e-10) {
+  bounds <- attr(basis, "Boundary.knots")
+  # a random value t solves cbhaz(t) = e / mu for an exponential draw e
+  target <- rexp(n, rate = mu)
+  grid <- seq(bounds[1], bounds[2], length.out = 50L)
+  Zcbhaz <- bhaz_basis_matrix(grid, integrate = TRUE, basis = basis)
+  cbhaz_grid <- tcrossprod(sbhaz, Zcbhaz)
+  cbhaz_ub <- cbhaz_grid[, length(grid)]
+  Zbhaz_ub <- bhaz_basis_matrix(bounds[2], basis = basis)
+  bhaz_ub <- as.vector(tcrossprod(sbhaz, Zbhaz_ub))
+  out <- bounds[2] + (target - cbhaz_ub) / bhaz_ub
+  # inside the spline domain, the grid gives a bracket and a start value
+  todo <- which(target < cbhaz_ub)
+  pos <- rowSums(cbhaz_grid[todo, , drop = FALSE] < target[todo])
+  pos <- pmax(pos, 1L)
+  lo <- grid[pos]
+  hi <- grid[pos + 1L]
+  cbhaz_lo <- cbhaz_grid[cbind(todo, pos)]
+  cbhaz_hi <- cbhaz_grid[cbind(todo, pos + 1L)]
+  x <- lo + (hi - lo) * (target[todo] - cbhaz_lo) / (cbhaz_hi - cbhaz_lo)
+  # newton steps solve cbhaz(t) = target, and bisection steps replace
+  # the newton steps that leave the bracket
+  while (length(todo)) {
+    sbhaz_todo <- sbhaz[todo, , drop = FALSE]
+    Zcbhaz <- bhaz_basis_matrix(x, integrate = TRUE, basis = basis)
+    Zbhaz <- bhaz_basis_matrix(x, basis = basis)
+    resid <- rowSums(sbhaz_todo * Zcbhaz) - target[todo]
+    lo <- ifelse(resid < 0, x, lo)
+    hi <- ifelse(resid > 0, x, hi)
+    x_new <- x - resid / rowSums(sbhaz_todo * Zbhaz)
+    outside <- !is.finite(x_new) | x_new <= lo | x_new >= hi
+    x_new[outside] <- (lo[outside] + hi[outside]) / 2
+    out[todo] <- x_new
+    keep <- which(abs(x_new - x) > tol * (bounds[2] - bounds[1]))
+    todo <- todo[keep]
+    lo <- lo[keep]
+    hi <- hi[keep]
+    x <- x_new[keep]
+  }
+  out
+}
+
 # ensures that posterior_predict and friends can safely find these functions
 dxbeta <- function(...) {
   require_package("betareg")

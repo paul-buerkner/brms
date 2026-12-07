@@ -852,13 +852,19 @@ prepare_predictions_bhaz <- function(bframe, draws, sdata, ...) {
   p <- usc(combine_prefix(bframe))
   Zbhaz <- sdata[[paste0("Zbhaz", p)]]
   Zcbhaz <- sdata[[paste0("Zcbhaz", p)]]
+  # the basis matrix keeps the knots of the baseline hazard as attributes
+  # so that posterior_predict can evaluate it at other times
+  out$basis <- Zbhaz
   if (has_bhaz_groups(bframe)) {
     groups <- get_bhaz_groups(bframe)
     Jgrbhaz <- sdata[[paste0("Jgrbhaz", p)]]
+    out$Jgrbhaz <- Jgrbhaz
+    out$sbhaz <- named_list(groups)
     out$bhaz <- out$cbhaz <- matrix(nrow = nrow(draws), ncol = nrow(Zbhaz))
     for (k in seq_along(groups)) {
       sbhaz_regex <- paste0("^sbhaz", p, "\\[", groups[k], ",")
       sbhaz <- prepare_draws(draws, sbhaz_regex, regex = TRUE)
+      out$sbhaz[[k]] <- sbhaz
       take <- Jgrbhaz == k
       out$bhaz[, take] <- tcrossprod(sbhaz, Zbhaz[take, ])
       out$cbhaz[, take] <- tcrossprod(sbhaz, Zcbhaz[take, ])
@@ -866,6 +872,8 @@ prepare_predictions_bhaz <- function(bframe, draws, sdata, ...) {
   } else {
     sbhaz_regex <- paste0("^sbhaz", p)
     sbhaz <- prepare_draws(draws, sbhaz_regex, regex = TRUE)
+    out$Jgrbhaz <- rep(1L, nrow(Zbhaz))
+    out$sbhaz <- list(sbhaz)
     out$bhaz <- tcrossprod(sbhaz, Zbhaz)
     out$cbhaz <- tcrossprod(sbhaz, Zcbhaz)
   }
