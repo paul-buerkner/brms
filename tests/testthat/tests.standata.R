@@ -1147,6 +1147,39 @@ test_that("cox baseline hazard basis is fixed after model fitting", {
   }
 })
 
+test_that("cox standata contain the cumulative baseline hazard at bounds", {
+  skip_if_not_installed("splines2")
+  set.seed(1234)
+  data <- data.frame(y = rexp(50) + 1, x = rnorm(50))
+  data$lb <- data$y / 2
+  data$y2 <- data$y + 1
+  data$cens <- rep(c(0, 2), 25)
+  bform <- bf(y | cens(cens, y2) + trunc(lb = lb) ~ x)
+  sdata <- standata(bform, data, family = brmsfamily("cox"))
+  cbhaz_basis <- function(y) {
+    c(brms:::bhaz_basis_matrix(y, integrate = TRUE, basis = sdata$Zbhaz))
+  }
+  expect_equal(c(sdata$Zcbhaz_lb), cbhaz_basis(data$lb))
+  icens <- data$cens == 2
+  expect_equal(
+    c(sdata$Zcbhaz_rcens), cbhaz_basis(ifelse(icens, data$y2, data$y))
+  )
+  expect_null(sdata$Zcbhaz_ub)
+
+  data$ub <- ifelse(icens, Inf, 100)
+  bform <- bf(y | trunc(ub = ub) ~ x)
+  expect_error(
+    standata(bform, data, family = brmsfamily("cox")),
+    "Family 'cox' does not support infinite upper truncation bounds"
+  )
+  data$y2[icens][1] <- Inf
+  bform <- bf(y | cens(cens, y2) ~ x)
+  expect_error(
+    standata(bform, data, family = brmsfamily("cox")),
+    "Family 'cox' does not support infinite upper truncation bounds"
+  )
+})
+
 test_that("cox baseline hazard basis stored by brms 2.23.0 is still used", {
   skip_if_not_installed("splines2")
   set.seed(1234)

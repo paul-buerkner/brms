@@ -1965,6 +1965,16 @@ pcox <- function(q, mu, bhaz, cbhaz, lower.tail = TRUE, log.p = FALSE) {
   out
 }
 
+# log probability of the cox model between two times, log[S(lower) -
+# S(upper)], computed from the cumulative baseline hazards at both times
+# @param mu positive location parameter
+# @param cbhaz_lower cumulative baseline hazard at the lower time
+# @param cbhaz_upper cumulative baseline hazard at the upper time
+# @return a vector of log probabilities
+log_prob_interval_cox <- function(mu, cbhaz_lower, cbhaz_upper) {
+  -mu * cbhaz_lower + log1m_exp(-mu * (cbhaz_upper - cbhaz_lower))
+}
+
 # baseline hazard and cumulative baseline hazard of the cox model
 # @param t vector of times of length one or 'nrow(sbhaz)'
 # @param sbhaz matrix of the spline coefficients of the baseline hazard

@@ -877,6 +877,22 @@ prepare_predictions_bhaz <- function(bframe, draws, sdata, ...) {
     out$bhaz <- tcrossprod(sbhaz, Zbhaz)
     out$cbhaz <- tcrossprod(sbhaz, Zcbhaz)
   }
+  # cumulative baseline hazard at the truncation bounds and at the right
+  # ends of interval censoring
+  for (b in c("lb", "ub", "rcens")) {
+    Zcbhaz_b <- sdata[[paste0("Zcbhaz_", b, p)]]
+    if (is.null(Zcbhaz_b)) {
+      next
+    }
+    cbhaz_b <- matrix(nrow = nrow(draws), ncol = nrow(Zcbhaz_b))
+    for (k in seq_along(out$sbhaz)) {
+      take <- out$Jgrbhaz == k
+      cbhaz_b[, take] <- tcrossprod(
+        out$sbhaz[[k]], Zcbhaz_b[take, , drop = FALSE]
+      )
+    }
+    out[[paste0("cbhaz_", b)]] <- cbhaz_b
+  }
   out
 }
 

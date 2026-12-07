@@ -482,6 +482,26 @@ data_bhaz <- function(bframe, data, data2, prior) {
   }
   out$Zbhaz <- bhaz_basis_matrix(y, bhaz$args, basis = bs)
   out$Zcbhaz <- bhaz_basis_matrix(y, bhaz$args, integrate = TRUE, basis = bs)
+  # the cumulative baseline hazard is also required at the truncation
+  # bounds and at the right ends of interval censoring
+  bounds <- bframe$frame$resp$bounds
+  for (b in bhaz_bounds(bframe)) {
+    if (b == "rcens") {
+      values <- get_ad_values(bframe, "cens", "y2", data)
+      icens <- get_cens(bframe, data) %in% 2
+      values[!icens] <- y[!icens]
+    } else {
+      values <- rep_len(bounds[[b]], length(y))
+    }
+    if (any(values == Inf, na.rm = TRUE)) {
+      stop2("Family 'cox' does not support infinite upper truncation ",
+            "bounds together with finite ones, or infinite right ends of ",
+            "interval censoring. Use right censoring instead.")
+    }
+    out[[paste0("Zcbhaz_", b)]] <- bhaz_basis_matrix(
+      values, bhaz$args, integrate = TRUE, basis = bs
+    )
+  }
   out$Kbhaz <- NCOL(out$Zbhaz)
   groups <- bhaz$groups
   if (!is.null(groups)) {
@@ -507,6 +527,19 @@ data_bhaz <- function(bframe, data, data2, prior) {
     out$con_sbhaz <- as.array(con_sbhaz)
   }
   out
+}
+
+# names of the response bounds at which the likelihood of a cox model needs
+# the cumulative baseline hazard
+# @param bframe a brmsframe, btl or btnl object of a cox model
+# @return a character vector with elements of 'lb', 'ub' and 'rcens'
+bhaz_bounds <- function(bframe) {
+  bounds <- bframe$frame$resp$bounds
+  c(
+    if (any(bounds$lb > -Inf)) "lb",
+    if (any(bounds$ub < Inf)) "ub",
+    if (has_interval_cens(bframe)) "rcens"
+  )
 }
 
 # Construct the basis matrix of the baseline hazard of the Cox model
