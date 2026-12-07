@@ -441,6 +441,7 @@ test_that("posterior_predict for the wiener diffusion model runs without errors"
 })
 
 test_that("posterior_predict for cox models matches the survival function", {
+  skip_if_not_installed("splines2")
   set.seed(1234)
   ns <- 10000
   basis <- brms:::bhaz_basis_matrix(
