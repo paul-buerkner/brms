@@ -52,8 +52,8 @@
 #'   censoring times, which is generally not recommended. For backwards
 #'   compatibility, models fitted with those older versions keep using the
 #'   old placement in post-processing.
-#' @param tail Baseline hazard of Cox models after the upper boundary knot of
-#'   its spline, as used by post-processing methods for new data. With
+#' @param tail Rule for the baseline hazard of Cox models after the upper
+#'   boundary knot of its spline. Post-processing methods use this rule. With
 #'   \code{"constant"} (the default), the baseline hazard stays at its value at
 #'   this knot. With \code{"loglinear"}, the log cumulative baseline hazard is
 #'   linear in log time with the slope at this knot, as in a Weibull model.

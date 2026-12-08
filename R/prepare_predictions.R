@@ -877,8 +877,8 @@ prepare_predictions_bhaz <- function(bframe, draws, sdata, ...,
       sbhaz <- prepare_draws(draws, sbhaz_regex, regex = TRUE)
       out$sbhaz[[k]] <- sbhaz
       take <- Jgrbhaz == k
-      out$bhaz[, take] <- tcrossprod(sbhaz, Zbhaz[take, ])
-      out$cbhaz[, take] <- tcrossprod(sbhaz, Zcbhaz[take, ])
+      out$bhaz[, take] <- tcrossprod(sbhaz, Zbhaz[take, , drop = FALSE])
+      out$cbhaz[, take] <- tcrossprod(sbhaz, Zcbhaz[take, , drop = FALSE])
     }
   } else {
     sbhaz_regex <- paste0("^sbhaz", p)
@@ -904,13 +904,13 @@ prepare_predictions_bhaz <- function(bframe, draws, sdata, ...,
     }
     out[[paste0("cbhaz_", b)]] <- cbhaz_b
   }
-  # new data can have times after the upper boundary knot, where the basis
-  # matrices give a constant baseline hazard and other tail rules apply here
+  # the basis matrices give a constant baseline hazard after the upper
+  # boundary knot, so the other tail rules replace these values for new data
   out$tail <- family_info(bframe, "bhaz")$tail %||% "constant"
   if (out$tail != "constant") {
     Y <- sdata[[paste0("Y", p)]]
-    knot_ub <- attr(Zbhaz, "Boundary.knots")[2]
-    for (i in which(Y > knot_ub)) {
+    upper_knot <- attr(Zbhaz, "Boundary.knots")[2]
+    for (i in which(Y > upper_knot)) {
       sbhaz <- out$sbhaz[[out$Jgrbhaz[i]]]
       haz_i <- bhaz_at_times(Y[i], sbhaz, out$basis, out$tail)
       out$bhaz[, i] <- haz_i$bhaz
@@ -925,7 +925,7 @@ prepare_predictions_bhaz <- function(bframe, draws, sdata, ...,
         next
       }
       values <- rep_len(values, length(Y))
-      after <- values > knot_ub & is.finite(values)
+      after <- values > upper_knot & is.finite(values)
       if (b == "rcens") {
         after <- after & sdata[[paste0("cens", p)]] %in% 2
       }

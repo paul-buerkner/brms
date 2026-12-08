@@ -631,23 +631,24 @@ bhaz_basis_matrix <- function(y, args = list(), integrate = FALSE,
   if (!is.null(basis)) {
     # perform predictions based on an existing basis matrix
     stopifnot(inherits(basis, "MSpline"))
-    bounds <- attr(basis, "Boundary.knots")
+    lower_knot <- attr(basis, "Boundary.knots")[1]
+    upper_knot <- attr(basis, "Boundary.knots")[2]
     # splines2 stops if all values are missing, as in new data without
     # the response, so missing values are evaluated at the lower boundary
     # knot and then set to NA
     miss <- is.na(y)
-    y[miss] <- bounds[1]
+    y[miss] <- lower_knot
     # the baseline hazard is zero before the lower boundary knot and stays
     # at its value at the upper boundary knot after this knot
-    y_inner <- pmin(pmax(y, bounds[1]), bounds[2])
+    y_inner <- pmin(pmax(y, lower_knot), upper_knot)
     out <- predict(basis, y_inner)
-    out[y < bounds[1], ] <- 0
+    out[y < lower_knot, ] <- 0
     if (integrate) {
       # for predictions just the attributes are required
       # which are the same of M-Splines and I-Splines
       ibasis <- basis
       class(ibasis) <- c("matrix", "ISpline")
-      out <- predict(ibasis, y_inner) + pmax(y - bounds[2], 0) * out
+      out <- predict(ibasis, y_inner) + pmax(y - upper_knot, 0) * out
     }
     out[miss, ] <- NA
     return(out)

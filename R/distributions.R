@@ -1977,20 +1977,21 @@ log_prob_interval_cox <- function(mu, cbhaz_lower, cbhaz_upper) {
 
 # baseline hazard and cumulative baseline hazard of the cox model after the
 # upper boundary knot of its spline
-# @param t vector of times after the upper boundary knot 'ub'
-# @param bhaz_ub,cbhaz_ub baseline hazard and cumulative baseline hazard
-#   at 'ub', of length one or the length of 't'
+# @param t vector of times after the upper boundary knot
+# @param upper_knot upper boundary knot of the spline
+# @param bhaz_knot,cbhaz_knot baseline hazard and cumulative baseline hazard
+#   at 'upper_knot', of length one or the length of 't'
 # @param tail "constant" for a constant baseline hazard or "loglinear" for
 #   a log cumulative baseline hazard that is linear in log time
 # @return a list with elements 'bhaz' and 'cbhaz'
-bhaz_tail <- function(t, ub, bhaz_ub, cbhaz_ub, tail) {
+bhaz_tail <- function(t, upper_knot, bhaz_knot, cbhaz_knot, tail) {
   if (tail == "constant") {
-    bhaz <- rep_len(bhaz_ub, length(t))
-    cbhaz <- cbhaz_ub + bhaz_ub * (t - ub)
+    bhaz <- rep_len(bhaz_knot, length(t))
+    cbhaz <- cbhaz_knot + bhaz_knot * (t - upper_knot)
   } else {
-    # the slope of the log cumulative baseline hazard at 'ub'
-    k <- ub * bhaz_ub / cbhaz_ub
-    log_cbhaz <- log(cbhaz_ub) + k * log(t / ub)
+    # the slope of the log cumulative baseline hazard at 'upper_knot'
+    k <- upper_knot * bhaz_knot / cbhaz_knot
+    log_cbhaz <- log(cbhaz_knot) + k * log(t / upper_knot)
     cbhaz <- exp(log_cbhaz)
     bhaz <- exp(log(k) + log_cbhaz - log(t))
   }
@@ -2004,9 +2005,9 @@ bhaz_tail <- function(t, ub, bhaz_ub, cbhaz_ub, tail) {
 # @param basis M-spline basis matrix of the baseline hazard
 # @param tail rule after the upper boundary knot (see 'bhaz_tail')
 # @return a list with elements 'bhaz' and 'cbhaz'
-bhaz_at_times <- function(t, sbhaz, basis, tail = "constant") {
-  ub <- attr(basis, "Boundary.knots")[2]
-  t_inner <- pmin(t, ub)
+bhaz_at_times <- function(t, sbhaz, basis, tail) {
+  upper_knot <- attr(basis, "Boundary.knots")[2]
+  t_inner <- pmin(t, upper_knot)
   Zbhaz <- bhaz_basis_matrix(t_inner, basis = basis)
   Zcbhaz <- bhaz_basis_matrix(t_inner, integrate = TRUE, basis = basis)
   if (length(t) == 1L) {
@@ -2018,10 +2019,10 @@ bhaz_at_times <- function(t, sbhaz, basis, tail = "constant") {
   }
   out <- list(bhaz = as.vector(bhaz), cbhaz = as.vector(cbhaz))
   t <- rep_len(t, length(out$bhaz))
-  after <- which(t > ub)
+  after <- which(t > upper_knot)
   if (length(after)) {
     tail_after <- bhaz_tail(
-      t[after], ub, out$bhaz[after], out$cbhaz[after], tail
+      t[after], upper_knot, out$bhaz[after], out$cbhaz[after], tail
     )
     out$bhaz[after] <- tail_after$bhaz
     out$cbhaz[after] <- tail_after$cbhaz
@@ -2041,9 +2042,10 @@ bhaz_at_times <- function(t, sbhaz, basis, tail = "constant") {
 # @param tol tolerance of the quantiles relative to the width of the
 #   spline domain
 # @return a vector of quantiles with one value per row of 'sbhaz'
-qcox <- function(p, mu, sbhaz, basis, tail = "constant", lower.tail = TRUE,
-                 log.p = FALSE, tol = 1e-10) {
-  bounds <- attr(basis, "Boundary.knots")
+qcox <- function(p, mu, sbhaz, basis, tail, lower.tail = TRUE, log.p = FALSE,
+                 tol = 1e-10) {
+  lower_knot <- attr(basis, "Boundary.knots")[1]
+  upper_knot <- attr(basis, "Boundary.knots")[2]
   if (lower.tail) {
     log_surv <- if (log.p) log1m_prob(p) else log1p(-p)
   } else {
@@ -2052,21 +2054,21 @@ qcox <- function(p, mu, sbhaz, basis, tail = "constant", lower.tail = TRUE,
   # the quantile t solves cbhaz(t) = -log_surv / mu
   target <- rep_len(-log_surv / mu, nrow(sbhaz))
   target[target < 0] <- NaN
-  grid <- seq(bounds[1], bounds[2], length.out = 50L)
+  grid <- seq(lower_knot, upper_knot, length.out = 50L)
   Zcbhaz <- bhaz_basis_matrix(grid, integrate = TRUE, basis = basis)
   cbhaz_grid <- unname(tcrossprod(sbhaz, Zcbhaz))
-  cbhaz_ub <- cbhaz_grid[, length(grid)]
-  Zbhaz_ub <- bhaz_basis_matrix(bounds[2], basis = basis)
-  bhaz_ub <- as.vector(tcrossprod(sbhaz, Zbhaz_ub))
+  cbhaz_knot <- cbhaz_grid[, length(grid)]
+  Zbhaz_knot <- bhaz_basis_matrix(upper_knot, basis = basis)
+  bhaz_knot <- as.vector(tcrossprod(sbhaz, Zbhaz_knot))
   # after the upper boundary knot, the tail rule gives the quantiles
   if (tail == "constant") {
-    out <- bounds[2] + (target - cbhaz_ub) / bhaz_ub
+    out <- upper_knot + (target - cbhaz_knot) / bhaz_knot
   } else {
-    k <- bounds[2] * bhaz_ub / cbhaz_ub
-    out <- bounds[2] * (target / cbhaz_ub)^(1 / k)
+    k <- upper_knot * bhaz_knot / cbhaz_knot
+    out <- upper_knot * (target / cbhaz_knot)^(1 / k)
   }
   # inside the spline domain, the grid gives a bracket and a start value
-  todo <- which(target < cbhaz_ub)
+  todo <- which(target < cbhaz_knot)
   pos <- rowSums(cbhaz_grid[todo, , drop = FALSE] < target[todo])
   pos <- pmax(pos, 1L)
   lo <- grid[pos]
@@ -2074,10 +2076,10 @@ qcox <- function(p, mu, sbhaz, basis, tail = "constant", lower.tail = TRUE,
   cbhaz_lo <- cbhaz_grid[cbind(todo, pos)]
   cbhaz_hi <- cbhaz_grid[cbind(todo, pos + 1L)]
   x <- lo + (hi - lo) * (target[todo] - cbhaz_lo) / (cbhaz_hi - cbhaz_lo)
-  # newton steps solve cbhaz(t) = target, and bisection steps replace
-  # the newton steps that leave the bracket
+  # solve cbhaz(t) = target with Newton steps, and replace a Newton step
+  # that leaves the bracket with a bisection step
   while (length(todo)) {
-    haz_x <- bhaz_at_times(x, sbhaz[todo, , drop = FALSE], basis)
+    haz_x <- bhaz_at_times(x, sbhaz[todo, , drop = FALSE], basis, tail)
     resid <- haz_x$cbhaz - target[todo]
     lo <- ifelse(resid < 0, x, lo)
     hi <- ifelse(resid > 0, x, hi)
@@ -2085,7 +2087,7 @@ qcox <- function(p, mu, sbhaz, basis, tail = "constant", lower.tail = TRUE,
     outside <- !is.finite(x_new) | x_new <= lo | x_new >= hi
     x_new[outside] <- (lo[outside] + hi[outside]) / 2
     out[todo] <- x_new
-    keep <- which(abs(x_new - x) > tol * (bounds[2] - bounds[1]))
+    keep <- which(abs(x_new - x) > tol * (upper_knot - lower_knot))
     todo <- todo[keep]
     lo <- lo[keep]
     hi <- hi[keep]
@@ -2102,7 +2104,7 @@ qcox <- function(p, mu, sbhaz, basis, tail = "constant", lower.tail = TRUE,
 # @param basis M-spline basis matrix of the baseline hazard
 # @param tail rule after the upper boundary knot (see 'bhaz_tail')
 # @return a vector of 'n' random values
-rcox <- function(n, mu, sbhaz, basis, tail = "constant") {
+rcox <- function(n, mu, sbhaz, basis, tail) {
   qcox(runif(n), mu = mu, sbhaz = sbhaz, basis = basis, tail = tail,
        lower.tail = FALSE)
 }
