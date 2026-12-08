@@ -46,12 +46,14 @@ prepare_predictions.brmsfit <- function(
     resp = resp, old_reframe = x$ranef,
     sample_new_levels = sample_new_levels,
   )
+  # cox models take the 'horizon' of 'posterior_epred' from '...'
+  horizon <- list(...)[["horizon"]]
   prepare_predictions(
     bframe, draws = draws, sdata = sdata,
     prep_re = prep_re, resp = resp,
     sample_new_levels = sample_new_levels, nug = nug,
     new = !is.null(newdata), oos = oos,
-    stanvars = x$stanvars, ...
+    stanvars = x$stanvars, horizon = horizon
   )
 }
 
@@ -846,8 +848,8 @@ prepare_predictions_thres <- function(bframe, draws, sdata, ...) {
 # prepare predictions of baseline functions for the cox model
 # @param horizon optional time at which 'posterior_epred' restricts the
 #   event times
-prepare_predictions_bhaz <- function(bframe, draws, sdata, horizon = NULL,
-                                     ...) {
+prepare_predictions_bhaz <- function(bframe, draws, sdata, ...,
+                                     horizon = NULL) {
   if (!is_cox(bframe$family)) {
     return(NULL)
   }
@@ -902,30 +904,36 @@ prepare_predictions_bhaz <- function(bframe, draws, sdata, horizon = NULL,
     }
     out[[paste0("cbhaz_", b)]] <- cbhaz_b
   }
-  # new data can have times after the upper boundary knot, where the
-  # tail rule of the model applies
+  # new data can have times after the upper boundary knot, where the basis
+  # matrices give a constant baseline hazard and other tail rules apply here
   out$tail <- family_info(bframe, "bhaz")$tail %||% "constant"
-  Y <- sdata[[paste0("Y", p)]]
-  ub <- attr(Zbhaz, "Boundary.knots")[2]
-  for (i in which(Y > ub)) {
-    sbhaz <- out$sbhaz[[out$Jgrbhaz[i]]]
-    haz_i <- bhaz_at_times(Y[i], sbhaz, out$basis, out$tail)
-    out$bhaz[, i] <- haz_i$bhaz
-    out$cbhaz[, i] <- haz_i$cbhaz
-  }
-  # the same holds for the truncation bounds and the right ends of
-  # interval censoring in new data
-  for (b in c("lb", "ub", "rcens")) {
-    values <- sdata[[paste0(b, p)]]
-    name_b <- paste0("cbhaz_", b)
-    if (is.null(values) || is.null(out[[name_b]])) {
-      next
-    }
-    values <- rep_len(values, length(Y))
-    for (i in which(values > ub & is.finite(values))) {
+  if (out$tail != "constant") {
+    Y <- sdata[[paste0("Y", p)]]
+    knot_ub <- attr(Zbhaz, "Boundary.knots")[2]
+    for (i in which(Y > knot_ub)) {
       sbhaz <- out$sbhaz[[out$Jgrbhaz[i]]]
-      haz_i <- bhaz_at_times(values[i], sbhaz, out$basis, out$tail)
-      out[[name_b]][, i] <- haz_i$cbhaz
+      haz_i <- bhaz_at_times(Y[i], sbhaz, out$basis, out$tail)
+      out$bhaz[, i] <- haz_i$bhaz
+      out$cbhaz[, i] <- haz_i$cbhaz
+    }
+    # the same holds for the truncation bounds and the right ends of
+    # interval censoring in new data
+    for (b in c("lb", "ub", "rcens")) {
+      values <- sdata[[paste0(b, p)]]
+      name_b <- paste0("cbhaz_", b)
+      if (is.null(values) || is.null(out[[name_b]])) {
+        next
+      }
+      values <- rep_len(values, length(Y))
+      after <- values > knot_ub & is.finite(values)
+      if (b == "rcens") {
+        after <- after & sdata[[paste0("cens", p)]] %in% 2
+      }
+      for (i in which(after)) {
+        sbhaz <- out$sbhaz[[out$Jgrbhaz[i]]]
+        haz_i <- bhaz_at_times(values[i], sbhaz, out$basis, out$tail)
+        out[[name_b]][, i] <- haz_i$cbhaz
+      }
     }
   }
   out

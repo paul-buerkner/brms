@@ -34,7 +34,8 @@
 #'   mean survival time). After the upper boundary knot of the spline of
 #'   the baseline hazard, the baseline hazard follows argument \code{tail}
 #'   of \code{\link[brms:addition-terms]{bhaz}}. The mean event time without
-#'   \code{horizon} depends on this rule.
+#'   \code{horizon} depends on this rule. Truncated Cox models are not yet
+#'   supported.
 #'
 #' @examples
 #' \dontrun{
@@ -514,16 +515,19 @@ posterior_epred_cox <- function(prep) {
   # the survival function is one before the lower boundary knot
   lower <- min(bounds[1], horizon)
   upper <- min(bounds[2], horizon)
-  # Simpson's rule between the boundary knots
-  t <- seq(lower, upper, length.out = 201)
-  w <- (upper - lower) / 600 * c(1, rep(c(4, 2), 99), 4, 1)
+  # Simpson's rule between the boundary knots after the substitution
+  # t = lower + (upper - lower) * u^2, which puts more points near the lower
+  # knot, where the survival function can fall fast
+  u <- seq(0, 1, length.out = 201)
+  t <- lower + (upper - lower) * u^2
+  w <- 2 * (upper - lower) * u / 600 * c(1, rep(c(4, 2), 99), 4, 1)
   Zcbhaz <- bhaz_basis_matrix(t, integrate = TRUE, basis = basis)
   Zbhaz_ub <- bhaz_basis_matrix(bounds[2], basis = basis)
   mu <- prep$dpars$mu
   out <- matrix(lower, nrow = prep$ndraws, ncol = prep$nobs)
-  for (k in seq_along(prep$bhaz$sbhaz)) {
-    take <- prep$bhaz$Jgrbhaz == k
-    sbhaz <- prep$bhaz$sbhaz[[k]]
+  for (g in seq_along(prep$bhaz$sbhaz)) {
+    take <- prep$bhaz$Jgrbhaz == g
+    sbhaz <- prep$bhaz$sbhaz[[g]]
     cbhaz <- tcrossprod(sbhaz, Zcbhaz)
     mu_k <- mu[, take, drop = FALSE]
     for (j in seq_along(t)) {

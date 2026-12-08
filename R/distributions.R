@@ -1990,8 +1990,9 @@ bhaz_tail <- function(t, ub, bhaz_ub, cbhaz_ub, tail) {
   } else {
     # the slope of the log cumulative baseline hazard at 'ub'
     k <- ub * bhaz_ub / cbhaz_ub
-    cbhaz <- cbhaz_ub * (t / ub)^k
-    bhaz <- k * cbhaz / t
+    log_cbhaz <- log(cbhaz_ub) + k * log(t / ub)
+    cbhaz <- exp(log_cbhaz)
+    bhaz <- exp(log(k) + log_cbhaz - log(t))
   }
   nlist(bhaz, cbhaz)
 }
