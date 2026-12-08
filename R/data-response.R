@@ -506,7 +506,7 @@ data_bhaz <- function(bframe, data, data2, prior) {
     con_sbhaz <- eval_dirichlet(sbhaz_prior$prior, out$Kbhaz, data2)
     out$con_sbhaz <- as.array(con_sbhaz)
   }
-  # the Stan code of multivariate models has the response name in the names
+  # the Stan code of multivariate models adds the response suffix to these names
   names(out) <- paste0(names(out), usc(bframe$resp))
   out
 }
