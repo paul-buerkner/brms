@@ -332,6 +332,8 @@ test_that("posterior_epred for cox models integrates the survival function", {
   }
   sbhaz <- list(rsimplex(ns), rsimplex(ns))
   mu <- matrix(exp(rnorm(ns * 2)), ns, 2)
+  # the first draw has a high risk, so the survival falls fast
+  mu[1, ] <- 1e3
   prep <- structure(list(ndraws = ns, nobs = 2), class = "brmsprep")
   prep$dpars <- list(mu = mu)
   prep$bhaz <- list(basis = basis, sbhaz = sbhaz, Jgrbhaz = c(1, 2))
@@ -378,4 +380,9 @@ test_that("posterior_epred for cox models integrates the survival function", {
       }
     }
   }
+  # before the lower knot, the survival function is one
+  prep$bhaz$horizon <- attr(basis, "Boundary.knots")[1] / 2
+  expect_equal(
+    brms:::posterior_epred_cox(prep), matrix(prep$bhaz$horizon, ns, 2)
+  )
 })

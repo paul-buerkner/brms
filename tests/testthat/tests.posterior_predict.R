@@ -547,6 +547,12 @@ test_that("cox models use the tail rule of bhaz() after the last knot", {
   draws <- posterior::as_draws_matrix(draws)
   bframe <- brms:::brmsframe(fit$formula, data = fit$data)
   prep <- brms:::prepare_predictions_bhaz(bframe$dpars$mu, draws, sdata_new)
+  expect_error(
+    brms:::prepare_predictions_bhaz(
+      bframe$dpars$mu, draws, sdata_new, horizon = -1
+    ),
+    "Argument 'horizon' must be positive"
+  )
   Zbhaz_ub <- brms:::bhaz_basis_matrix(ub, basis = sdata$Zbhaz)
   Zcbhaz_ub <- brms:::bhaz_basis_matrix(
     ub, integrate = TRUE, basis = sdata$Zbhaz
