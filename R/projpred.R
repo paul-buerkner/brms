@@ -57,14 +57,15 @@
 #'   addition terms \code{se} (family \code{gaussian}), \code{cens} (except
 #'   interval censoring), \code{trunc} (with the same bounds for all
 #'   observations; not for the beta-binomial and zero-inflated families), and
-#'   \code{trials}. For \code{binomial} models with one trial per observation
-#'   and without \code{cens} and \code{trunc}, and for \code{poisson} and
-#'   \code{bernoulli} models without addition terms, \pkg{projpred} defines
-#'   the functions instead. For other families and addition terms, \pkg{brms}
-#'   gives a warning, and the response-scale results are \code{NA} or not
-#'   valid. For \code{binomial} models, it gives an error instead, unless the
-#'   user passes all of \code{latent_ilink}, \code{latent_ll_oscale}, and
-#'   \code{latent_ppd_oscale}.
+#'   \code{trials}. With \code{se(sigma = FALSE)}, \code{sigma} is fixed at 0,
+#'   so only the response-scale results are valid. For \code{binomial} models
+#'   with one trial per observation and without \code{cens} and \code{trunc},
+#'   and for \code{poisson} and \code{bernoulli} models without addition
+#'   terms, \pkg{projpred} defines the functions instead. For other families
+#'   and addition terms, \pkg{brms} gives a warning, and the response-scale
+#'   results are \code{NA} or not valid. For \code{binomial} models, it gives
+#'   an error instead, unless the user passes all of \code{latent_ilink},
+#'   \code{latent_ll_oscale}, and \code{latent_ppd_oscale}.
 #'
 #'   With \code{latent = FALSE}, \pkg{projpred} ignores the addition terms
 #'   \code{se}, \code{mi} (with argument \code{sdy}), \code{trunc},
@@ -190,7 +191,8 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
   # the traditional projection has no submodel with a fixed SD per observation
   if (!latent && no_sigma(bterms)) {
     stop2("Projpred does not support addition argument 'se' with ",
-          "'sigma = FALSE' if 'latent = FALSE'.")
+          "'sigma = FALSE' if 'latent = FALSE'.",
+          str_if(projpred_has_oscale_vars(), " Use 'latent = TRUE'."))
   }
 
   # the unique numbers of trials of the fit, for the families with
@@ -288,8 +290,11 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
     # for it (see latent_oscale_families())
     dis_dpar <- latent_dis_dpar(family_name, family$link)
     if (!is.null(dis_dpar) && no_sigma(bterms)) {
-      # with 'se(sigma = FALSE)', 'sigma' is fixed at 0
-      dis <- rep(0, ndraws(object))
+      # with 'se(sigma = FALSE)', 'sigma' is fixed at 0; only the
+      # response-scale functions with the standard errors give valid results
+      if (projpred_has_oscale_vars()) {
+        dis <- rep(0, ndraws(object))
+      }
     } else if (!is.null(dis_dpar)) {
       dis <- paste0(dis_dpar, usc(resp))
       dis <- as.data.frame(object, variable = dis)[[dis]]
