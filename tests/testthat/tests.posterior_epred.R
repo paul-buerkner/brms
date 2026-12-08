@@ -343,7 +343,7 @@ test_that("posterior_epred for cox models integrates the survival function", {
   basis <- brms:::bhaz_basis_matrix(
     rexp(50) + 0.2, args = list(df = 5, intercept = TRUE)
   )
-  ub <- attr(basis, "Boundary.knots")[2]
+  upper_knot <- attr(basis, "Boundary.knots")[2]
   rsimplex <- function(n) {
     x <- matrix(runif(n * 5), n, 5)
     x / rowSums(x)
@@ -355,50 +355,37 @@ test_that("posterior_epred for cox models integrates the survival function", {
   prep <- structure(list(ndraws = ns, nobs = 2), class = "brmsprep")
   prep$dpars <- list(mu = mu)
   prep$bhaz <- list(basis = basis, sbhaz = sbhaz, Jgrbhaz = c(1, 2))
-  Zbhaz_ub <- brms:::bhaz_basis_matrix(ub, basis = basis)
-  Zcbhaz_ub <- brms:::bhaz_basis_matrix(ub, integrate = TRUE, basis = basis)
-  # cumulative baseline hazard with the tail rule written out
-  cbhaz <- function(t, sb, tail) {
-    Zcbhaz <- brms:::bhaz_basis_matrix(
-      pmin(t, ub), integrate = TRUE, basis = basis
-    )
-    out <- as.vector(Zcbhaz %*% sb)
-    h_ub <- sum(Zbhaz_ub * sb)
-    H_ub <- sum(Zcbhaz_ub * sb)
-    after <- t > ub
-    if (tail == "constant") {
-      out[after] <- H_ub + h_ub * (t[after] - ub)
-    } else {
-      out[after] <- H_ub * (t[after] / ub)^(ub * h_ub / H_ub)
-    }
-    out
-  }
   for (tail in c("constant", "loglinear")) {
     prep$bhaz$tail <- tail
-    for (horizon in c(ub / 2, 2 * ub, Inf)) {
+    for (horizon in c(upper_knot / 2, 2 * upper_knot, Inf)) {
       prep$bhaz$horizon <- if (is.finite(horizon)) horizon
       epred <- brms:::posterior_epred_cox(prep)
       for (i in 1:2) {
         for (s in seq_len(ns)) {
           sb <- sbhaz[[i]][s, ]
-          surv <- function(t) exp(-mu[s, i] * cbhaz(t, sb, tail))
-          rmst <- integrate(surv, 0, min(horizon, ub), rel.tol = 1e-10)$value
-          if (horizon > ub) {
-            # after the upper knot, integrate over log time
+          surv <- function(t) {
+            exp(-mu[s, i] * cbhaz_cox_ref(t, sb, basis, tail))
+          }
+          rmst <- integrate(
+            surv, 0, min(horizon, upper_knot), rel.tol = 1e-10
+          )$value
+          if (horizon > upper_knot) {
+            # after the upper boundary knot, integrate over log time
             surv_log <- function(u) {
               out <- surv(exp(u)) * exp(u)
               out[!is.finite(out)] <- 0
               out
             }
-            rmst <- rmst +
-              integrate(surv_log, log(ub), log(horizon), rel.tol = 1e-10)$value
+            rmst <- rmst + integrate(
+              surv_log, log(upper_knot), log(horizon), rel.tol = 1e-10
+            )$value
           }
           expect_equal(epred[s, i], rmst, tolerance = 1e-8)
         }
       }
     }
   }
-  # before the lower knot, the survival function is one
+  # before the lower boundary knot, the survival function is one
   prep$bhaz$horizon <- attr(basis, "Boundary.knots")[1] / 2
   expect_equal(
     brms:::posterior_epred_cox(prep), matrix(prep$bhaz$horizon, ns, 2)

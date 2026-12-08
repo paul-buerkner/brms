@@ -511,17 +511,18 @@ posterior_epred_zero_inflated_asym_laplace <- function(prep) {
 # the integral of the survival function from zero to 'horizon'
 posterior_epred_cox <- function(prep) {
   basis <- prep$bhaz$basis
-  bounds <- attr(basis, "Boundary.knots")
+  lower_knot <- attr(basis, "Boundary.knots")[1]
+  upper_knot <- attr(basis, "Boundary.knots")[2]
   horizon <- prep$bhaz$horizon %||% Inf
   # the survival function is one before the lower boundary knot
-  lower <- min(bounds[1], horizon)
-  upper <- min(bounds[2], horizon)
+  lower <- min(lower_knot, horizon)
+  upper <- min(upper_knot, horizon)
   quad <- quad_nodes_cox(lower, upper, basis)
   t <- quad$t
   w <- quad$w
   Zcbhaz <- bhaz_basis_matrix(t, integrate = TRUE, basis = basis)
-  Zbhaz_ub <- bhaz_basis_matrix(bounds[2], basis = basis)
-  Zcbhaz_ub <- bhaz_basis_matrix(bounds[2], integrate = TRUE, basis = basis)
+  Zbhaz_knot <- bhaz_basis_matrix(upper_knot, basis = basis)
+  Zcbhaz_knot <- bhaz_basis_matrix(upper_knot, integrate = TRUE, basis = basis)
   mu <- prep$dpars$mu
   out <- matrix(lower, nrow = prep$ndraws, ncol = prep$nobs)
   for (g in seq_along(prep$bhaz$sbhaz)) {
@@ -532,12 +533,11 @@ posterior_epred_cox <- function(prep) {
     for (j in seq_along(t)) {
       out[, take] <- out[, take] + w[j] * exp(-mu_k * cbhaz[, j])
     }
-    if (horizon > bounds[2]) {
-      bhaz_ub <- as.vector(tcrossprod(sbhaz, Zbhaz_ub))
-      cbhaz_ub <- as.vector(tcrossprod(sbhaz, Zcbhaz_ub))
+    if (horizon > upper_knot) {
+      bhaz_knot <- as.vector(tcrossprod(sbhaz, Zbhaz_knot))
+      cbhaz_knot <- as.vector(tcrossprod(sbhaz, Zcbhaz_knot))
       out[, take] <- out[, take] + integrate_surv_tail_cox(
-        mu_k, bhaz_ub, cbhaz_ub, bounds[2], horizon,
-        tail = prep$bhaz$tail %||% "constant"
+        mu_k, upper_knot, bhaz_knot, cbhaz_knot, horizon, tail = prep$bhaz$tail
       )
     }
   }
@@ -546,49 +546,50 @@ posterior_epred_cox <- function(prep) {
 
 # nodes and weights of Gauss-Legendre quadrature between 'lower' and 'upper'
 # with one panel between each pair of knots of the baseline hazard
-# in each panel, the substitution t = a + (b - a) * u^2 puts more nodes near
-# the start of the panel, where the survival function can fall fast
+# in each panel, the substitution t = start + width * u^2 puts more nodes
+# near the start of the panel, where the survival function can fall fast
 # @param lower,upper limits of the integral inside the boundary knots
 # @param basis M-spline basis matrix of the baseline hazard
-# @param nodes number of nodes per panel
+# @param nnodes number of nodes per panel
 # @return a list with elements 't' and 'w'
-quad_nodes_cox <- function(lower, upper, basis, nodes = 64) {
+quad_nodes_cox <- function(lower, upper, basis, nnodes = 64) {
   require_package("statmod")
-  rule <- statmod::gauss.quad(nodes, kind = "legendre")
+  rule <- statmod::gauss.quad(nnodes, kind = "legendre")
   u <- (rule$nodes + 1) / 2
   knots <- attr(basis, "knots")
   breaks <- c(lower, knots[knots > lower & knots < upper], upper)
   width <- diff(breaks)
   start <- breaks[-length(breaks)]
-  t <- as.vector(outer(u^2, width) + rep(start, each = nodes))
+  t <- as.vector(outer(u^2, width) + rep(start, each = nnodes))
   w <- as.vector(outer(u * rule$weights, width))
   nlist(t, w)
 }
 
 # integral of the survival function of the cox model from the upper
-# boundary knot 'ub' of the spline to 'horizon'
+# boundary knot of the spline to 'horizon'
 # @param mu matrix of the location parameter with one row per draw
-# @param bhaz_ub,cbhaz_ub baseline hazard and cumulative baseline hazard at
-#   'ub' with one value per draw
+# @param upper_knot upper boundary knot of the spline
+# @param bhaz_knot,cbhaz_knot baseline hazard and cumulative baseline hazard
+#   at 'upper_knot' with one value per draw
 # @param tail rule after the upper boundary knot (see 'bhaz_tail')
 # @return a matrix of the same dimension as 'mu'
-integrate_surv_tail_cox <- function(mu, bhaz_ub, cbhaz_ub, ub, horizon,
-                                    tail) {
+integrate_surv_tail_cox <- function(mu, upper_knot, bhaz_knot, cbhaz_knot,
+                                    horizon, tail) {
   if (tail == "constant") {
-    rate <- mu * bhaz_ub
-    out <- exp(-mu * cbhaz_ub) * -expm1(-rate * (horizon - ub)) / rate
+    rate <- mu * bhaz_knot
+    out <- exp(-mu * cbhaz_knot) * -expm1(-rate * (horizon - upper_knot)) / rate
   } else {
-    # S(t) = exp(-H * (t / ub)^k) with H = mu * cbhaz_ub gives an
+    # S(t) = exp(-H * (t / upper_knot)^k) with H = mu * cbhaz_knot gives an
     # incomplete gamma function with shape 1 / k
-    k <- ub * bhaz_ub / cbhaz_ub
+    k <- upper_knot * bhaz_knot / cbhaz_knot
     shape <- 1 / k
-    H <- mu * cbhaz_ub
-    lq_ub <- pgamma(H, shape, lower.tail = FALSE, log.p = TRUE)
-    lq_h <- pgamma(H * (horizon / ub)^k, shape, lower.tail = FALSE,
+    H <- mu * cbhaz_knot
+    lq_knot <- pgamma(H, shape, lower.tail = FALSE, log.p = TRUE)
+    lq_h <- pgamma(H * (horizon / upper_knot)^k, shape, lower.tail = FALSE,
                    log.p = TRUE)
     out <- exp(
-      log(ub) - log(k) - shape * log(H) + lgamma(shape) +
-        log_diff_exp(lq_ub, lq_h)
+      log(upper_knot) - log(k) - shape * log(H) + lgamma(shape) +
+        log_diff_exp(lq_knot, lq_h)
     )
   }
   out

@@ -447,7 +447,7 @@ test_that("posterior_predict for cox models matches the survival function", {
   basis <- brms:::bhaz_basis_matrix(
     rexp(50), args = list(df = 5, intercept = TRUE)
   )
-  ub <- attr(basis, "Boundary.knots")[2]
+  upper_knot <- attr(basis, "Boundary.knots")[2]
   sb1 <- c(0.1, 0.3, 0.2, 0.3, 0.1)
   sb2 <- c(0.4, 0.1, 0.1, 0.1, 0.3)
   # the draws of the first group alternate between two spline coefficients
@@ -459,17 +459,11 @@ test_that("posterior_predict for cox models matches the survival function", {
   prep <- structure(list(ndraws = ns, nobs = 2), class = "brmsprep")
   prep$dpars <- list(mu = mu)
   prep$data <- list()
-  prep$bhaz <- list(basis = basis, sbhaz = sbhaz, Jgrbhaz = c(1, 2))
-  # cumulative baseline hazard with a constant hazard after the last knot
-  cbhaz <- function(t, sb) {
-    Zcbhaz <- brms:::bhaz_basis_matrix(
-      pmin(t, ub), integrate = TRUE, basis = basis
-    )
-    Zbhaz_ub <- brms:::bhaz_basis_matrix(ub, basis = basis)
-    out <- rowSums(Zcbhaz * sb) + pmax(t - ub, 0) * (sb %*% t(Zbhaz_ub))
-    as.vector(out)
-  }
-  times <- ub * c(0.2, 0.5, 0.9, 1.2, 2)
+  prep$bhaz <- list(
+    basis = basis, sbhaz = sbhaz, Jgrbhaz = c(1, 2), tail = "constant"
+  )
+  cbhaz <- function(t, sb) cbhaz_cox_ref(t, sb, basis, tail = "constant")
+  times <- upper_knot * c(0.2, 0.5, 0.9, 1.2, 2)
   for (i in 1:2) {
     set.seed(i)
     target <- -log(runif(ns)) / mu[, i]
@@ -485,14 +479,14 @@ test_that("posterior_predict for cox models matches the survival function", {
 
   # CDF, density and quantiles inside and after the spline domain
   pp <- function(...) brms:::posterior_predict_cox(1, prep = prep, ...)
-  for (tt in ub * c(0.5, 1.5)) {
+  for (tt in upper_knot * c(0.5, 1.5)) {
     cdf <- 1 - exp(-mu[, 1] * cbhaz(rep(tt, ns), sbhaz[[1]]))
     expect_equal(pp(output = "pit", q = tt), cdf)
     expect_equal(
       pp(output = "probability", q = tt, lower.tail = FALSE, log.p = TRUE),
       log1p(-cdf)
     )
-    h <- 1e-5 * ub
+    h <- 1e-5 * upper_knot
     dens <- (pp(output = "pit", q = tt + h) - pp(output = "pit", q = tt - h)) /
       (2 * h)
     expect_equal(pp(output = "density", q = tt), dens, tolerance = 1e-5)
@@ -508,8 +502,8 @@ test_that("posterior_predict for cox models matches the survival function", {
     quant
   )
   expect_true(all(pp(output = "quantile", p = 0, log.p = TRUE) == Inf))
-  prep$data$Y <- c(ub / 2, ub)
-  expect_equal(pp(output = "pit"), pp(output = "pit", q = ub / 2))
+  prep$data$Y <- c(upper_knot / 2, upper_knot)
+  expect_equal(pp(output = "pit"), pp(output = "pit", q = upper_knot / 2))
   prep$data$Y[1] <- NA
   expect_true(all(is.na(pp(output = "pit"))))
 
@@ -520,7 +514,7 @@ test_that("posterior_predict for cox models matches the survival function", {
   )
 })
 
-test_that("cox models use the tail rule of bhaz() after the last knot", {
+test_that("cox models use the tail rule after the upper boundary knot", {
   skip_if_not_installed("splines2")
   set.seed(1234)
   data <- data.frame(y = rexp(30), x = rnorm(30))
@@ -536,8 +530,8 @@ test_that("cox models use the tail rule of bhaz() after the last knot", {
 
   # new data after the upper boundary knot
   sdata <- standata(fit)
-  ub <- attr(sdata$Zbhaz, "Boundary.knots")[2]
-  newdata <- data.frame(y = c(ub / 2, 2 * ub), x = 0)
+  upper_knot <- attr(sdata$Zbhaz, "Boundary.knots")[2]
+  newdata <- data.frame(y = c(upper_knot / 2, 2 * upper_knot), x = 0)
   sdata_new <- standata(fit, newdata = newdata)
   K <- sdata$Kbhaz
   sbhaz <- matrix(runif(2 * K), 2)
@@ -553,21 +547,21 @@ test_that("cox models use the tail rule of bhaz() after the last knot", {
     ),
     "Argument 'horizon' must be positive"
   )
-  Zbhaz_ub <- brms:::bhaz_basis_matrix(ub, basis = sdata$Zbhaz)
-  Zcbhaz_ub <- brms:::bhaz_basis_matrix(
-    ub, integrate = TRUE, basis = sdata$Zbhaz
+  Zbhaz_knot <- brms:::bhaz_basis_matrix(upper_knot, basis = sdata$Zbhaz)
+  Zcbhaz_knot <- brms:::bhaz_basis_matrix(
+    upper_knot, integrate = TRUE, basis = sdata$Zbhaz
   )
-  h_ub <- as.vector(sbhaz %*% t(Zbhaz_ub))
-  H_ub <- as.vector(sbhaz %*% t(Zcbhaz_ub))
-  k <- ub * h_ub / H_ub
-  expect_equal(unname(prep$cbhaz[, 2]), H_ub * 2^k)
-  expect_equal(unname(prep$bhaz[, 2]), k * H_ub * 2^k / (2 * ub))
+  h_knot <- as.vector(sbhaz %*% t(Zbhaz_knot))
+  H_knot <- as.vector(sbhaz %*% t(Zcbhaz_knot))
+  k <- upper_knot * h_knot / H_knot
+  expect_equal(unname(prep$cbhaz[, 2]), H_knot * 2^k)
+  expect_equal(unname(prep$bhaz[, 2]), k * H_knot * 2^k / (2 * upper_knot))
 
   # quantiles after the upper boundary knot invert the tail rule
   mu <- c(0.5, 2)
   quant <- brms:::qcox(0.99, mu, sbhaz, sdata$Zbhaz, tail = "loglinear")
-  expect_true(all(quant > ub))
-  expect_equal(-mu * H_ub * (quant / ub)^k, rep(log(0.01), 2))
+  expect_true(all(quant > upper_knot))
+  expect_equal(-mu * H_knot * (quant / upper_knot)^k, rep(log(0.01), 2))
 })
 
 test_that("posterior_predict_custom runs without errors", {

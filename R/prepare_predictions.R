@@ -888,13 +888,13 @@ prepare_predictions_bhaz <- function(bframe, draws, sdata, ...,
     out$bhaz <- tcrossprod(sbhaz, Zbhaz)
     out$cbhaz <- tcrossprod(sbhaz, Zcbhaz)
   }
-  # new data can have times after the upper boundary knot, where the basis
-  # matrices give a constant baseline hazard and other tail rules apply here
+  # the basis matrices give a constant baseline hazard after the upper
+  # boundary knot, so the other tail rules replace these values for new data
   out$tail <- family_info(bframe, "bhaz")$tail %||% "constant"
   if (out$tail != "constant") {
     Y <- sdata[[paste0("Y", p)]]
-    knot_ub <- attr(Zbhaz, "Boundary.knots")[2]
-    for (i in which(Y > knot_ub)) {
+    upper_knot <- attr(Zbhaz, "Boundary.knots")[2]
+    for (i in which(Y > upper_knot)) {
       sbhaz <- out$sbhaz[[out$Jgrbhaz[i]]]
       haz_i <- bhaz_at_times(Y[i], sbhaz, out$basis, out$tail)
       out$bhaz[, i] <- haz_i$bhaz

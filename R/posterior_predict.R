@@ -830,15 +830,14 @@ posterior_predict_zero_inflated_asym_laplace <- function(i, prep,
   out
 }
 
-posterior_predict_cox <- function(i, prep, output = "random", q = NULL,
-                                 ...) {
+posterior_predict_cox <- function(i, prep, output = "random", q = NULL, ...) {
   if (!is.null(prep$data$lb) || !is.null(prep$data$ub)) {
     stop2("Truncation is not yet implemented in 'posterior_predict' ",
           "for family 'cox'.")
   }
   sbhaz <- prep$bhaz$sbhaz[[prep$bhaz$Jgrbhaz[i]]]
   basis <- prep$bhaz$basis
-  tail <- prep$bhaz$tail %||% "constant"
+  tail <- prep$bhaz$tail
   mu <- get_dpar(prep, "mu", i = i)
   haz_q <- list()
   if (output %in% c("probability", "pit", "density")) {
