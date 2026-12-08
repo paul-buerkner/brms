@@ -597,13 +597,13 @@ quad_nodes_cox <- function(lower, upper, basis, nnodes = 64) {
 }
 
 # number of nodes per panel of 'quad_nodes_cox'
-# up to a cumulative hazard of 100 over the integral, 32 nodes kept the
-# relative error below 1e-9 in tests with 0 to 6 interior knots
+# for random splines with 0 to 6 interior knots, 32 nodes give a relative
+# error below 1e-9 up to a cumulative hazard of 100 over the integral
 # a larger cumulative hazard needs 64 nodes
-# @param max_cbhaz largest cumulative hazard over the integral
+# @param max_cumhaz largest cumulative hazard over the integral
 # @return an integer
-nnodes_cox <- function(max_cbhaz) {
-  if (isTRUE(max_cbhaz <= 100)) 32L else 64L
+nnodes_cox <- function(max_cumhaz) {
+  if (isTRUE(max_cumhaz <= 100)) 32L else 64L
 }
 
 # integral of the survival function of the cox model after the upper

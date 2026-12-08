@@ -333,7 +333,9 @@ test_that("quad_nodes_cox splits the integral at the knots", {
   expect_equal(sum(quad$w * f(quad$t)), 30 + 5^4 / 4 + 2^3 / 3,
                tolerance = 1e-12)
   expect_equal(sum(brms:::quad_nodes_cox(2, 2, basis)$w), 0)
-  # fewer nodes suffice for a small cumulative hazard
+})
+
+test_that("nnodes_cox chooses 32 or 64 nodes from the cumulative hazard", {
   expect_equal(brms:::nnodes_cox(100), 32L)
   expect_equal(brms:::nnodes_cox(100.1), 64L)
   expect_equal(brms:::nnodes_cox(NaN), 64L)

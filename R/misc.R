@@ -577,7 +577,7 @@ require_package <- function(package, version = NULL) {
     version <- as.package_version(version)
     # read the version of the loaded namespace, which is faster than
     # reading the DESCRIPTION file of the installed package
-    if (package_version(getNamespaceVersion(package)) < version) {
+    if (as.package_version(getNamespaceVersion(package)) < version) {
       stop2("Please install package '", package,
             "' version ", version, " or higher.")
     }
