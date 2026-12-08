@@ -187,6 +187,24 @@ log_sum_exp <- function(x, y) {
   out
 }
 
+# mean of the standard normal distribution truncated to [a, b] (see Wikipedia)
+# The formula (dnorm(a) - dnorm(b)) / (pnorm(b) - pnorm(a)) gives NaN or Inf
+# for bounds far in the tails. This function computes it on the log scale and
+# reflects positive bounds to the lower tail, where pnorm() is accurate
+# @param a, b lower and upper bounds (vectors or matrices of the same size)
+# @return the truncated means with the dimensions of 'a'
+trunc_mean_std_normal <- function(a, b) {
+  flip <- a > 0
+  lower <- ifelse(flip, -b, a)
+  upper <- ifelse(flip, -a, b)
+  log_norm <- log_diff_exp(
+    pnorm(upper, log.p = TRUE), pnorm(lower, log.p = TRUE)
+  )
+  out <- exp(dnorm(lower, log = TRUE) - log_norm) -
+    exp(dnorm(upper, log = TRUE) - log_norm)
+  ifelse(flip, -out, out)
+}
+
 log_mean_exp <- function(x) {
   max_x <- max(x)
   max_x + log(sum(exp(x - max_x))) - log(length(x))

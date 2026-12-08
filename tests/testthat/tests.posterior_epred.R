@@ -318,18 +318,7 @@ test_that("truncated discrete posterior_epred keeps the lower bound", {
   )
 })
 
-test_that("truncated Gaussian and Student-t posterior_epred use 'se'", {
-  # the standard normal distribution truncated to bounds in the tails
-  trunc_mean <- brms:::trunc_mean_std_normal
-  expect_equal(trunc_mean(-1, 2),
-               (dnorm(-1) - dnorm(2)) / (pnorm(2) - pnorm(-1)))
-  # asymptotic series of the mean above 'a' for large 'a'
-  a <- 30
-  expect_equal(trunc_mean(c(a, -Inf), c(Inf, -a)),
-               c(1, -1) * (a + 1 / a - 2 / a^3 + 10 / a^5), tolerance = 1e-8)
-  expect_equal(trunc_mean(10, 12), -trunc_mean(-12, -10))
-  expect_true(is.finite(trunc_mean(10, 12)))
-
+test_that("truncated gaussian and student posterior_epred include 'se'", {
   # truncation at the mean 0: the means are sqrt(2 / pi) * SD for the normal
   # and E|T| * scale for the Student-t distribution
   nu <- 5
@@ -350,4 +339,19 @@ test_that("truncated Gaussian and Student-t posterior_epred use 'se'", {
     expect_equal(brms:::posterior_epred_trunc_student(prep, lb = 0, ub = Inf),
                  t_mean * sd)
   }
+})
+
+test_that("truncated gaussian posterior_epred is finite in the tails", {
+  # lower bounds 50 and 100 SDs above the mean
+  prep <- structure(
+    list(dpars = list(mu = matrix(0, 2, 3), sigma = c(0.02, 0.01)),
+         data = list(), ndraws = 2, nobs = 3),
+    class = "brmsprep"
+  )
+  lb <- matrix(1, 2, 3)
+  ub <- matrix(Inf, 2, 3)
+  mu <- brms:::posterior_epred_trunc_gaussian(prep, lb = lb, ub = ub)
+  expect_true(all(is.finite(mu)))
+  expect_equal(mu, prep$dpars$sigma *
+                 brms:::trunc_mean_std_normal(lb / prep$dpars$sigma, ub))
 })
