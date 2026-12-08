@@ -477,20 +477,25 @@ test_that("posterior_predict for cox models matches the survival function", {
     expect_lt(max(abs(colMeans(outer(pred, times, ">")) - surv)), 0.02)
   }
 
-  # CDF, density and quantiles inside and after the spline domain
+  # CDF and density inside and after the spline domain for both tail rules
   pp <- function(...) brms:::posterior_predict_cox(1, prep = prep, ...)
-  for (tt in upper_knot * c(0.5, 1.5)) {
-    cdf <- 1 - exp(-mu[, 1] * cbhaz(rep(tt, ns), sbhaz[[1]]))
-    expect_equal(pp(output = "pit", q = tt), cdf)
-    expect_equal(
-      pp(output = "probability", q = tt, lower.tail = FALSE, log.p = TRUE),
-      log1p(-cdf)
-    )
-    h <- 1e-5 * upper_knot
-    dens <- (pp(output = "pit", q = tt + h) - pp(output = "pit", q = tt - h)) /
-      (2 * h)
-    expect_equal(pp(output = "density", q = tt), dens, tolerance = 1e-5)
+  h <- 1e-5 * upper_knot
+  for (tail in c("constant", "loglinear")) {
+    prep$bhaz$tail <- tail
+    for (tt in upper_knot * c(0.5, 1.5)) {
+      cbhaz_tt <- cbhaz_cox_ref(rep(tt, ns), sbhaz[[1]], basis, tail)
+      cdf <- 1 - exp(-mu[, 1] * cbhaz_tt)
+      expect_equal(pp(output = "pit", q = tt), cdf)
+      expect_equal(
+        pp(output = "probability", q = tt, lower.tail = FALSE, log.p = TRUE),
+        log1p(-cdf)
+      )
+      dens <- (pp(output = "pit", q = tt + h) -
+        pp(output = "pit", q = tt - h)) / (2 * h)
+      expect_equal(pp(output = "density", q = tt), dens, tolerance = 1e-5)
+    }
   }
+  prep$bhaz$tail <- "constant"
   expect_true(all(pp(output = "pit", q = -1) == 0))
   expect_true(all(pp(output = "density", q = -1) == 0))
   quant <- pp(output = "quantile", p = 0.3)
