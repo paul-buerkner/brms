@@ -439,10 +439,13 @@ test_that("posterior_epred for truncated cox models conditions on the bounds", {
     lower_knot / 2, 1.2 * upper_knot
   )
   ubs <- c(Inf, Inf, Inf, 1.5 * upper_knot, upper_knot / 2, 2 * upper_knot)
+  # the bounds of observations 4 and 5 again, without the high risk, so that
+  # these observations use 32 nodes close to the limit of 100
+  lbs <- c(lbs, lbs[4:5])
+  ubs <- c(ubs, ubs[4:5])
   nobs <- length(lbs)
   mu <- matrix(mu, ns, nobs)
-  # without the high risk, the last three observations use 32 nodes
-  mu[1, 4:6] <- 50
+  mu[1, 7:8] <- 90
   prep <- structure(list(ndraws = ns, nobs = nobs), class = "brmsprep")
   prep$family <- brmsfamily("cox")
   prep$dpars <- list(mu = mu)
