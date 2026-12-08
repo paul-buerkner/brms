@@ -877,8 +877,8 @@ prepare_predictions_bhaz <- function(bframe, draws, sdata, ...,
       sbhaz <- prepare_draws(draws, sbhaz_regex, regex = TRUE)
       out$sbhaz[[k]] <- sbhaz
       take <- Jgrbhaz == k
-      out$bhaz[, take] <- tcrossprod(sbhaz, Zbhaz[take, ])
-      out$cbhaz[, take] <- tcrossprod(sbhaz, Zcbhaz[take, ])
+      out$bhaz[, take] <- tcrossprod(sbhaz, Zbhaz[take, , drop = FALSE])
+      out$cbhaz[, take] <- tcrossprod(sbhaz, Zcbhaz[take, , drop = FALSE])
     }
   } else {
     sbhaz_regex <- paste0("^sbhaz", p)

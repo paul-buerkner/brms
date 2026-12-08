@@ -564,6 +564,31 @@ test_that("cox models use the tail rule after the upper boundary knot", {
   expect_equal(-mu * H_knot * (quant / upper_knot)^k, rep(log(0.01), 2))
 })
 
+test_that("cox predictions work for one new observation in a bhaz group", {
+  skip_if_not_installed("splines2")
+  set.seed(1234)
+  data <- data.frame(y = rexp(30), x = rnorm(30), g = rep(c("a", "b"), 15))
+  fit <- brm(y | bhaz(gr = g) ~ x, data = data,
+             family = brmsfamily("cox"), empty = TRUE)
+  K <- standata(fit)$Kbhaz
+  sbhaz <- list(a = matrix(runif(4 * K), 4), b = matrix(runif(4 * K), 4))
+  draws <- cbind(sbhaz$a, sbhaz$b)
+  colnames(draws) <- c(
+    paste0("sbhaz[a,", 1:K, "]"), paste0("sbhaz[b,", 1:K, "]")
+  )
+  draws <- posterior::as_draws_matrix(draws)
+  bframe <- brms:::brmsframe(fit$formula, data = fit$data)
+  newdata <- data.frame(y = c(0.5, 1, 1.5), x = 0, g = c("a", "b", "a"))
+  sdata_new <- standata(fit, newdata = newdata)
+  prep <- brms:::prepare_predictions_bhaz(bframe$dpars$mu, draws, sdata_new)
+  expect_equal(
+    unname(prep$bhaz[, 2]), as.vector(sbhaz$b %*% sdata_new$Zbhaz[2, ])
+  )
+  expect_equal(
+    unname(prep$cbhaz[, 2]), as.vector(sbhaz$b %*% sdata_new$Zcbhaz[2, ])
+  )
+})
+
 test_that("posterior_predict_custom runs without errors", {
   ns <- 15
   nobs <- 10
