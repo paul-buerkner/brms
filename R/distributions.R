@@ -2074,7 +2074,10 @@ qcox <- function(p, mu, sbhaz, basis, tail, lower.tail = TRUE, log.p = FALSE,
     lo <- ifelse(resid < 0, x, lo)
     hi <- ifelse(resid > 0, x, hi)
     x_new <- x - resid / haz_x$bhaz
-    outside <- !is.finite(x_new) | x_new <= lo | x_new >= hi
+    # a Newton step below the floating-point spacing gives 'x_new' == 'x'
+    # accept this step at an end of the bracket because it ends the loop
+    outside <- !is.finite(x_new) |
+      ((x_new <= lo | x_new >= hi) & x_new != x)
     x_new[outside] <- (lo[outside] + hi[outside]) / 2
     out[todo] <- x_new
     keep <- which(abs(x_new - x) > tol * (upper_knot - lower_knot))
