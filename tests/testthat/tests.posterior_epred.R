@@ -414,15 +414,18 @@ test_that("posterior_epred for truncated cox models conditions on the bounds", {
   basis <- brms:::bhaz_basis_matrix(
     rexp(50) + 0.2, args = list(df = 5, intercept = TRUE)
   )
-  bounds <- attr(basis, "Boundary.knots")
-  ub <- bounds[2]
+  lower_knot <- attr(basis, "Boundary.knots")[1]
+  upper_knot <- attr(basis, "Boundary.knots")[2]
   sbhaz <- matrix(runif(ns * 5), ns, 5)
   sbhaz <- sbhaz / rowSums(sbhaz)
   # the first draw has a high risk, so the survival at 'lb' can underflow
   mu <- c(1e3, exp(rnorm(ns - 1)))
-  # bounds between, below and above the knots
-  lbs <- c(ub / 4, bounds[1] / 2, 1.2 * ub, ub / 10, bounds[1] / 2, 1.2 * ub)
-  ubs <- c(Inf, Inf, Inf, 1.5 * ub, ub / 2, 2 * ub)
+  # truncation bounds inside, before and after the boundary knots
+  lbs <- c(
+    upper_knot / 4, lower_knot / 2, 1.2 * upper_knot, upper_knot / 10,
+    lower_knot / 2, 1.2 * upper_knot
+  )
+  ubs <- c(Inf, Inf, Inf, 1.5 * upper_knot, upper_knot / 2, 2 * upper_knot)
   nobs <- length(lbs)
   prep <- structure(list(ndraws = ns, nobs = nobs), class = "brmsprep")
   prep$family <- brmsfamily("cox")
@@ -440,7 +443,7 @@ test_that("posterior_epred for truncated cox models conditions on the bounds", {
       tail = tail, cbhaz_lb = sapply(lbs, cbhaz_at),
       cbhaz_ub = sapply(ubs, cbhaz_at)
     )
-    for (horizon in c(ub / 2, 1.5 * ub, Inf)) {
+    for (horizon in c(upper_knot / 2, 1.5 * upper_knot, Inf)) {
       prep$bhaz$horizon <- if (is.finite(horizon)) horizon
       epred <- brms:::posterior_epred_trunc(prep)
       for (i in seq_len(nobs)) {

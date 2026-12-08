@@ -1166,17 +1166,18 @@ test_that("cox standata contain the cumulative baseline hazard at bounds", {
   )
   expect_null(sdata$Zcbhaz_ub)
 
+  # standata also warns about the infinite values in the data
   data$ub <- ifelse(icens, Inf, 100)
   bform <- bf(y | trunc(ub = ub) ~ x)
   expect_error(
-    standata(bform, data, family = brmsfamily("cox")),
+    SW(standata(bform, data, family = brmsfamily("cox"))),
     "Family 'cox' does not support infinite upper truncation bounds"
   )
   data$y2[icens][1] <- Inf
   bform <- bf(y | cens(cens, y2) ~ x)
   expect_error(
-    standata(bform, data, family = brmsfamily("cox")),
-    "Family 'cox' does not support infinite upper truncation bounds"
+    SW(standata(bform, data, family = brmsfamily("cox"))),
+    "Family 'cox' does not support infinite right ends of interval censoring"
   )
 })
 
@@ -1197,14 +1198,14 @@ test_that("cox boundary knots span the truncation and censoring bounds", {
     attr(sdata$Zbhaz, "Boundary.knots")
   }
   bform <- bf(y | cens(cens, y2) + trunc(lb = lb) ~ x)
-  bounds <- knots_of(bform)
-  expect_true(bounds[1] <= 0.2)
-  expect_true(bounds[2] >= max(data$y2))
-  expect_equal(knots_of(bform, "2.24.2"), bounds)
+  knots <- knots_of(bform)
+  expect_true(knots[1] <= 0.2)
+  expect_true(knots[2] >= max(data$y2))
+  expect_equal(knots_of(bform, "2.24.2"), knots)
   # models fitted with older versions keep the boundary knots of 'y'
-  bounds <- knots_of(bform, "2.24.1")
-  expect_true(bounds[1] > 0.2)
-  expect_true(bounds[2] < max(data$y2))
+  knots <- knots_of(bform, "2.24.1")
+  expect_true(knots[1] > 0.2)
+  expect_true(knots[2] < max(data$y2))
   # models without truncation and interval censoring keep their knots
   data$cens1 <- as.integer(data$cens == 2)
   for (bform in list(bf(y ~ x), bf(y | cens(cens1) ~ x),
@@ -1213,23 +1214,23 @@ test_that("cox boundary knots span the truncation and censoring bounds", {
   }
 })
 
-test_that("cox models stop for upper truncation bounds at the lower knot", {
+test_that("cox stops for upper truncation bounds at the lower boundary knot", {
   skip_if_not_installed("splines2")
   set.seed(1234)
   data <- data.frame(y = runif(40, 1, 3), x = rnorm(40), ub = 5)
   fit <- brm(y | trunc(ub = ub) ~ x, data = data,
              family = brmsfamily("cox"), empty = TRUE)
-  knot_lb <- attr(standata(fit)$Zbhaz, "Boundary.knots")[1]
+  lower_knot <- attr(standata(fit)$Zbhaz, "Boundary.knots")[1]
   newdata <- data[1:2, ]
-  newdata$y <- knot_lb / 4
-  for (ub in c(knot_lb / 2, knot_lb)) {
+  newdata$y <- lower_knot / 4
+  for (ub in c(lower_knot / 2, lower_knot)) {
     newdata$ub <- c(ub, 5)
     expect_error(
       standata(fit, newdata = newdata),
-      "Family 'cox' requires upper truncation bounds above the lower boundary"
+      "Family 'cox' requires upper truncation bounds after the lower boundary"
     )
   }
-  newdata$ub <- c(knot_lb * 1.5, 5)
+  newdata$ub <- c(lower_knot * 1.5, 5)
   expect_equal(nrow(standata(fit, newdata = newdata)$Zcbhaz_ub), 2)
 })
 

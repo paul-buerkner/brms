@@ -485,7 +485,7 @@ data_bhaz <- function(bframe, data, data2, prior) {
   # the cumulative baseline hazard is also required at the truncation
   # bounds and at the right ends of interval censoring
   bounds <- bframe$frame$resp$bounds
-  knot_lb <- attr(bs, "Boundary.knots")[1]
+  lower_knot <- attr(bs, "Boundary.knots")[1]
   for (b in bhaz_bounds(bframe)) {
     if (b == "rcens") {
       values <- get_ad_values(bframe, "cens", "y2", data)
@@ -495,15 +495,19 @@ data_bhaz <- function(bframe, data, data2, prior) {
       values <- rep_len(bounds[[b]], length(y))
     }
     if (any(values == Inf, na.rm = TRUE)) {
-      stop2("Family 'cox' does not support infinite upper truncation ",
-            "bounds together with finite ones, or infinite right ends of ",
-            "interval censoring. Use right censoring instead.")
+      if (b == "rcens") {
+        stop2("Family 'cox' does not support infinite right ends of ",
+              "interval censoring. Use right censoring instead.")
+      } else {
+        stop2("Family 'cox' does not support infinite upper truncation ",
+              "bounds together with finite ones.")
+      }
     }
-    if (b == "ub" && any(values <= knot_lb, na.rm = TRUE)) {
+    if (b == "ub" && any(values <= lower_knot, na.rm = TRUE)) {
       # the truncation bounds would enclose zero probability
-      stop2("Family 'cox' requires upper truncation bounds above the lower ",
+      stop2("Family 'cox' requires upper truncation bounds after the lower ",
             "boundary knot of the baseline hazard (",
-            format(knot_lb, digits = 4), "), because the baseline hazard ",
+            format(lower_knot, digits = 4), "), because the baseline hazard ",
             "is zero before this knot.")
     }
     out[[paste0("Zcbhaz_", b)]] <- bhaz_basis_matrix(
@@ -586,11 +590,12 @@ bhaz_basis <- function(bframe, data, args = list(), warn = TRUE) {
     }
   }
   # the boundary knots span all times, so that the basis can be evaluated
-  # at censoring times beyond the last event, and also the truncation bounds
-  # and the right ends of interval censoring, so that the fitted model does
-  # not use the rule of the baseline hazard after the upper boundary knot
+  # at censoring times beyond the last event
   y_boundary <- y
   if (!require_old_default("2.24.2")) {
+    # the boundary knots also span the truncation bounds and the right ends
+    # of interval censoring, so that the fitted model does not use the rule
+    # of the baseline hazard after the upper boundary knot
     c(y_boundary) <- bhaz_bound_times(bframe, data)
   }
   bhaz_basis_matrix(y_knots, args = args, y_boundary = y_boundary)

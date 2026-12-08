@@ -437,8 +437,8 @@ stan_bhaz <- function(bterms, prior, threads, normalize, ...) {
   str_add(out$pll_args) <- glue(
     ", data matrix Zbhaz{resp}, data matrix Zcbhaz{resp}"
   )
-  bounds <- bhaz_bounds(bterms)
-  for (b in bounds) {
+  bound_names <- bhaz_bounds(bterms)
+  for (b in bound_names) {
     str_add(out$data) <- glue(
       "  // design matrix of the cumulative baseline function at '{b}'\n",
       "  matrix[N{resp}, Kbhaz{resp}] Zcbhaz_{b}{resp};\n"
@@ -474,7 +474,7 @@ stan_bhaz <- function(bterms, prior, threads, normalize, ...) {
     # with threading, the vectors cover only a slice of the data and
     # thus take the local index 'n'
     comp_bounds <- ""
-    for (b in bounds) {
+    for (b in bound_names) {
       str_add(out$model_def) <- glue("  vector[N{resp}] cbhaz_{b}{resp};\n")
       str_add(comp_bounds) <- glue(
         "    cbhaz_{b}{resp}[n] = ",
@@ -510,7 +510,7 @@ stan_bhaz <- function(bterms, prior, threads, normalize, ...) {
       "  // compute values of cumulative baseline function\n",
       "  vector[N{resp}] cbhaz{resp} = Zcbhaz{resp}{slice} * sbhaz{resp};\n"
     )
-    for (b in bounds) {
+    for (b in bound_names) {
       str_add(out$model_def) <- glue(
         "  vector[N{resp}] cbhaz_{b}{resp} = ",
         "Zcbhaz_{b}{resp}{slice} * sbhaz{resp};\n"

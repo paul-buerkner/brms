@@ -523,40 +523,6 @@ posterior_epred_cox <- function(prep) {
   out
 }
 
-# mean event time of truncated cox models, restricted to 'horizon' if
-# given, as the integral of the survival function conditional on the
-# truncation bounds
-# @param lb,ub matrices of the truncation bounds with one row per draw
-posterior_epred_trunc_cox <- function(prep, lb, ub) {
-  horizon <- prep$bhaz$horizon %||% Inf
-  tail <- prep$bhaz$tail
-  out <- matrix(horizon, nrow = prep$ndraws, ncol = prep$nobs)
-  for (i in seq_len(prep$nobs)) {
-    lb_i <- max(lb[1, i], 0)
-    if (horizon <= lb_i) {
-      # all event times are after the horizon
-      next
-    }
-    to <- min(ub[1, i], horizon)
-    mu <- prep$dpars$mu[, i, drop = FALSE]
-    cbhaz_lb <- prep$bhaz$cbhaz_lb[, i] %||% 0
-    cbhaz_ub <- prep$bhaz$cbhaz_ub[, i] %||% Inf
-    sbhaz <- prep$bhaz$sbhaz[[prep$bhaz$Jgrbhaz[i]]]
-    # the conditional survival function between the bounds is
-    # (S(t) - S(ub)) / (S(lb) - S(ub)), computed relative to S(lb)
-    int_surv <- integrate_surv_cox(
-      mu, sbhaz, prep$bhaz$basis, from = lb_i, to = to, tail = tail,
-      cbhaz_from = cbhaz_lb
-    )
-    surv_ub <- exp(-mu * (cbhaz_ub - cbhaz_lb))
-    # S(ub) is zero for an infinite 'ub', where 'to' can be infinite
-    int_surv_ub <- if (is.finite(to)) surv_ub * (to - lb_i) else 0
-    prob <- -expm1(-mu * (cbhaz_ub - cbhaz_lb))
-    out[, i] <- lb_i + (int_surv - int_surv_ub) / prob
-  }
-  out
-}
-
 # integral of the survival function of the cox model between two times,
 # relative to the survival at 'from'
 # @param mu matrix of the location parameter with one row per draw
@@ -1006,6 +972,40 @@ posterior_epred_trunc_weibull <- function(prep, lb, ub) {
     m1 / (pweibull(ub, shape, scale = scale) -
           pweibull(lb, shape, scale = scale))
   )
+}
+
+# mean event time of truncated cox models, restricted to 'horizon' if
+# given, as the integral of the survival function conditional on the
+# truncation bounds
+# @param lb,ub matrices of the truncation bounds with one row per draw
+posterior_epred_trunc_cox <- function(prep, lb, ub) {
+  horizon <- prep$bhaz$horizon %||% Inf
+  tail <- prep$bhaz$tail
+  out <- matrix(horizon, nrow = prep$ndraws, ncol = prep$nobs)
+  for (i in seq_len(prep$nobs)) {
+    lb_i <- max(lb[1, i], 0)
+    if (horizon <= lb_i) {
+      # all event times are after the horizon
+      next
+    }
+    to <- min(ub[1, i], horizon)
+    mu <- prep$dpars$mu[, i, drop = FALSE]
+    cbhaz_lb <- prep$bhaz$cbhaz_lb[, i] %||% 0
+    cbhaz_ub <- prep$bhaz$cbhaz_ub[, i] %||% Inf
+    sbhaz <- prep$bhaz$sbhaz[[prep$bhaz$Jgrbhaz[i]]]
+    # the conditional survival function between the bounds is
+    # (S(t) - S(ub)) / (S(lb) - S(ub)), computed relative to S(lb)
+    int_surv <- integrate_surv_cox(
+      mu, sbhaz, prep$bhaz$basis, from = lb_i, to = to, tail = tail,
+      cbhaz_from = cbhaz_lb
+    )
+    surv_ub <- exp(-mu * (cbhaz_ub - cbhaz_lb))
+    # S(ub) is zero for an infinite 'ub', where 'to' can be infinite
+    int_surv_ub <- if (is.finite(to)) surv_ub * (to - lb_i) else 0
+    prob <- -expm1(-mu * (cbhaz_ub - cbhaz_lb))
+    out[, i] <- lb_i + (int_surv - int_surv_ub) / prob
+  }
+  out
 }
 
 posterior_epred_trunc_binomial <- function(prep, lb, ub) {

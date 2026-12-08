@@ -850,7 +850,7 @@ posterior_predict_cox <- function(i, prep, output = "random", q = NULL, ...) {
       basis = basis, tail = tail, ...
     )
   } else {
-    out <- posterior_predict_cox_trunc(
+    out <- posterior_predict_trunc_cox(
       i, prep = prep, output = output, mu = mu, sbhaz = sbhaz,
       basis = basis, tail = tail, q = q, haz_q = haz_q, ...
     )
@@ -866,11 +866,10 @@ posterior_predict_cox <- function(i, prep, output = "random", q = NULL, ...) {
 # @param mu,sbhaz,basis,tail arguments of 'qcox'
 # @param haz_q baseline hazard and cumulative baseline hazard at 'q'
 # @return a vector with one value per draw
-posterior_predict_cox_trunc <- function(i, prep, output, mu, sbhaz, basis,
-                                        tail = "constant", q = NULL,
-                                        haz_q = NULL, p = NULL,
-                                        lower.tail = TRUE, log.p = FALSE,
-                                        log = FALSE, ...) {
+posterior_predict_trunc_cox <- function(i, prep, output, mu, sbhaz, basis,
+                                        tail, q = NULL, haz_q = NULL,
+                                        p = NULL, lower.tail = TRUE,
+                                        log.p = FALSE, log = FALSE, ...) {
   lb <- prep$data$lb[i] %||% -Inf
   ub <- prep$data$ub[i] %||% Inf
   cbhaz_lb <- prep$bhaz$cbhaz_lb[, i] %||% 0
