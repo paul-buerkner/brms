@@ -533,33 +533,49 @@ test_that("posterior_predict for truncated cox models conditions on bounds", {
   sbhaz <- prep$bhaz$sbhaz
   mu <- prep$dpars$mu
   upper_knot <- attr(basis, "Boundary.knots")[2]
-  cbhaz <- function(t, sb) cbhaz_cox_ref(t, sb, basis, tail = "constant")
   pp <- function(...) brms:::posterior_predict_cox(1, prep = prep, ...)
   lb <- upper_knot / 4
   ub <- upper_knot * 1.2
   prep$data$lb <- rep(lb, 2)
   prep$data$ub <- rep(ub, 2)
-  cbhaz_at <- function(tt) {
-    sapply(sbhaz, function(sb) cbhaz(rep(tt, ns), sb))
-  }
-  prep$bhaz$cbhaz_lb <- cbhaz_at(lb)
-  prep$bhaz$cbhaz_ub <- cbhaz_at(ub)
-  surv <- function(tt) exp(-mu[, 1] * cbhaz(rep(tt, ns), sbhaz[[1]]))
-  cdf <- (surv(lb) - surv(upper_knot / 2)) / (surv(lb) - surv(ub))
-  expect_equal(pp(output = "pit", q = upper_knot / 2), cdf)
-  pred <- pp()
-  expect_true(all(pred >= lb & pred <= ub))
-  expect_lt(abs(mean(pred <= upper_knot / 2) - mean(cdf)), 0.02)
-  quant <- pp(output = "quantile", p = 0.3)
-  expect_equal(pp(output = "pit", q = quant), rep(0.3, ns), tolerance = 1e-6)
   h <- 1e-5 * upper_knot
-  dens <- (pp(output = "pit", q = upper_knot / 2 + h) -
-    pp(output = "pit", q = upper_knot / 2 - h)) / (2 * h)
-  expect_equal(
-    pp(output = "density", q = upper_knot / 2), dens, tolerance = 1e-5
-  )
-  expect_true(all(pp(output = "pit", q = 2 * upper_knot) == 1))
-  expect_true(all(pp(output = "density", q = lb / 2) == 0))
+  for (tail in c("constant", "loglinear")) {
+    prep$bhaz$tail <- tail
+    cbhaz_at <- function(tt) {
+      sapply(sbhaz, function(sb) cbhaz_cox_ref(rep(tt, ns), sb, basis, tail))
+    }
+    prep$bhaz$cbhaz_lb <- cbhaz_at(lb)
+    prep$bhaz$cbhaz_ub <- cbhaz_at(ub)
+    surv <- function(tt) {
+      exp(-mu[, 1] * cbhaz_cox_ref(rep(tt, ns), sbhaz[[1]], basis, tail))
+    }
+    cdf <- (surv(lb) - surv(upper_knot / 2)) / (surv(lb) - surv(ub))
+    expect_equal(pp(output = "pit", q = upper_knot / 2), cdf)
+    # a time between the upper boundary knot and the upper truncation bound
+    cdf_after <- (surv(lb) - surv(1.1 * upper_knot)) / (surv(lb) - surv(ub))
+    expect_equal(pp(output = "pit", q = 1.1 * upper_knot), cdf_after)
+    pred <- pp()
+    expect_true(all(pred >= lb & pred <= ub))
+    expect_lt(abs(mean(pred <= upper_knot / 2) - mean(cdf)), 0.02)
+    quant <- pp(output = "quantile", p = 0.3)
+    expect_equal(
+      pp(output = "pit", q = quant), rep(0.3, ns), tolerance = 1e-6
+    )
+    # some of the high quantiles are after the upper boundary knot
+    quant <- pp(output = "quantile", p = 0.99)
+    expect_true(any(quant > upper_knot))
+    cbhaz_quant <- cbhaz_cox_ref(quant, sbhaz[[1]], basis, tail)
+    cdf_quant <- (surv(lb) - exp(-mu[, 1] * cbhaz_quant)) /
+      (surv(lb) - surv(ub))
+    expect_equal(cdf_quant, rep(0.99, ns), tolerance = 1e-6)
+    dens <- (pp(output = "pit", q = upper_knot / 2 + h) -
+      pp(output = "pit", q = upper_knot / 2 - h)) / (2 * h)
+    expect_equal(
+      pp(output = "density", q = upper_knot / 2), dens, tolerance = 1e-5
+    )
+    expect_true(all(pp(output = "pit", q = 2 * upper_knot) == 1))
+    expect_true(all(pp(output = "density", q = lb / 2) == 0))
+  }
 })
 
 test_that("prepare_predictions of cox models evaluates the bounds", {
