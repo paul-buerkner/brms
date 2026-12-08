@@ -43,15 +43,8 @@
 #' @param denom A vector of positive numeric values specifying
 #'   the denominator values from which the response rates are computed.
 #' @param gr A vector of grouping indicators.
-#' @param df Degrees of freedom of baseline hazard splines for Cox models.
-#'   The knots of these splines are placed at the quantiles of the event times.
-#'   The boundary knots span all times, truncation bounds, and right ends of
-#'   interval censoring. In \pkg{brms} versions 2.24.1 and earlier, the
-#'   boundary knots spanned only the times. In \pkg{brms} versions 2.23.1 and
-#'   earlier, the knots were placed at the quantiles of both event and
-#'   censoring times, which is generally not recommended. For backwards
-#'   compatibility, models fitted with those older versions keep using the
-#'   old placement in post-processing.
+#' @param df Degrees of freedom of baseline hazard splines for Cox models
+#'   (see 'Details').
 #' @param tail Rule for the baseline hazard of Cox models after the upper
 #'   boundary knot of its spline. Post-processing methods use this rule. With
 #'   \code{"constant"} (the default), the baseline hazard stays at its value at
@@ -75,6 +68,15 @@
 #'   It is highly recommended to use a single data variable as input
 #'   for \code{x} (instead of a more complicated expression) to make sure all
 #'   post-processing functions work as expected.
+#'
+#'   For Cox models, the knots of the baseline hazard splines are placed at
+#'   the quantiles of the event times. The boundary knots span all times,
+#'   truncation bounds, and right ends of interval censoring. In \pkg{brms}
+#'   versions 2.24.1 and earlier, the boundary knots spanned only the times.
+#'   In \pkg{brms} versions 2.23.1 and earlier, the knots were placed at the
+#'   quantiles of both event and censoring times, which is generally not
+#'   recommended. For backwards compatibility, models fitted with those older
+#'   versions keep using the old placement in post-processing.
 #'
 #' @seealso
 #'   \code{\link{brm}},

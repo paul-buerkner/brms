@@ -86,15 +86,8 @@ so that the average weight equals one. Defaults to \code{FALSE}.}
 
 \item{gr}{A vector of grouping indicators.}
 
-\item{df}{Degrees of freedom of baseline hazard splines for Cox models.
-The knots of these splines are placed at the quantiles of the event times.
-The boundary knots span all times, truncation bounds, and right ends of
-interval censoring. In \pkg{brms} versions 2.24.1 and earlier, the
-boundary knots spanned only the times. In \pkg{brms} versions 2.23.1 and
-earlier, the knots were placed at the quantiles of both event and
-censoring times, which is generally not recommended. For backwards
-compatibility, models fitted with those older versions keep using the
-old placement in post-processing.}
+\item{df}{Degrees of freedom of baseline hazard splines for Cox models
+(see 'Details').}
 
 \item{tail}{Rule for the baseline hazard of Cox models after the upper
 boundary knot of its spline. Post-processing methods use this rule. With
@@ -147,6 +140,15 @@ These functions are almost solely useful when
   It is highly recommended to use a single data variable as input
   for \code{x} (instead of a more complicated expression) to make sure all
   post-processing functions work as expected.
+
+  For Cox models, the knots of the baseline hazard splines are placed at
+  the quantiles of the event times. The boundary knots span all times,
+  truncation bounds, and right ends of interval censoring. In \pkg{brms}
+  versions 2.24.1 and earlier, the boundary knots spanned only the times.
+  In \pkg{brms} versions 2.23.1 and earlier, the knots were placed at the
+  quantiles of both event and censoring times, which is generally not
+  recommended. For backwards compatibility, models fitted with those older
+  versions keep using the old placement in post-processing.
 }
 \examples{
 \dontrun{
