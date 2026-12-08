@@ -578,8 +578,33 @@ bhaz_basis <- function(bframe, data, args = list(), warn = TRUE) {
     }
   }
   # boundary knots still span all times so the basis can be evaluated at
-  # censoring times beyond the last event (#1143)
-  bhaz_basis_matrix(y_knots, args = args, y_boundary = y)
+  # censoring times beyond the last event (#1143); they also span the
+  # truncation bounds and the right ends of interval censoring, so that the
+  # fitted model does not use the rule of the baseline hazard after the
+  # upper boundary knot
+  y_boundary <- y
+  if (!require_old_default("2.24.2")) {
+    c(y_boundary) <- bhaz_bound_times(bframe, data)
+  }
+  bhaz_basis_matrix(y_knots, args = args, y_boundary = y_boundary)
+}
+
+# finite truncation bounds and right ends of interval censoring of a cox
+# model
+# @param bframe a brmsterms, btl or btnl object containing the response formula
+# @param data data.frame containing the response and addition variables
+# @return a numeric vector
+bhaz_bound_times <- function(bframe, data) {
+  out <- c(
+    get_ad_values(bframe, "trunc", "lb", data),
+    get_ad_values(bframe, "trunc", "ub", data)
+  )
+  y2 <- get_ad_values(bframe, "cens", "y2", data)
+  if (!is.null(y2)) {
+    icens <- get_cens(bframe, data) %in% 2
+    c(out) <- y2[icens]
+  }
+  out[is.finite(out)]
 }
 
 # Basis matrices for baseline hazard functions of the Cox model

@@ -1180,6 +1180,27 @@ test_that("cox standata contain the cumulative baseline hazard at bounds", {
   )
 })
 
+test_that("cox boundary knots span the truncation and censoring bounds", {
+  skip_if_not_installed("splines2")
+  set.seed(1234)
+  data <- data.frame(y = runif(40, 1, 3), x = rnorm(40))
+  data$lb <- 0.2
+  data$cens <- rep(c(0, 2), 20)
+  data$y2 <- data$y + ifelse(data$cens == 2, 7, 0)
+  bform <- bf(y | cens(cens, y2) + trunc(lb = lb) ~ x)
+  sdata <- standata(bform, data, family = brmsfamily("cox"))
+  bounds <- attr(sdata$Zbhaz, "Boundary.knots")
+  expect_true(bounds[1] <= 0.2)
+  expect_true(bounds[2] >= max(data$y2))
+  # models fitted with older versions keep the boundary knots of 'y'
+  old <- options(.brmsfit_version = package_version("2.24.1"))
+  sdata <- standata(bform, data, family = brmsfamily("cox"))
+  options(old)
+  bounds <- attr(sdata$Zbhaz, "Boundary.knots")
+  expect_true(bounds[1] > 0.2)
+  expect_true(bounds[2] < max(data$y2))
+})
+
 test_that("cox baseline hazard basis stored by brms 2.23.0 is still used", {
   skip_if_not_installed("splines2")
   set.seed(1234)
