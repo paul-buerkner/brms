@@ -780,14 +780,35 @@ posterior_epred_trunc <- function(prep) {
 # @param ub upper truncation bound
 # @return draws of the truncated mean parameter
 posterior_epred_trunc_gaussian <- function(prep, lb, ub) {
-  zlb <- (lb - prep$dpars$mu) / prep$dpars$sigma
-  zub <- (ub - prep$dpars$mu) / prep$dpars$sigma
-  # truncated mean of standard normal; see Wikipedia
-  trunc_zmean <- (dnorm(zlb) - dnorm(zub)) / (pnorm(zub) - pnorm(zlb))
-  prep$dpars$mu + trunc_zmean * prep$dpars$sigma
+  # the SD of the response includes the standard errors of addition term 'se'
+  sigma <- add_sigma_se(prep$dpars$sigma, prep)
+  zlb <- (lb - prep$dpars$mu) / sigma
+  zub <- (ub - prep$dpars$mu) / sigma
+  prep$dpars$mu + trunc_mean_std_normal(zlb, zub) * sigma
+}
+
+# mean of the standard normal distribution truncated to [a, b]; see Wikipedia
+# for the formula (dnorm(a) - dnorm(b)) / (pnorm(b) - pnorm(a)), which gives
+# NaN or Inf for bounds in the tails; this function computes it on the log
+# scale and reflects bounds in the upper tail to the lower tail
+# @param a, b lower and upper bounds (vectors or matrices of the same size)
+# @return the truncated means with the dimensions of 'a'
+trunc_mean_std_normal <- function(a, b) {
+  flip <- a > 0
+  lower <- ifelse(flip, -b, a)
+  upper <- ifelse(flip, -a, b)
+  log_norm <- log_diff_exp(
+    pnorm(upper, log.p = TRUE), pnorm(lower, log.p = TRUE)
+  )
+  out <- exp(dnorm(lower, log = TRUE) - log_norm) -
+    exp(dnorm(upper, log = TRUE) - log_norm)
+  ifelse(flip, -out, out)
 }
 
 posterior_epred_trunc_student <- function(prep, lb, ub) {
+  # the scale of the response includes the standard errors of addition term
+  # 'se' (see log_lik_student())
+  prep$dpars$sigma <- add_sigma_se(prep$dpars$sigma, prep)
   zlb <- with(prep$dpars, (lb - mu) / sigma)
   zub <- with(prep$dpars, (ub - mu) / sigma)
   nu <- prep$dpars$nu

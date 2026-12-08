@@ -317,3 +317,37 @@ test_that("truncated discrete posterior_epred keeps the lower bound", {
       (pnbinom(6, size = 2, mu = lambda) - pnbinom(1, size = 2, mu = lambda))
   )
 })
+
+test_that("truncated Gaussian and Student-t posterior_epred use 'se'", {
+  # the standard normal distribution truncated to bounds in the tails
+  trunc_mean <- brms:::trunc_mean_std_normal
+  expect_equal(trunc_mean(-1, 2),
+               (dnorm(-1) - dnorm(2)) / (pnorm(2) - pnorm(-1)))
+  # asymptotic series of the mean above 'a' for large 'a'
+  a <- 30
+  expect_equal(trunc_mean(c(a, -Inf), c(Inf, -a)),
+               c(1, -1) * (a + 1 / a - 2 / a^3 + 10 / a^5), tolerance = 1e-8)
+  expect_equal(trunc_mean(10, 12), -trunc_mean(-12, -10))
+  expect_true(is.finite(trunc_mean(10, 12)))
+
+  # truncation at the mean 0: the means are sqrt(2 / pi) * SD for the normal
+  # and E|T| * scale for the Student-t distribution
+  nu <- 5
+  prep <- structure(
+    list(dpars = list(mu = matrix(0, 2, 3), sigma = c(0.1, 0.2),
+                      nu = rep(nu, 2)),
+         data = list(), ndraws = 2, nobs = 3),
+    class = "brmsprep"
+  )
+  t_mean <- 2 * sqrt(nu) * gamma((nu + 1) / 2) /
+    ((nu - 1) * sqrt(pi) * gamma(nu / 2))
+  for (se in list(NULL, c(1, 2, 3))) {
+    prep$data$se <- se
+    se2 <- if (is.null(se)) rep(0, 3) else se^2
+    sd <- sqrt(outer(prep$dpars$sigma^2, se2, "+"))
+    expect_equal(brms:::posterior_epred_trunc_gaussian(prep, lb = 0, ub = Inf),
+                 sqrt(2 / pi) * sd)
+    expect_equal(brms:::posterior_epred_trunc_student(prep, lb = 0, ub = Inf),
+                 t_mean * sd)
+  }
+})
