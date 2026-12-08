@@ -34,8 +34,9 @@
 #'   mean survival time). After the upper boundary knot of the spline of
 #'   the baseline hazard, the baseline hazard follows argument \code{tail}
 #'   of \code{\link[brms:addition-terms]{bhaz}}. The mean event time without
-#'   \code{horizon} depends on this rule. Truncated Cox models are not yet
-#'   supported.
+#'   \code{horizon} depends on this rule. The numerical integration of the
+#'   survival function requires package \pkg{statmod}. Truncated Cox models
+#'   are not yet supported.
 #'
 #' @examples
 #' \dontrun{
@@ -515,14 +516,12 @@ posterior_epred_cox <- function(prep) {
   # the survival function is one before the lower boundary knot
   lower <- min(bounds[1], horizon)
   upper <- min(bounds[2], horizon)
-  # Simpson's rule between the boundary knots after the substitution
-  # t = lower + (upper - lower) * u^2, which puts more points near the lower
-  # knot, where the survival function can fall fast
-  u <- seq(0, 1, length.out = 201)
-  t <- lower + (upper - lower) * u^2
-  w <- 2 * (upper - lower) * u / 600 * c(1, rep(c(4, 2), 99), 4, 1)
+  quad <- quad_nodes_cox(lower, upper, basis)
+  t <- quad$t
+  w <- quad$w
   Zcbhaz <- bhaz_basis_matrix(t, integrate = TRUE, basis = basis)
   Zbhaz_ub <- bhaz_basis_matrix(bounds[2], basis = basis)
+  Zcbhaz_ub <- bhaz_basis_matrix(bounds[2], integrate = TRUE, basis = basis)
   mu <- prep$dpars$mu
   out <- matrix(lower, nrow = prep$ndraws, ncol = prep$nobs)
   for (g in seq_along(prep$bhaz$sbhaz)) {
@@ -535,13 +534,35 @@ posterior_epred_cox <- function(prep) {
     }
     if (horizon > bounds[2]) {
       bhaz_ub <- as.vector(tcrossprod(sbhaz, Zbhaz_ub))
+      cbhaz_ub <- as.vector(tcrossprod(sbhaz, Zcbhaz_ub))
       out[, take] <- out[, take] + integrate_surv_tail_cox(
-        mu_k, bhaz_ub, cbhaz[, length(t)], bounds[2], horizon,
+        mu_k, bhaz_ub, cbhaz_ub, bounds[2], horizon,
         tail = prep$bhaz$tail %||% "constant"
       )
     }
   }
   out
+}
+
+# nodes and weights of Gauss-Legendre quadrature between 'lower' and 'upper'
+# with one panel between each pair of knots of the baseline hazard
+# in each panel, the substitution t = a + (b - a) * u^2 puts more nodes near
+# the start of the panel, where the survival function can fall fast
+# @param lower,upper limits of the integral inside the boundary knots
+# @param basis M-spline basis matrix of the baseline hazard
+# @param nodes number of nodes per panel
+# @return a list with elements 't' and 'w'
+quad_nodes_cox <- function(lower, upper, basis, nodes = 64) {
+  require_package("statmod")
+  rule <- statmod::gauss.quad(nodes, kind = "legendre")
+  u <- (rule$nodes + 1) / 2
+  knots <- attr(basis, "knots")
+  breaks <- c(lower, knots[knots > lower & knots < upper], upper)
+  width <- diff(breaks)
+  start <- breaks[-length(breaks)]
+  t <- as.vector(outer(u^2, width) + rep(start, each = nodes))
+  w <- as.vector(outer(u * rule$weights, width))
+  nlist(t, w)
 }
 
 # integral of the survival function of the cox model from the upper
