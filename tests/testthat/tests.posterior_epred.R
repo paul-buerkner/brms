@@ -320,6 +320,7 @@ test_that("truncated discrete posterior_epred keeps the lower bound", {
 
 test_that("posterior_epred for cox models integrates the survival function", {
   skip_if_not_installed("splines2")
+  skip_if_not_installed("statmod")
   set.seed(1234)
   ns <- 3
   basis <- brms:::bhaz_basis_matrix(
@@ -375,7 +376,7 @@ test_that("posterior_epred for cox models integrates the survival function", {
             rmst <- rmst +
               integrate(surv_log, log(ub), log(horizon), rel.tol = 1e-10)$value
           }
-          expect_equal(epred[s, i], rmst, tolerance = 1e-5)
+          expect_equal(epred[s, i], rmst, tolerance = 1e-8)
         }
       }
     }
@@ -423,6 +424,7 @@ int_surv_trunc_cox_ref <- function(lb, ub, to, mu, sb, basis, tail) {
 
 test_that("posterior_epred for truncated cox models conditions on the bounds", {
   skip_if_not_installed("splines2")
+  skip_if_not_installed("statmod")
   set.seed(1234)
   ns <- 3
   basis <- brms:::bhaz_basis_matrix(
@@ -468,7 +470,7 @@ test_that("posterior_epred for truncated cox models conditions on the bounds", {
             lbs[i], ubs[i], min(horizon, ubs[i]), mu[s], sbhaz[s, ], basis,
             tail
           )
-          expect_equal(epred[s, i] - lbs[i], int_surv, tolerance = 1e-5)
+          expect_equal(epred[s, i] - lbs[i], int_surv, tolerance = 1e-8)
         }
       }
     }

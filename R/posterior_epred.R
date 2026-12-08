@@ -35,7 +35,8 @@
 #'   the baseline hazard, the baseline hazard follows argument \code{tail}
 #'   of \code{\link[brms:addition-terms]{bhaz}}. The mean event time without
 #'   \code{horizon} depends on this rule. For truncated Cox models, the
-#'   expected values are conditional on the truncation bounds.
+#'   expected values are conditional on the truncation bounds. The numerical
+#'   integration of the survival function requires package \pkg{statmod}.
 #'
 #' @examples
 #' \dontrun{
@@ -575,19 +576,14 @@ integrate_surv_cox <- function(mu, sbhaz, basis, from, to, tail,
   out <- matrix(
     max(min(to, bounds[1]) - from, 0), nrow = nrow(mu), ncol = ncol(mu)
   )
-  # Simpson's rule between the boundary knots after the substitution
-  # t = lower + (upper - lower) * u^2, which puts more points near 'lower',
-  # where the survival function can fall fast
   lower <- max(from, bounds[1])
   upper <- min(to, bounds[2])
   if (upper > lower) {
-    u <- seq(0, 1, length.out = 201)
-    t <- lower + (upper - lower) * u^2
-    w <- 2 * (upper - lower) * u / 600 * c(1, rep(c(4, 2), 99), 4, 1)
-    Zcbhaz <- bhaz_basis_matrix(t, integrate = TRUE, basis = basis)
+    quad <- quad_nodes_cox(lower, upper, basis)
+    Zcbhaz <- bhaz_basis_matrix(quad$t, integrate = TRUE, basis = basis)
     cbhaz <- tcrossprod(sbhaz, Zcbhaz)
-    for (j in seq_along(t)) {
-      out <- out + w[j] * exp(-mu * (cbhaz[, j] - cbhaz_from))
+    for (j in seq_along(quad$t)) {
+      out <- out + quad$w[j] * exp(-mu * (cbhaz[, j] - cbhaz_from))
     }
   }
   if (to > bounds[2]) {
@@ -601,6 +597,27 @@ integrate_surv_cox <- function(mu, sbhaz, basis, from, to, tail,
     )
   }
   out
+}
+
+# nodes and weights of Gauss-Legendre quadrature between 'lower' and 'upper'
+# with one panel between each pair of knots of the baseline hazard
+# in each panel, the substitution t = a + (b - a) * u^2 puts more nodes near
+# the start of the panel, where the survival function can fall fast
+# @param lower,upper limits of the integral inside the boundary knots
+# @param basis M-spline basis matrix of the baseline hazard
+# @param nodes number of nodes per panel
+# @return a list with elements 't' and 'w'
+quad_nodes_cox <- function(lower, upper, basis, nodes = 64) {
+  require_package("statmod")
+  rule <- statmod::gauss.quad(nodes, kind = "legendre")
+  u <- (rule$nodes + 1) / 2
+  knots <- attr(basis, "knots")
+  breaks <- c(lower, knots[knots > lower & knots < upper], upper)
+  width <- diff(breaks)
+  start <- breaks[-length(breaks)]
+  t <- as.vector(outer(u^2, width) + rep(start, each = nodes))
+  w <- as.vector(outer(u * rule$weights, width))
+  nlist(t, w)
 }
 
 # integral of the survival function of the cox model after the upper

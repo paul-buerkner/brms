@@ -100,7 +100,8 @@ For family \code{cox}, the expected values are the mean event
   the baseline hazard, the baseline hazard follows argument \code{tail}
   of \code{\link[brms:addition-terms]{bhaz}}. The mean event time without
   \code{horizon} depends on this rule. For truncated Cox models, the
-  expected values are conditional on the truncation bounds.
+  expected values are conditional on the truncation bounds. The numerical
+  integration of the survival function requires package \pkg{statmod}.
 }
 \examples{
 \dontrun{
