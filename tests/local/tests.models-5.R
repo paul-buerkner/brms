@@ -989,6 +989,61 @@ test_that("projpred latent projection supports Gaussian 'cens' and 'trunc'",
   expect_true(all(is.finite(ppd) & ppd >= 0))
 }))
 
+# compare the response-scale functions of brms for a Gaussian model with
+# addition argument 'se' (variable 'se_y') with the brms results, and check that
+# projpred passes the standard errors of the observations of each call
+# @param dis the expected 'dis' of the reference model
+# @param se the standard errors of the observations
+# @param cens censoring indicators of the observations or NULL
+# @return the reference model
+check_latent_se <- function(fit, dis, se, cens = NULL, info = NULL) {
+  w <- capture_warnings(ref <- projpred::get_refmodel(fit, latent = TRUE))
+  expect_false(any(grepl("not yet implemented in brms", w, fixed = TRUE)),
+               info = info)
+  expect_equal(deparse(ref$family$latent_oscale_vars), "~I(se_y)",
+               info = info)
+  expect_equal(ref$dis, dis, info = info)
+
+  # with all draws, the functions give the brms results
+  se_data <- setNames(data.frame(se), "I(se_y)")
+  ilpreds <- posterior_linpred(fit, transform = TRUE)
+  cl_ref <- seq_len(ndraws(fit))
+  ll <- ref$family$latent_ll_oscale(
+    ilpreds, dis = ref$dis, y_oscale = ref$y_oscale, cens = cens,
+    cl_ref = cl_ref, data_oscale = se_data
+  )
+  expect_equivalent(ll, log_lik(fit), info = info)
+  if ("latent_epred" %in% names(formals(projpred::extend_family))) {
+    epred <- ref$family$latent_epred(
+      ilpreds, dis = ref$dis, cl_ref = cl_ref, data_oscale = se_data
+    )
+    expect_equivalent(epred, posterior_epred(fit), info = info)
+  }
+  # direct calls need the standard errors if they vary
+  expect_error(
+    ref$family$latent_ll_oscale(
+      ilpreds, dis = ref$dis, y_oscale = ref$y_oscale, cens = cens,
+      cl_ref = cl_ref
+    ),
+    "need the standard errors", fixed = TRUE
+  )
+
+  # the elpd of the reference model is that of brms, so projpred passes the
+  # standard errors of all observations and of the left-out observations
+  lppd <- log(colMeans(exp(log_lik(fit))))
+  vs <- projpred::varsel(ref, nterms_max = 2, verbose = FALSE)
+  smry <- summary(vs, stats = "elpd")
+  expect_equal(unname(smry$perf_ref["elpd"]), sum(lppd), tolerance = 1e-6,
+               info = info)
+  expect_true(all(is.finite(smry$perf_sub$elpd)), info = info)
+  cvvs <- projpred::cv_varsel(ref, cv_method = "LOO", nterms_max = 2,
+                              validate_search = FALSE, verbose = FALSE)
+  expect_equal(unname(summary(cvvs, stats = "elpd")$perf_ref["elpd"]),
+               loo(fit)$estimates["elpd_loo", "Estimate"], tolerance = 0.01,
+               info = info)
+  ref
+}
+
 test_that("projpred latent projection supports Gaussian 'se'",
           suppressWarnings({
   set.seed(1234)
@@ -996,11 +1051,16 @@ test_that("projpred latent projection supports Gaussian 'se'",
   dat <- data.frame(x1 = rnorm(N), x2 = rnorm(N), x3 = rnorm(N))
   dat$se_y <- runif(N, 0.2, 1)
   eta <- 0.5 * dat$x1 - 0.3 * dat$x2
-  dat$y <- rnorm(N, eta, sqrt(0.5^2 + dat$se_y^2))
+  sd_y <- sqrt(0.5^2 + dat$se_y^2)
+  dat$y <- rnorm(N, eta, sd_y)
   dat$y0 <- rnorm(N, eta, dat$se_y)
+  # normal distribution truncated at -1 and censored at 2
+  y_ct <- qnorm(runif(N, pnorm(-1, eta, sd_y), 1), eta, sd_y)
+  dat$c_y <- ifelse(y_ct > 2, "right", "none")
+  dat$y_ct <- pmin(y_ct, 2)
   fit_se <- brm(y | se(se_y, sigma = TRUE) ~ x1 + x2 + x3, data = dat,
                 refresh = 0)
-  sigma_draws <- as.data.frame(fit_se, variable = "sigma")$sigma
+  sigma_draws <- function(fit) as.data.frame(fit, variable = "sigma")$sigma
 
   if (!brms:::projpred_has_oscale_vars()) {
     # without 'latent_oscale_vars', the functions do not get the standard
@@ -1009,88 +1069,51 @@ test_that("projpred latent projection supports Gaussian 'se'",
       ref <- projpred::get_refmodel(fit_se, latent = TRUE),
       "addition argument 'se'", fixed = TRUE
     )
-    expect_equal(ref$dis, sigma_draws)
+    expect_equal(ref$dis, sigma_draws(fit_se))
+    # no warning if the user passes the functions
+    ll_user <- function(ilpreds, dis, y_oscale, wobs = rep(1, ncol(ilpreds)),
+                        cens, cl_ref, wdraws_ref = rep(1, length(cl_ref))) {
+      matrix(0, nrow(ilpreds), ncol(ilpreds))
+    }
+    w <- capture_warnings(projpred::get_refmodel(
+      fit_se, latent = TRUE, latent_ll_oscale = ll_user
+    ))
+    expect_false(any(grepl("not yet implemented in brms", w, fixed = TRUE)))
   } else {
-    fits <- list(
-      sigma = fit_se,
-      # 'sigma' is fixed at 0, so 'dis' is 0
-      no_sigma = brm(y0 | se(se_y) ~ x1 + x2 + x3, data = dat, refresh = 0)
+    ref <- check_latent_se(fit_se, dis = sigma_draws(fit_se), se = dat$se_y,
+                           info = "sigma")
+    # 'sigma' is fixed at 0, so 'dis' is 0
+    fit_se0 <- brm(y0 | se(se_y) ~ x1 + x2 + x3, data = dat, refresh = 0)
+    check_latent_se(fit_se0, dis = rep(0, ndraws(fit_se0)), se = dat$se_y,
+                    info = "sigma = FALSE")
+    fit_ct <- brm(y_ct | se(se_y, sigma = TRUE) + cens(c_y) + trunc(lb = -1) ~
+                    x1 + x2 + x3, data = dat, refresh = 0)
+    check_latent_se(fit_ct, dis = sigma_draws(fit_ct), se = dat$se_y,
+                    cens = dat$c_y, info = "cens and trunc")
+
+    # the predictive draws use the standard errors of new observations
+    prj <- projpred::project(ref, predictor_terms = "x1", nclusters = 5)
+    nd <- dat[1:2, ]
+    nd$se_y <- c(0.1, 3)
+    ppd <- projpred::proj_predict(prj, newdata = nd, nresample_clusters = 4000)
+    vars <- apply(ppd, 2, var)
+    expect_gt(vars[2], vars[1] + 5)
+    expect_error(
+      projpred::proj_predict(prj, newdata = nd[, c("x1", "x2", "x3")]),
+      "latent_oscale_vars", fixed = TRUE
     )
-    # the standard errors in the format of argument 'data_oscale'
-    se_data <- setNames(data.frame(dat$se_y), "I(se_y)")
-    for (case in names(fits)) {
-      fit <- fits[[case]]
-      w <- capture_warnings(
-        ref <- projpred::get_refmodel(fit, latent = TRUE)
-      )
-      expect_false(any(grepl("not yet implemented in brms", w, fixed = TRUE)),
-                   info = case)
-      expect_equal(deparse(ref$family$latent_oscale_vars), "~I(se_y)",
-                   info = case)
-      dis <- if (case == "sigma") sigma_draws else rep(0, ndraws(fit))
-      expect_equal(ref$dis, dis, info = case)
-
-      # with all draws, the functions give the brms results
-      ilpreds <- posterior_linpred(fit, transform = TRUE)
-      cl_ref <- seq_len(ndraws(fit))
-      ll <- ref$family$latent_ll_oscale(
-        ilpreds, dis = ref$dis, y_oscale = ref$y_oscale, cens = NULL,
-        cl_ref = cl_ref, data_oscale = se_data
-      )
-      expect_equivalent(ll, log_lik(fit), info = case)
-      if ("latent_epred" %in% names(formals(projpred::extend_family))) {
-        epred <- ref$family$latent_epred(
-          ilpreds, dis = ref$dis, cl_ref = cl_ref, data_oscale = se_data
-        )
-        expect_equivalent(epred, posterior_epred(fit), info = case)
-      }
-      # direct calls need the standard errors if they vary
-      expect_error(
-        ref$family$latent_ll_oscale(
-          ilpreds, dis = ref$dis, y_oscale = ref$y_oscale, cens = NULL,
-          cl_ref = cl_ref
-        ),
-        "need the standard errors", fixed = TRUE
-      )
-      # the predictive draws have the variance dis^2 + se^2
-      nppd <- 4000
-      ppd <- ref$family$latent_ppd_oscale(
-        matrix(0, nppd, 2), dis_resamp = rep(0.5, nppd), cl_ref = cl_ref,
-        idxs_prjdraws = rep(1, nppd),
-        data_oscale = setNames(data.frame(c(0.1, 2)), "I(se_y)")
-      )
-      expect_equal(apply(ppd, 2, var), 0.5^2 + c(0.1, 2)^2,
-                   tolerance = 0.1, info = case)
-
-      # projpred passes the standard errors of the observations of each call
-      vs <- projpred::varsel(ref, nterms_max = 2, verbose = FALSE)
-      smry <- summary(vs, stats = "elpd")$perf_sub
-      expect_true(all(is.finite(smry$elpd)), info = case)
-      cvvs <- projpred::cv_varsel(ref, cv_method = "LOO", nterms_max = 2,
-                                  validate_search = FALSE, verbose = FALSE)
-      smry <- summary(cvvs, stats = "elpd")$perf_sub
-      expect_true(all(is.finite(smry$elpd)), info = case)
-      prj <- projpred::project(ref, predictor_terms = "x1", nclusters = 5)
-      ppd <- projpred::proj_predict(prj, newdata = dat[1:2, ],
-                                    nresample_clusters = 30)
-      expect_equal(dim(ppd), c(30, 2), info = case)
-      expect_true(all(is.finite(ppd)), info = case)
-      expect_error(
-        projpred::proj_predict(prj, newdata = dat[1:2, c("x1", "x2", "x3")]),
-        "se_y", info = case
-      )
+    # the variance of each column is dis^2 + se^2
+    nppd <- 4000
+    ppd <- ref$family$latent_ppd_oscale(
+      matrix(0, nppd, 2), dis_resamp = rep(0.5, nppd),
+      cl_ref = seq_len(ndraws(fit_se)), idxs_prjdraws = rep(1, nppd),
+      data_oscale = setNames(data.frame(c(1, 2)), "I(se_y)")
+    )
+    for (j in 1:2) {
+      expect_equal(var(ppd[, j]), 0.5^2 + c(1, 2)[j]^2, tolerance = 0.1,
+                   info = paste("column", j))
     }
   }
-
-  # no warning if the user passes the functions
-  ll_user <- function(ilpreds, dis, y_oscale, wobs = rep(1, ncol(ilpreds)),
-                      cens, cl_ref, wdraws_ref = rep(1, length(cl_ref))) {
-    matrix(0, nrow(ilpreds), ncol(ilpreds))
-  }
-  w <- capture_warnings(
-    projpred::get_refmodel(fit_se, latent = TRUE, latent_ll_oscale = ll_user)
-  )
-  expect_false(any(grepl("not yet implemented in brms", w, fixed = TRUE)))
 }))
 
 test_that("projpred latent projection uses brms functions for binomial 'trunc'",
