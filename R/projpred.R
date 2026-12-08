@@ -290,7 +290,7 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
     # for it (see latent_oscale_families())
     dis_dpar <- latent_dis_dpar(family_name, family$link)
     if (!is.null(dis_dpar) && no_sigma(bterms)) {
-      # with 'se(sigma = FALSE)', 'sigma' is fixed at 0; only the
+      # with 'se(sigma = FALSE)', 'sigma' is fixed at 0, and only the
       # response-scale functions with the standard errors give valid results
       if (projpred_has_oscale_vars()) {
         dis <- rep(0, ndraws(object))

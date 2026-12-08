@@ -929,8 +929,13 @@ test_that("projpred stops for 'se' with 'sigma = FALSE' and missing responses",
   dat$y_mis[1:3] <- NA
 
   fit_se0 <- brm(y | se(se_y) ~ x1, dat, empty = TRUE)
-  expect_error(projpred::get_refmodel(fit_se0),
-               "'se' with 'sigma = FALSE'", fixed = TRUE)
+  msg <- tryCatch(projpred::get_refmodel(fit_se0),
+                  error = conditionMessage)
+  expect_true(grepl("'se' with 'sigma = FALSE'", msg, fixed = TRUE))
+  # the latent projection supports 'se' if projpred passes the standard
+  # errors of new observations
+  expect_equal(grepl("Use 'latent = TRUE'", msg, fixed = TRUE),
+               brms:::projpred_has_oscale_vars())
   fit_mi <- brm(y_mis | mi() ~ x1, dat, empty = TRUE)
   expect_error(projpred::get_refmodel(fit_mi), "missing response values",
                fixed = TRUE)
