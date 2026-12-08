@@ -531,7 +531,9 @@ posterior_epred_cox <- function(prep) {
     sbhaz <- prep$bhaz$sbhaz[[g]]
     mu_k <- mu[, take, drop = FALSE]
     cbhaz_upper <- as.vector(tcrossprod(sbhaz, Zcbhaz_upper))
-    nnodes <- nnodes_cox(max(mu_k * cbhaz_upper))
+    # for splines with 0 to 6 interior knots, 32 nodes per panel give a
+    # relative error below 1e-9 up to a cumulative hazard of 100
+    nnodes <- if (isTRUE(max(mu_k * cbhaz_upper) <= 100)) 32L else 64L
     quad <- quad_nodes_cox(lower, upper, basis, nnodes = nnodes)
     Zcbhaz <- bhaz_basis_matrix(quad$t, integrate = TRUE, basis = basis)
     cbhaz <- tcrossprod(sbhaz, Zcbhaz)
@@ -568,16 +570,6 @@ quad_nodes_cox <- function(lower, upper, basis, nnodes = 64) {
   t <- as.vector(outer(u^2, width) + rep(start, each = nnodes))
   w <- as.vector(outer(u * rule$weights, width))
   nlist(t, w)
-}
-
-# number of nodes per panel of 'quad_nodes_cox'
-# for random splines with 0 to 6 interior knots, 32 nodes give a relative
-# error below 1e-9 up to a cumulative hazard of 100 over the integral
-# a larger cumulative hazard needs 64 nodes
-# @param max_cumhaz largest cumulative hazard over the integral
-# @return an integer
-nnodes_cox <- function(max_cumhaz) {
-  if (isTRUE(max_cumhaz <= 100)) 32L else 64L
 }
 
 # integral of the survival function of the cox model from the upper
