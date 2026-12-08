@@ -1,5 +1,14 @@
 context("Tests for miscellaneous functions")
 
+test_that("require_package checks the package version", {
+  expect_true(require_package("stats", version = getNamespaceVersion("stats")))
+  expect_error(require_package("stats", version = "999.0.0"),
+               "Please install package 'stats' version")
+  # versions are compared as versions, not as strings
+  expect_error(require_package("stats", version = "10.0.0"),
+               "Please install package 'stats' version")
+})
+
 test_that("p performs correct indexing", {
   expect_equal(p(1:10), 1:10)
   x <- rnorm(10)
