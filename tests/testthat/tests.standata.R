@@ -1041,6 +1041,29 @@ test_that("standata handles cox models correctly", {
   expect_equivalent(sdata$con_sbhaz, con_mat)
 })
 
+test_that("cox standata of multivariate models have the response names", {
+  skip_if_not_installed("splines2")
+  data <- data.frame(y1 = rexp(20), y2 = rexp(20), z = rnorm(20),
+                     x = rnorm(20), g = rep(1:2, 10))
+  bform <- bf(y1 | bhaz(gr = g) ~ x, family = brmsfamily("cox")) +
+    bf(y2 ~ x, family = brmsfamily("cox")) +
+    bf(z ~ x) + set_rescor(FALSE)
+  sdata <- standata(bform, data)
+  scode <- stancode(bform, data)
+  # the Stan data contain each baseline hazard variable of the Stan code
+  bhaz_vars <- c(
+    "Kbhaz_y1", "Zbhaz_y1", "Zcbhaz_y1", "ngrbhaz_y1", "Jgrbhaz_y1",
+    "con_sbhaz_y1", "Kbhaz_y2", "Zbhaz_y2", "Zcbhaz_y2", "con_sbhaz_y2"
+  )
+  for (v in bhaz_vars) {
+    expect_true(grepl(paste0(" ", v, ";"), scode, fixed = TRUE))
+    expect_true(v %in% names(sdata))
+  }
+  expect_true(!any(duplicated(names(sdata))))
+  expect_equal(dim(sdata$Zbhaz_y1), c(20, 5))
+  expect_equal(sdata$ngrbhaz_y1, 2)
+})
+
 test_that("cox baseline hazard knots are based on event times only", {
   skip_if_not_installed("splines2")
   set.seed(1234)
