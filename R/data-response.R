@@ -577,11 +577,10 @@ bhaz_basis <- function(bframe, data, args = list(), warn = TRUE) {
       }
     }
   }
-  # boundary knots still span all times so the basis can be evaluated at
-  # censoring times beyond the last event (#1143); they also span the
-  # truncation bounds and the right ends of interval censoring, so that the
-  # fitted model does not use the rule of the baseline hazard after the
-  # upper boundary knot
+  # the boundary knots span all times, so that the basis can be evaluated
+  # at censoring times beyond the last event, and also the truncation bounds
+  # and the right ends of interval censoring, so that the fitted model does
+  # not use the rule of the baseline hazard after the upper boundary knot
   y_boundary <- y
   if (!require_old_default("2.24.2")) {
     c(y_boundary) <- bhaz_bound_times(bframe, data)

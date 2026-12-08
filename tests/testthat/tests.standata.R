@@ -1187,18 +1187,30 @@ test_that("cox boundary knots span the truncation and censoring bounds", {
   data$lb <- 0.2
   data$cens <- rep(c(0, 2), 20)
   data$y2 <- data$y + ifelse(data$cens == 2, 7, 0)
+  # boundary knots for models fitted with a given brms version
+  knots_of <- function(bform, version = NULL) {
+    if (!is.null(version)) {
+      old <- options(.brmsfit_version = package_version(version))
+      on.exit(options(old))
+    }
+    sdata <- standata(bform, data, family = brmsfamily("cox"))
+    attr(sdata$Zbhaz, "Boundary.knots")
+  }
   bform <- bf(y | cens(cens, y2) + trunc(lb = lb) ~ x)
-  sdata <- standata(bform, data, family = brmsfamily("cox"))
-  bounds <- attr(sdata$Zbhaz, "Boundary.knots")
+  bounds <- knots_of(bform)
   expect_true(bounds[1] <= 0.2)
   expect_true(bounds[2] >= max(data$y2))
+  expect_equal(knots_of(bform, "2.24.2"), bounds)
   # models fitted with older versions keep the boundary knots of 'y'
-  old <- options(.brmsfit_version = package_version("2.24.1"))
-  sdata <- standata(bform, data, family = brmsfamily("cox"))
-  options(old)
-  bounds <- attr(sdata$Zbhaz, "Boundary.knots")
+  bounds <- knots_of(bform, "2.24.1")
   expect_true(bounds[1] > 0.2)
   expect_true(bounds[2] < max(data$y2))
+  # models without truncation and interval censoring keep their knots
+  data$cens1 <- as.integer(data$cens == 2)
+  for (bform in list(bf(y ~ x), bf(y | cens(cens1) ~ x),
+                     bf(y | cens(cens1, y2) ~ x))) {
+    expect_equal(knots_of(bform), knots_of(bform, "2.24.1"))
+  }
 })
 
 test_that("cox baseline hazard basis stored by brms 2.23.0 is still used", {

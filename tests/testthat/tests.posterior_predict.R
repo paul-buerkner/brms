@@ -573,6 +573,31 @@ test_that("prepare_predictions of cox models evaluates the bounds", {
     expect_equal(prep[[paste0("cbhaz_", b)]], cbhaz_b)
   }
   expect_null(prep$cbhaz_ub)
+
+  # bounds of new data after the upper boundary knot follow the tail rule
+  bform <- bf(
+    y | trunc(lb = lb) + bhaz(tail = "loglinear") ~ x,
+    family = brmsfamily("cox")
+  )
+  fit <- brm(bform, data = data, empty = TRUE)
+  sdata <- standata(fit)
+  knot_ub <- attr(sdata$Zbhaz, "Boundary.knots")[2]
+  newdata <- data.frame(y = 2 * knot_ub, x = 0, lb = 1.5 * knot_ub)
+  sdata_new <- standata(fit, newdata = newdata)
+  draws <- sbhaz$a
+  colnames(draws) <- paste0("sbhaz[", 1:K, "]")
+  draws <- posterior::as_draws_matrix(draws)
+  bframe <- brms:::brmsframe(fit$formula, data = fit$data)
+  prep <- brms:::prepare_predictions_bhaz(bframe$dpars$mu, draws, sdata_new)
+  Zbhaz_ub <- brms:::bhaz_basis_matrix(knot_ub, basis = sdata$Zbhaz)
+  Zcbhaz_ub <- brms:::bhaz_basis_matrix(
+    knot_ub, integrate = TRUE, basis = sdata$Zbhaz
+  )
+  h_ub <- as.vector(sbhaz$a %*% t(Zbhaz_ub))
+  H_ub <- as.vector(sbhaz$a %*% t(Zcbhaz_ub))
+  k <- knot_ub * h_ub / H_ub
+  expect_equal(unname(prep$cbhaz_lb[, 1]), H_ub * 1.5^k)
+  expect_equal(unname(prep$cbhaz[, 1]), H_ub * 2^k)
 })
 
 test_that("cox models use the tail rule of bhaz() after the last knot", {

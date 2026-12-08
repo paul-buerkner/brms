@@ -46,11 +46,12 @@
 #' @param df Degrees of freedom of baseline hazard splines for Cox models.
 #'   The knots of these splines are placed at the quantiles of the event times.
 #'   The boundary knots span all times, truncation bounds, and right ends of
-#'   interval censoring. In \pkg{brms} versions 2.23.1 and earlier, the knots
-#'   were placed at the quantiles of both event and censoring times, which is
-#'   generally not recommended. For backwards compatibility, models fitted
-#'   with those older versions keep using the old placement in
-#'   post-processing.
+#'   interval censoring. In \pkg{brms} versions 2.24.1 and earlier, the
+#'   boundary knots spanned only the times. In \pkg{brms} versions 2.23.1 and
+#'   earlier, the knots were placed at the quantiles of both event and
+#'   censoring times, which is generally not recommended. For backwards
+#'   compatibility, models fitted with those older versions keep using the
+#'   old placement in post-processing.
 #' @param tail Baseline hazard of Cox models after the upper boundary knot of
 #'   its spline, as used by post-processing methods for new data. With
 #'   \code{"constant"} (the default), the baseline hazard stays at its value at
