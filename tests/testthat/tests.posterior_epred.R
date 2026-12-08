@@ -318,6 +318,23 @@ test_that("truncated discrete posterior_epred keeps the lower bound", {
   )
 })
 
+test_that("quad_nodes_cox splits the integral at the knots", {
+  skip_if_not_installed("splines2")
+  skip_if_not_installed("statmod")
+  basis <- brms:::bhaz_basis_matrix(
+    seq(1, 10, length.out = 50), args = list(knots = c(3, 6), intercept = TRUE)
+  )
+  quad <- brms:::quad_nodes_cox(2, 8, basis)
+  # one panel each for [2, 3], [3, 6] and [6, 8]
+  expect_equal(length(quad$t), 3 * 64)
+  expect_true(all(quad$t > 2 & quad$t < 8))
+  # piecewise polynomials with breaks at the knots are integrated exactly
+  f <- function(t) t + pmax(t - 3, 0)^3 + pmax(t - 6, 0)^2
+  expect_equal(sum(quad$w * f(quad$t)), 30 + 5^4 / 4 + 2^3 / 3,
+               tolerance = 1e-12)
+  expect_equal(sum(brms:::quad_nodes_cox(2, 2, basis)$w), 0)
+})
+
 test_that("posterior_epred for cox models integrates the survival function", {
   skip_if_not_installed("splines2")
   skip_if_not_installed("statmod")
