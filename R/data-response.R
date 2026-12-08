@@ -645,14 +645,22 @@ bhaz_basis_matrix <- function(y, args = list(), integrate = FALSE,
     # the baseline hazard is zero before the lower boundary knot and stays
     # at its value at the upper boundary knot after this knot
     y_inner <- pmin(pmax(y, lower_knot), upper_knot)
-    out <- predict(basis, y_inner)
-    out[y < lower_knot, ] <- 0
     if (integrate) {
       # for predictions just the attributes are required
       # which are the same of M-Splines and I-Splines
       ibasis <- basis
       class(ibasis) <- c("matrix", "ISpline")
-      out <- predict(ibasis, y_inner) + pmax(y - upper_knot, 0) * out
+      out <- predict(ibasis, y_inner)
+      # the M-spline basis is needed only after the upper boundary knot
+      after <- which(y > upper_knot)
+      if (length(after)) {
+        Zbhaz_knot <- predict(basis, upper_knot)
+        out[after, ] <- out[after, ] +
+          outer(y[after] - upper_knot, Zbhaz_knot[1, ])
+      }
+    } else {
+      out <- predict(basis, y_inner)
+      out[y < lower_knot, ] <- 0
     }
     out[miss, ] <- NA
     return(out)
