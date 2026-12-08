@@ -44,7 +44,7 @@ resp_cat(x)
 
 resp_dec(x)
 
-resp_bhaz(gr = NA, df = 5, ...)
+resp_bhaz(gr = NA, df = 5, tail = "constant", ...)
 
 resp_cens(x, y2 = NA)
 
@@ -92,6 +92,12 @@ In \pkg{brms} versions 2.23.1 and earlier, the knots were placed at the
 quantiles of both event and censoring times, which is generally not
 recommended. For backwards compatibility, models fitted with those older
 versions keep using the old placement in post-processing.}
+
+\item{tail}{Baseline hazard of Cox models after the upper boundary knot of
+its spline, as used by post-processing methods for new data. With
+\code{"constant"} (the default), the baseline hazard stays at its value at
+this knot. With \code{"loglinear"}, the log cumulative baseline hazard is
+linear in log time with the slope at this knot, as in a Weibull model.}
 
 \item{...}{For \code{resp_vreal}, vectors of real values.
 For \code{resp_vint}, vectors of integer values. In Stan,

@@ -645,6 +645,7 @@ bhaz_basis_matrix <- function(y, args = list(), integrate = FALSE,
 # @return a named list with elements:
 #  args: arguments that can be passed to bhaz_basis_matrix
 #  groups: optional names of the groups for which to stratify
+#  tail: rule of the baseline hazard after the upper boundary knot
 extract_bhaz <- function(x, data) {
   stopifnot(is.brmsformula(x) || is.brmsterms(x), is_cox(x))
   if (is.null(x$adforms)) {
@@ -654,8 +655,12 @@ extract_bhaz <- function(x, data) {
   if (is.null(x$adforms$bhaz)) {
     # bhaz is an optional addition term so defaults need to be listed here too
     out$args <- list(df = 5, intercept = TRUE)
+    out$tail <- "constant"
   } else {
     out$args <- eval_rhs(x$adforms$bhaz)$flags
+    # the tail rule is not an argument of the spline
+    out$tail <- out$args$tail
+    out$args$tail <- NULL
     gr <- get_ad_values(x, "bhaz", "gr", data)
     if (!is.null(gr)) {
       out$groups <- rename(levels(factor(gr)))

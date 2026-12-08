@@ -89,8 +89,9 @@
 #'
 #'   For family \code{cox}, all outputs use the fitted spline of the
 #'   baseline hazard. The baseline hazard is zero before the lower boundary
-#'   knot of this spline. After the upper boundary knot, it stays at its
-#'   value at this knot. Random draws are computed by inversion of the
+#'   knot of this spline. After the upper boundary knot, it follows argument
+#'   \code{tail} of \code{\link[brms:addition-terms]{bhaz}}, by default a
+#'   constant baseline hazard. Random draws are computed by inversion of the
 #'   survival function. For a censored observation, \code{output = "pit"}
 #'   gives the CDF at the censoring time.
 #'
@@ -833,6 +834,7 @@ posterior_predict_cox <- function(i, prep, output = "random", q = NULL,
                                  ...) {
   sbhaz <- prep$bhaz$sbhaz[[prep$bhaz$Jgrbhaz[i]]]
   basis <- prep$bhaz$basis
+  tail <- prep$bhaz$tail %||% "constant"
   mu <- get_dpar(prep, "mu", i = i)
   haz_q <- list()
   if (output %in% c("probability", "pit", "density")) {
@@ -840,18 +842,18 @@ posterior_predict_cox <- function(i, prep, output = "random", q = NULL,
       q <- prep$data$Y[i]
     }
     # the CDF and the density need the baseline hazard at 'q'
-    haz_q <- bhaz_at_times(q, sbhaz, basis)
+    haz_q <- bhaz_at_times(q, sbhaz, basis, tail)
   }
   if (is.null(prep$data$lb) && is.null(prep$data$ub)) {
     out <- predict_continuous_helper(
       i = i, prep = prep, output = output, distribution = "cox", q = q,
       mu = mu, bhaz = haz_q$bhaz, cbhaz = haz_q$cbhaz, sbhaz = sbhaz,
-      basis = basis, ...
+      basis = basis, tail = tail, ...
     )
   } else {
     out <- posterior_predict_cox_trunc(
       i, prep = prep, output = output, mu = mu, sbhaz = sbhaz,
-      basis = basis, q = q, haz_q = haz_q, ...
+      basis = basis, tail = tail, q = q, haz_q = haz_q, ...
     )
   }
   out
@@ -862,11 +864,12 @@ posterior_predict_cox <- function(i, prep, output = "random", q = NULL,
 # arguments of the response, but the CDF of the cox model needs the
 # cumulative baseline hazard at each bound
 # @param i,prep,output,q,p,lower.tail,log.p,log see 'posterior_predict'
-# @param mu,sbhaz,basis arguments of 'qcox'
+# @param mu,sbhaz,basis,tail arguments of 'qcox'
 # @param haz_q baseline hazard and cumulative baseline hazard at 'q'
 # @return a vector with one value per draw
 posterior_predict_cox_trunc <- function(i, prep, output, mu, sbhaz, basis,
-                                        q = NULL, haz_q = NULL, p = NULL,
+                                        tail = "constant", q = NULL,
+                                        haz_q = NULL, p = NULL,
                                         lower.tail = TRUE, log.p = FALSE,
                                         log = FALSE, ...) {
   lb <- prep$data$lb[i] %||% -Inf
@@ -886,7 +889,10 @@ posterior_predict_cox_trunc <- function(i, prep, output, mu, sbhaz, basis,
     }
     # log survival of the quantiles of the distribution without truncation
     log_surv <- -mu * cbhaz_lb + log1p(-p * exp(log_prob))
-    out <- qcox(log_surv, mu, sbhaz, basis, lower.tail = FALSE, log.p = TRUE)
+    out <- qcox(
+      log_surv, mu, sbhaz, basis, tail = tail, lower.tail = FALSE,
+      log.p = TRUE
+    )
   } else if (output == "density") {
     out <- log(mu * haz_q$bhaz) - mu * (haz_q$cbhaz - cbhaz_lb) - log_prob
     out[q < lb | q > ub] <- -Inf

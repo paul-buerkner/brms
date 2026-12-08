@@ -317,3 +317,65 @@ test_that("truncated discrete posterior_epred keeps the lower bound", {
       (pnbinom(6, size = 2, mu = lambda) - pnbinom(1, size = 2, mu = lambda))
   )
 })
+
+test_that("posterior_epred for cox models integrates the survival function", {
+  skip_if_not_installed("splines2")
+  set.seed(1234)
+  ns <- 3
+  basis <- brms:::bhaz_basis_matrix(
+    rexp(50) + 0.2, args = list(df = 5, intercept = TRUE)
+  )
+  ub <- attr(basis, "Boundary.knots")[2]
+  rsimplex <- function(n) {
+    x <- matrix(runif(n * 5), n, 5)
+    x / rowSums(x)
+  }
+  sbhaz <- list(rsimplex(ns), rsimplex(ns))
+  mu <- matrix(exp(rnorm(ns * 2)), ns, 2)
+  prep <- structure(list(ndraws = ns, nobs = 2), class = "brmsprep")
+  prep$dpars <- list(mu = mu)
+  prep$bhaz <- list(basis = basis, sbhaz = sbhaz, Jgrbhaz = c(1, 2))
+  Zbhaz_ub <- brms:::bhaz_basis_matrix(ub, basis = basis)
+  Zcbhaz_ub <- brms:::bhaz_basis_matrix(ub, integrate = TRUE, basis = basis)
+  # cumulative baseline hazard with the tail rule written out
+  cbhaz <- function(t, sb, tail) {
+    Zcbhaz <- brms:::bhaz_basis_matrix(
+      pmin(t, ub), integrate = TRUE, basis = basis
+    )
+    out <- as.vector(Zcbhaz %*% sb)
+    h_ub <- sum(Zbhaz_ub * sb)
+    H_ub <- sum(Zcbhaz_ub * sb)
+    after <- t > ub
+    if (tail == "constant") {
+      out[after] <- H_ub + h_ub * (t[after] - ub)
+    } else {
+      out[after] <- H_ub * (t[after] / ub)^(ub * h_ub / H_ub)
+    }
+    out
+  }
+  for (tail in c("constant", "loglinear")) {
+    prep$bhaz$tail <- tail
+    for (horizon in c(ub / 2, 2 * ub, Inf)) {
+      prep$bhaz$horizon <- if (is.finite(horizon)) horizon
+      epred <- brms:::posterior_epred_cox(prep)
+      for (i in 1:2) {
+        for (s in seq_len(ns)) {
+          sb <- sbhaz[[i]][s, ]
+          surv <- function(t) exp(-mu[s, i] * cbhaz(t, sb, tail))
+          rmst <- integrate(surv, 0, min(horizon, ub), rel.tol = 1e-10)$value
+          if (horizon > ub) {
+            # after the upper knot, integrate over log time
+            surv_log <- function(u) {
+              out <- surv(exp(u)) * exp(u)
+              out[!is.finite(out)] <- 0
+              out
+            }
+            rmst <- rmst +
+              integrate(surv_log, log(ub), log(horizon), rel.tol = 1e-10)$value
+          }
+          expect_equal(epred[s, i], rmst, tolerance = 1e-5)
+        }
+      }
+    }
+  }
+})

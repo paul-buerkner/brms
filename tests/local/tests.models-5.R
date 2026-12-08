@@ -156,6 +156,9 @@ test_that("Cox models work correctly", suppressWarnings({
   expect_equal(dim(pred), c(10, nrow(d1)))
   expect_true(all(pred > 0))
   expect_ggplot(pp_check(fit1, type = "km_overlay", ndraws = 10))
+  epred <- posterior_epred(fit1, ndraws = 10, horizon = 2)
+  expect_equal(dim(epred), c(10, nrow(d1)))
+  expect_range(epred, 0, 2)
 
   fit2 <- brm(eventtime | cens(1 - status) + bhaz(gr = g) ~ 1 + trt,
               data = d1, family = brmsfamily("cox"), refresh = 0)

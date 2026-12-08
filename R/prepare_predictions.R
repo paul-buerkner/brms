@@ -51,7 +51,7 @@ prepare_predictions.brmsfit <- function(
     prep_re = prep_re, resp = resp,
     sample_new_levels = sample_new_levels, nug = nug,
     new = !is.null(newdata), oos = oos,
-    stanvars = x$stanvars
+    stanvars = x$stanvars, ...
   )
 }
 
@@ -844,11 +844,20 @@ prepare_predictions_thres <- function(bframe, draws, sdata, ...) {
 }
 
 # prepare predictions of baseline functions for the cox model
-prepare_predictions_bhaz <- function(bframe, draws, sdata, ...) {
+# @param horizon optional time at which 'posterior_epred' restricts the
+#   event times
+prepare_predictions_bhaz <- function(bframe, draws, sdata, horizon = NULL,
+                                     ...) {
   if (!is_cox(bframe$family)) {
     return(NULL)
   }
   out <- list()
+  if (!is.null(horizon)) {
+    out$horizon <- as_one_numeric(horizon)
+    if (!isTRUE(out$horizon > 0)) {
+      stop2("Argument 'horizon' must be positive.")
+    }
+  }
   p <- usc(combine_prefix(bframe))
   Zbhaz <- sdata[[paste0("Zbhaz", p)]]
   Zcbhaz <- sdata[[paste0("Zcbhaz", p)]]
@@ -892,6 +901,32 @@ prepare_predictions_bhaz <- function(bframe, draws, sdata, ...) {
       )
     }
     out[[paste0("cbhaz_", b)]] <- cbhaz_b
+  }
+  # new data can have times after the upper boundary knot, where the
+  # tail rule of the model applies
+  out$tail <- family_info(bframe, "bhaz")$tail %||% "constant"
+  Y <- sdata[[paste0("Y", p)]]
+  ub <- attr(Zbhaz, "Boundary.knots")[2]
+  for (i in which(Y > ub)) {
+    sbhaz <- out$sbhaz[[out$Jgrbhaz[i]]]
+    haz_i <- bhaz_at_times(Y[i], sbhaz, out$basis, out$tail)
+    out$bhaz[, i] <- haz_i$bhaz
+    out$cbhaz[, i] <- haz_i$cbhaz
+  }
+  # the same holds for the truncation bounds and the right ends of
+  # interval censoring in new data
+  for (b in c("lb", "ub", "rcens")) {
+    values <- sdata[[paste0(b, p)]]
+    name_b <- paste0("cbhaz_", b)
+    if (is.null(values) || is.null(out[[name_b]])) {
+      next
+    }
+    values <- rep_len(values, length(Y))
+    for (i in which(values > ub & is.finite(values))) {
+      sbhaz <- out$sbhaz[[out$Jgrbhaz[i]]]
+      haz_i <- bhaz_at_times(values[i], sbhaz, out$basis, out$tail)
+      out[[name_b]][, i] <- haz_i$cbhaz
+    }
   }
   out
 }
@@ -1280,6 +1315,8 @@ is.bprepnl <- function(x) {
 #'   \code{NULL}. How often shall the point estimate's value be repeated?
 #'   Defaults to \code{1}.
 #' @param ... Further arguments passed to \code{\link{validate_newdata}}.
+#'   For family \code{cox}, also \code{horizon} (see
+#'   \code{\link{posterior_epred.brmsfit}}).
 #'
 #' @return An object of class \code{'brmsprep'} or \code{'mvbrmsprep'},
 #'   depending on whether a univariate or multivariate model is passed.

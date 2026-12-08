@@ -153,8 +153,9 @@ Besides random draws, related quantities such as CDF or PIT
 
   For family \code{cox}, all outputs use the fitted spline of the
   baseline hazard. The baseline hazard is zero before the lower boundary
-  knot of this spline. After the upper boundary knot, it stays at its
-  value at this knot. Random draws are computed by inversion of the
+  knot of this spline. After the upper boundary knot, it follows argument
+  \code{tail} of \code{\link[brms:addition-terms]{bhaz}}, by default a
+  constant baseline hazard. Random draws are computed by inversion of the
   survival function. For a censored observation, \code{output = "pit"}
   gives the CDF at the censoring time.
 
