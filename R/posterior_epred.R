@@ -34,8 +34,8 @@
 #'   mean survival time). After the upper boundary knot of the spline of
 #'   the baseline hazard, the baseline hazard follows argument \code{tail}
 #'   of \code{\link[brms:addition-terms]{bhaz}}. The mean event time without
-#'   \code{horizon} depends on this rule. Truncated Cox models are not yet
-#'   supported.
+#'   \code{horizon} depends on this rule. For truncated Cox models, the
+#'   expected values are conditional on the truncation bounds.
 #'
 #' @examples
 #' \dontrun{
@@ -509,65 +509,129 @@ posterior_epred_zero_inflated_asym_laplace <- function(prep) {
 # mean event time of the cox model, restricted to 'horizon' if given, as
 # the integral of the survival function from zero to 'horizon'
 posterior_epred_cox <- function(prep) {
-  basis <- prep$bhaz$basis
-  bounds <- attr(basis, "Boundary.knots")
   horizon <- prep$bhaz$horizon %||% Inf
-  # the survival function is one before the lower boundary knot
-  lower <- min(bounds[1], horizon)
-  upper <- min(bounds[2], horizon)
-  # Simpson's rule between the boundary knots after the substitution
-  # t = lower + (upper - lower) * u^2, which puts more points near the lower
-  # knot, where the survival function can fall fast
-  u <- seq(0, 1, length.out = 201)
-  t <- lower + (upper - lower) * u^2
-  w <- 2 * (upper - lower) * u / 600 * c(1, rep(c(4, 2), 99), 4, 1)
-  Zcbhaz <- bhaz_basis_matrix(t, integrate = TRUE, basis = basis)
-  Zbhaz_ub <- bhaz_basis_matrix(bounds[2], basis = basis)
-  mu <- prep$dpars$mu
-  out <- matrix(lower, nrow = prep$ndraws, ncol = prep$nobs)
+  tail <- prep$bhaz$tail %||% "constant"
+  out <- matrix(NA_real_, nrow = prep$ndraws, ncol = prep$nobs)
   for (g in seq_along(prep$bhaz$sbhaz)) {
     take <- prep$bhaz$Jgrbhaz == g
-    sbhaz <- prep$bhaz$sbhaz[[g]]
-    cbhaz <- tcrossprod(sbhaz, Zcbhaz)
-    mu_k <- mu[, take, drop = FALSE]
-    for (j in seq_along(t)) {
-      out[, take] <- out[, take] + w[j] * exp(-mu_k * cbhaz[, j])
-    }
-    if (horizon > bounds[2]) {
-      bhaz_ub <- as.vector(tcrossprod(sbhaz, Zbhaz_ub))
-      out[, take] <- out[, take] + integrate_surv_tail_cox(
-        mu_k, bhaz_ub, cbhaz[, length(t)], bounds[2], horizon,
-        tail = prep$bhaz$tail %||% "constant"
-      )
-    }
+    out[, take] <- integrate_surv_cox(
+      prep$dpars$mu[, take, drop = FALSE], prep$bhaz$sbhaz[[g]],
+      prep$bhaz$basis, from = 0, to = horizon, tail = tail
+    )
   }
   out
 }
 
-# integral of the survival function of the cox model from the upper
-# boundary knot 'ub' of the spline to 'horizon'
+# mean event time of truncated cox models, restricted to 'horizon' if
+# given, as the integral of the survival function conditional on the
+# truncation bounds
+# @param lb,ub matrices of the truncation bounds with one row per draw
+posterior_epred_trunc_cox <- function(prep, lb, ub) {
+  horizon <- prep$bhaz$horizon %||% Inf
+  tail <- prep$bhaz$tail %||% "constant"
+  out <- matrix(horizon, nrow = prep$ndraws, ncol = prep$nobs)
+  for (i in seq_len(prep$nobs)) {
+    lb_i <- max(lb[1, i], 0)
+    if (horizon <= lb_i) {
+      # all event times are after the horizon
+      next
+    }
+    to <- min(ub[1, i], horizon)
+    mu <- prep$dpars$mu[, i, drop = FALSE]
+    cbhaz_lb <- prep$bhaz$cbhaz_lb[, i] %||% 0
+    cbhaz_ub <- prep$bhaz$cbhaz_ub[, i] %||% Inf
+    sbhaz <- prep$bhaz$sbhaz[[prep$bhaz$Jgrbhaz[i]]]
+    # the conditional survival function between the bounds is
+    # (S(t) - S(ub)) / (S(lb) - S(ub)), computed relative to S(lb)
+    int_surv <- integrate_surv_cox(
+      mu, sbhaz, prep$bhaz$basis, from = lb_i, to = to, tail = tail,
+      cbhaz_from = cbhaz_lb
+    )
+    surv_ub <- exp(-mu * (cbhaz_ub - cbhaz_lb))
+    # the integral of the constant S(ub) is zero for an infinite 'ub'
+    int_surv_ub <- if (is.finite(to)) surv_ub * (to - lb_i) else 0
+    prob <- -expm1(-mu * (cbhaz_ub - cbhaz_lb))
+    out[, i] <- lb_i + (int_surv - int_surv_ub) / prob
+  }
+  out
+}
+
+# integral of the survival function of the cox model between two times,
+# relative to the survival at 'from'
+# @param mu matrix of the location parameter with one row per draw
+# @param sbhaz matrix of the spline coefficients of the baseline hazard
+#   with one row per draw
+# @param basis M-spline basis matrix of the baseline hazard
+# @param from,to limits of the integral with 0 <= from
+# @param tail rule after the upper boundary knot (see 'bhaz_tail')
+# @param cbhaz_from cumulative baseline hazard at 'from' with one value per
+#   draw, or zero for the survival function itself
+# @return a matrix of the same dimension as 'mu'
+integrate_surv_cox <- function(mu, sbhaz, basis, from, to, tail,
+                               cbhaz_from = 0) {
+  bounds <- attr(basis, "Boundary.knots")
+  # the survival function is one before the lower boundary knot, where
+  # 'cbhaz_from' is zero
+  out <- matrix(
+    max(min(to, bounds[1]) - from, 0), nrow = nrow(mu), ncol = ncol(mu)
+  )
+  # Simpson's rule between the boundary knots after the substitution
+  # t = lower + (upper - lower) * u^2, which puts more points near 'lower',
+  # where the survival function can fall fast
+  lower <- max(from, bounds[1])
+  upper <- min(to, bounds[2])
+  if (upper > lower) {
+    u <- seq(0, 1, length.out = 201)
+    t <- lower + (upper - lower) * u^2
+    w <- 2 * (upper - lower) * u / 600 * c(1, rep(c(4, 2), 99), 4, 1)
+    Zcbhaz <- bhaz_basis_matrix(t, integrate = TRUE, basis = basis)
+    cbhaz <- tcrossprod(sbhaz, Zcbhaz)
+    for (j in seq_along(t)) {
+      out <- out + w[j] * exp(-mu * (cbhaz[, j] - cbhaz_from))
+    }
+  }
+  if (to > bounds[2]) {
+    Zbhaz_ub <- bhaz_basis_matrix(bounds[2], basis = basis)
+    Zcbhaz_ub <- bhaz_basis_matrix(bounds[2], integrate = TRUE, basis = basis)
+    out <- out + integrate_surv_tail_cox(
+      mu, as.vector(tcrossprod(sbhaz, Zbhaz_ub)),
+      as.vector(tcrossprod(sbhaz, Zcbhaz_ub)), bounds[2],
+      from = max(from, bounds[2]), to = to, tail = tail,
+      cbhaz_from = cbhaz_from
+    )
+  }
+  out
+}
+
+# integral of the survival function of the cox model after the upper
+# boundary knot 'ub' of the spline, relative to the survival at 'from'
 # @param mu matrix of the location parameter with one row per draw
 # @param bhaz_ub,cbhaz_ub baseline hazard and cumulative baseline hazard at
 #   'ub' with one value per draw
+# @param from,to limits of the integral with ub <= from
 # @param tail rule after the upper boundary knot (see 'bhaz_tail')
+# @param cbhaz_from cumulative baseline hazard at 'from' with one value per
+#   draw, or zero for the survival function itself
 # @return a matrix of the same dimension as 'mu'
-integrate_surv_tail_cox <- function(mu, bhaz_ub, cbhaz_ub, ub, horizon,
-                                    tail) {
+integrate_surv_tail_cox <- function(mu, bhaz_ub, cbhaz_ub, ub, from, to,
+                                    tail, cbhaz_from = 0) {
   if (tail == "constant") {
     rate <- mu * bhaz_ub
-    out <- exp(-mu * cbhaz_ub) * -expm1(-rate * (horizon - ub)) / rate
+    H_from <- mu * (cbhaz_ub + bhaz_ub * (from - ub) - cbhaz_from)
+    out <- exp(-H_from) * -expm1(-rate * (to - from)) / rate
   } else {
     # S(t) = exp(-H * (t / ub)^k) with H = mu * cbhaz_ub gives an
     # incomplete gamma function with shape 1 / k
     k <- ub * bhaz_ub / cbhaz_ub
     shape <- 1 / k
     H <- mu * cbhaz_ub
-    lq_ub <- pgamma(H, shape, lower.tail = FALSE, log.p = TRUE)
-    lq_h <- pgamma(H * (horizon / ub)^k, shape, lower.tail = FALSE,
-                   log.p = TRUE)
+    lq_from <- pgamma(H * (from / ub)^k, shape, lower.tail = FALSE,
+                      log.p = TRUE)
+    lq_to <- pgamma(H * (to / ub)^k, shape, lower.tail = FALSE,
+                    log.p = TRUE)
     out <- exp(
       log(ub) - log(k) - shape * log(H) + lgamma(shape) +
-        log_diff_exp(lq_ub, lq_h)
+        log_diff_exp(lq_from, lq_to) + mu * cbhaz_from
     )
   }
   out
