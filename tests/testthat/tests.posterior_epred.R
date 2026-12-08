@@ -317,3 +317,38 @@ test_that("truncated discrete posterior_epred keeps the lower bound", {
       (pnbinom(6, size = 2, mu = lambda) - pnbinom(1, size = 2, mu = lambda))
   )
 })
+
+test_that("posterior_epred for cox models integrates the survival function", {
+  skip_if_not_installed("splines2")
+  set.seed(1234)
+  ns <- 3
+  basis <- brms:::bhaz_basis_matrix(
+    rexp(50) + 0.2, args = list(df = 5, intercept = TRUE)
+  )
+  ub <- attr(basis, "Boundary.knots")[2]
+  rsimplex <- function(n) {
+    x <- matrix(runif(n * 5), n, 5)
+    x / rowSums(x)
+  }
+  sbhaz <- list(rsimplex(ns), rsimplex(ns))
+  mu <- matrix(exp(rnorm(ns * 2)), ns, 2)
+  prep <- structure(list(ndraws = ns, nobs = 2), class = "brmsprep")
+  prep$dpars <- list(mu = mu)
+  prep$bhaz <- list(basis = basis, sbhaz = sbhaz, Jgrbhaz = c(1, 2))
+  for (horizon in c(ub / 2, 2 * ub, Inf)) {
+    prep$bhaz$horizon <- if (is.finite(horizon)) horizon
+    epred <- brms:::posterior_epred_cox(prep)
+    for (i in 1:2) {
+      for (s in seq_len(ns)) {
+        surv <- function(t) {
+          Zcbhaz <- brms:::bhaz_basis_matrix(
+            t, integrate = TRUE, basis = basis
+          )
+          exp(-mu[s, i] * as.vector(Zcbhaz %*% sbhaz[[i]][s, ]))
+        }
+        rmst <- integrate(surv, 0, horizon, rel.tol = 1e-10)$value
+        expect_equal(epred[s, i], rmst, tolerance = 1e-5)
+      }
+    }
+  }
+})

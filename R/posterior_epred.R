@@ -28,6 +28,13 @@
 #' @template details-newdata-na
 #' @template details-allow_new_levels
 #'
+#' @details For family \code{cox}, the expected values are the mean event
+#'   times. With argument \code{horizon}, passed via \code{...}, they are
+#'   the mean event times restricted to \code{horizon} (the restricted
+#'   mean survival time). After the upper boundary knot of the spline of
+#'   the baseline hazard, the baseline hazard stays at its value at this
+#'   knot. The mean event time without \code{horizon} depends on this rule.
+#'
 #' @examples
 #' \dontrun{
 #' ## fit a model
@@ -497,9 +504,39 @@ posterior_epred_zero_inflated_asym_laplace <- function(prep) {
   posterior_epred_asym_laplace(prep) * (1 - prep$dpars$zi)
 }
 
+# mean event time of the cox model, restricted to 'horizon' if given, as
+# the integral of the survival function from zero to 'horizon'
 posterior_epred_cox <- function(prep) {
-  stop2("Cannot compute expected values of the posterior predictive ",
-        "distribution for family 'cox'.")
+  basis <- prep$bhaz$basis
+  bounds <- attr(basis, "Boundary.knots")
+  horizon <- prep$bhaz$horizon %||% Inf
+  # the survival function is one before the lower boundary knot
+  lower <- min(bounds[1], horizon)
+  upper <- min(bounds[2], horizon)
+  # Simpson's rule between the boundary knots
+  t <- seq(lower, upper, length.out = 201)
+  w <- (upper - lower) / 600 * c(1, rep(c(4, 2), 99), 4, 1)
+  Zcbhaz <- bhaz_basis_matrix(t, integrate = TRUE, basis = basis)
+  Zbhaz_ub <- bhaz_basis_matrix(bounds[2], basis = basis)
+  mu <- prep$dpars$mu
+  out <- matrix(lower, nrow = prep$ndraws, ncol = prep$nobs)
+  for (k in seq_along(prep$bhaz$sbhaz)) {
+    take <- prep$bhaz$Jgrbhaz == k
+    sbhaz <- prep$bhaz$sbhaz[[k]]
+    cbhaz <- tcrossprod(sbhaz, Zcbhaz)
+    mu_k <- mu[, take, drop = FALSE]
+    for (j in seq_along(t)) {
+      out[, take] <- out[, take] + w[j] * exp(-mu_k * cbhaz[, j])
+    }
+    if (horizon > bounds[2]) {
+      # the baseline hazard stays constant after the upper boundary knot
+      rate <- mu_k * as.vector(tcrossprod(sbhaz, Zbhaz_ub))
+      surv_ub <- exp(-mu_k * cbhaz[, length(t)])
+      out[, take] <- out[, take] +
+        surv_ub * -expm1(-rate * (horizon - bounds[2])) / rate
+    }
+  }
+  out
 }
 
 posterior_epred_hurdle_poisson <- function(prep) {
