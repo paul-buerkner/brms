@@ -333,6 +333,10 @@ test_that("quad_nodes_cox splits the integral at the knots", {
   expect_equal(sum(quad$w * f(quad$t)), 30 + 5^4 / 4 + 2^3 / 3,
                tolerance = 1e-12)
   expect_equal(sum(brms:::quad_nodes_cox(2, 2, basis)$w), 0)
+  # fewer nodes suffice for a small cumulative hazard
+  expect_equal(brms:::nnodes_cox(100), 32L)
+  expect_equal(brms:::nnodes_cox(100.1), 64L)
+  expect_equal(brms:::nnodes_cox(NaN), 64L)
 })
 
 test_that("posterior_epred for cox models integrates the survival function", {
@@ -350,8 +354,12 @@ test_that("posterior_epred for cox models integrates the survival function", {
   }
   sbhaz <- list(rsimplex(ns), rsimplex(ns))
   mu <- matrix(exp(rnorm(ns * 2)), ns, 2)
-  # the first draw has a high risk, so the survival falls fast
-  mu[1, ] <- 1e3
+  # the first draw of the first group has a high risk, so the survival falls
+  # fast and the first group needs 64 nodes
+  # the second group uses 32 nodes, with a draw close to the limit of 100
+  # for the cumulative hazard
+  mu[1, 1] <- 1e3
+  mu[2, 2] <- 90
   prep <- structure(list(ndraws = ns, nobs = 2), class = "brmsprep")
   prep$dpars <- list(mu = mu)
   prep$bhaz <- list(basis = basis, sbhaz = sbhaz, Jgrbhaz = c(1, 2))
@@ -390,4 +398,9 @@ test_that("posterior_epred for cox models integrates the survival function", {
   expect_equal(
     brms:::posterior_epred_cox(prep), matrix(prep$bhaz$horizon, ns, 2)
   )
+  # new data can lack a group of the baseline hazard
+  prep$bhaz$horizon <- NULL
+  prep$bhaz$Jgrbhaz <- c(1, 1)
+  expect_silent(epred <- brms:::posterior_epred_cox(prep))
+  expect_equal(dim(epred), c(ns, 2))
 })
