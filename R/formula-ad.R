@@ -76,7 +76,7 @@
 #'   In \pkg{brms} versions 2.23.1 and earlier, the knots were placed at the
 #'   quantiles of both event and censoring times, which is generally not
 #'   recommended. For backwards compatibility, models fitted with those older
-#'   versions keep using the old placement in post-processing.
+#'   versions keep their knots and boundary knots in post-processing.
 #'
 #' @seealso
 #'   \code{\link{brm}},
