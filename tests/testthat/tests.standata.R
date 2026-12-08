@@ -1213,7 +1213,7 @@ test_that("cox boundary knots span the truncation and censoring bounds", {
   }
 })
 
-test_that("cox models stop for upper truncation bounds before the first knot", {
+test_that("cox models stop for upper truncation bounds at the lower knot", {
   skip_if_not_installed("splines2")
   set.seed(1234)
   data <- data.frame(y = runif(40, 1, 3), x = rnorm(40), ub = 5)
@@ -1222,11 +1222,13 @@ test_that("cox models stop for upper truncation bounds before the first knot", {
   knot_lb <- attr(standata(fit)$Zbhaz, "Boundary.knots")[1]
   newdata <- data[1:2, ]
   newdata$y <- knot_lb / 4
-  newdata$ub <- c(knot_lb / 2, 5)
-  expect_error(
-    standata(fit, newdata = newdata),
-    "Family 'cox' requires upper truncation bounds above the lower boundary"
-  )
+  for (ub in c(knot_lb / 2, knot_lb)) {
+    newdata$ub <- c(ub, 5)
+    expect_error(
+      standata(fit, newdata = newdata),
+      "Family 'cox' requires upper truncation bounds above the lower boundary"
+    )
+  }
   newdata$ub <- c(knot_lb * 1.5, 5)
   expect_equal(nrow(standata(fit, newdata = newdata)$Zcbhaz_ub), 2)
 })
