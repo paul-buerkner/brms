@@ -498,6 +498,14 @@ data_bhaz <- function(bframe, data, data2, prior) {
             "bounds together with finite ones, or infinite right ends of ",
             "interval censoring. Use right censoring instead.")
     }
+    knot_lb <- attr(bs, "Boundary.knots")[1]
+    if (b == "ub" && any(values <= knot_lb, na.rm = TRUE)) {
+      # the baseline hazard is zero before the lower boundary knot, so the
+      # truncation bounds would enclose zero probability
+      stop2("Family 'cox' requires upper truncation bounds above the lower ",
+            "boundary knot of the baseline hazard (",
+            format(knot_lb, digits = 4), ").")
+    }
     out[[paste0("Zcbhaz_", b)]] <- bhaz_basis_matrix(
       values, bhaz$args, integrate = TRUE, basis = bs
     )
