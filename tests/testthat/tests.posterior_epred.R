@@ -385,8 +385,41 @@ test_that("posterior_epred for cox models integrates the survival function", {
   expect_equal(
     brms:::posterior_epred_cox(prep), matrix(prep$bhaz$horizon, ns, 2)
   )
-
 })
+
+# cumulative baseline hazard of a cox model with the tail rule written out
+cbhaz_cox_ref <- function(t, sb, basis, tail) {
+  ub <- attr(basis, "Boundary.knots")[2]
+  Zcbhaz <- brms:::bhaz_basis_matrix(
+    pmin(t, ub), integrate = TRUE, basis = basis
+  )
+  out <- as.vector(Zcbhaz %*% sb)
+  Zbhaz_ub <- brms:::bhaz_basis_matrix(ub, basis = basis)
+  Zcbhaz_ub <- brms:::bhaz_basis_matrix(ub, integrate = TRUE, basis = basis)
+  h_ub <- sum(Zbhaz_ub * sb)
+  H_ub <- sum(Zcbhaz_ub * sb)
+  after <- t > ub
+  if (tail == "constant") {
+    out[after] <- H_ub + h_ub * (t[after] - ub)
+  } else {
+    out[after] <- H_ub * (t[after] / ub)^(ub * h_ub / H_ub)
+  }
+  out
+}
+
+# integral of the survival function of a truncated cox model from 'lb' to
+# 'to', conditional on the bounds, by numerical integration over log time
+int_surv_trunc_cox_ref <- function(lb, ub, to, mu, sb, basis, tail) {
+  H_lb <- cbhaz_cox_ref(lb, sb, basis, tail)
+  surv_rel <- function(t) exp(-mu * (cbhaz_cox_ref(t, sb, basis, tail) - H_lb))
+  surv_rel_ub <- if (is.finite(ub)) surv_rel(ub) else 0
+  integrand <- function(u) {
+    out <- (surv_rel(exp(u)) - surv_rel_ub) / (1 - surv_rel_ub) * exp(u)
+    out[!is.finite(out)] <- 0
+    out
+  }
+  integrate(integrand, log(lb), log(to), rel.tol = 1e-10)$value
+}
 
 test_that("posterior_epred for truncated cox models conditions on the bounds", {
   skip_if_not_installed("splines2")
@@ -401,45 +434,27 @@ test_that("posterior_epred for truncated cox models conditions on the bounds", {
   sbhaz <- sbhaz / rowSums(sbhaz)
   # the first draw has a high risk, so the survival at 'lb' can underflow
   mu <- c(1e3, exp(rnorm(ns - 1)))
-  # delayed entry between, below and above the knots, and two bounds
-  lbs <- c(ub / 4, bounds[1] / 2, 1.2 * ub, ub / 10)
-  ubs <- c(Inf, Inf, Inf, 1.5 * ub)
+  # bounds between, below and above the knots
+  lbs <- c(ub / 4, bounds[1] / 2, 1.2 * ub, ub / 10, bounds[1] / 2, 1.2 * ub)
+  ubs <- c(Inf, Inf, Inf, 1.5 * ub, ub / 2, 2 * ub)
   nobs <- length(lbs)
   prep <- structure(list(ndraws = ns, nobs = nobs), class = "brmsprep")
   prep$family <- brmsfamily("cox")
   prep$dpars <- list(mu = matrix(mu, ns, nobs))
   prep$data <- list(lb = lbs, ub = ubs)
-  Zbhaz_ub <- brms:::bhaz_basis_matrix(ub, basis = basis)
-  Zcbhaz_ub <- brms:::bhaz_basis_matrix(ub, integrate = TRUE, basis = basis)
-  # cumulative baseline hazard with the tail rule written out
-  cbhaz <- function(t, sb, tail) {
-    Zcbhaz <- brms:::bhaz_basis_matrix(
-      pmin(t, ub), integrate = TRUE, basis = basis
-    )
-    out <- as.vector(Zcbhaz %*% sb)
-    h_ub <- sum(Zbhaz_ub * sb)
-    H_ub <- sum(Zcbhaz_ub * sb)
-    after <- t > ub
-    if (tail == "constant") {
-      out[after] <- H_ub + h_ub * (t[after] - ub)
-    } else {
-      out[after] <- H_ub * (t[after] / ub)^(ub * h_ub / H_ub)
-    }
-    out
-  }
   for (tail in c("constant", "loglinear")) {
     cbhaz_at <- function(t) {
       if (!is.finite(t)) {
         return(rep(Inf, ns))
       }
-      sapply(seq_len(ns), function(s) cbhaz(t, sbhaz[s, ], tail))
+      sapply(seq_len(ns), function(s) cbhaz_cox_ref(t, sbhaz[s, ], basis, tail))
     }
     prep$bhaz <- list(
       basis = basis, sbhaz = list(sbhaz), Jgrbhaz = rep(1, nobs),
       tail = tail, cbhaz_lb = sapply(lbs, cbhaz_at),
       cbhaz_ub = sapply(ubs, cbhaz_at)
     )
-    for (horizon in c(ub / 2, Inf)) {
+    for (horizon in c(ub / 2, 1.5 * ub, Inf)) {
       prep$bhaz$horizon <- if (is.finite(horizon)) horizon
       epred <- brms:::posterior_epred_trunc(prep)
       for (i in seq_len(nobs)) {
@@ -449,32 +464,11 @@ test_that("posterior_epred for truncated cox models conditions on the bounds", {
           next
         }
         for (s in seq_len(ns)) {
-          sb <- sbhaz[s, ]
-          # survival relative to the survival at 'lb'
-          H_lb <- cbhaz(lbs[i], sb, tail)
-          surv_rel <- function(t) exp(-mu[s] * (cbhaz(t, sb, tail) - H_lb))
-          surv_rel_ub <- if (is.finite(ubs[i])) surv_rel(ubs[i]) else 0
-          surv_cond <- function(t) {
-            out <- (surv_rel(t) - surv_rel_ub) / (1 - surv_rel_ub)
-            out[!is.finite(out)] <- 0
-            out
-          }
-          to <- min(horizon, ubs[i])
-          if (is.finite(to)) {
-            mean_cond <- integrate(surv_cond, lbs[i], to, rel.tol = 1e-10)
-          } else {
-            surv_cond_log <- function(u) {
-              out <- surv_cond(exp(u)) * exp(u)
-              out[!is.finite(out)] <- 0
-              out
-            }
-            mean_cond <- integrate(
-              surv_cond_log, log(lbs[i]), Inf, rel.tol = 1e-10
-            )
-          }
-          expect_equal(
-            epred[s, i], lbs[i] + mean_cond$value, tolerance = 1e-5
+          int_surv <- int_surv_trunc_cox_ref(
+            lbs[i], ubs[i], min(horizon, ubs[i]), mu[s], sbhaz[s, ], basis,
+            tail
           )
+          expect_equal(epred[s, i] - lbs[i], int_surv, tolerance = 1e-5)
         }
       }
     }

@@ -548,7 +548,7 @@ posterior_epred_trunc_cox <- function(prep, lb, ub) {
       cbhaz_from = cbhaz_lb
     )
     surv_ub <- exp(-mu * (cbhaz_ub - cbhaz_lb))
-    # the integral of the constant S(ub) is zero for an infinite 'ub'
+    # S(ub) is zero for an infinite 'ub', where 'to' can be infinite
     int_surv_ub <- if (is.finite(to)) surv_ub * (to - lb_i) else 0
     prob <- -expm1(-mu * (cbhaz_ub - cbhaz_lb))
     out[, i] <- lb_i + (int_surv - int_surv_ub) / prob
