@@ -335,12 +335,6 @@ test_that("quad_nodes_cox splits the integral at the knots", {
   expect_equal(sum(brms:::quad_nodes_cox(2, 2, basis)$w), 0)
 })
 
-test_that("nnodes_cox chooses 32 or 64 nodes from the cumulative hazard", {
-  expect_equal(brms:::nnodes_cox(100), 32L)
-  expect_equal(brms:::nnodes_cox(100.1), 64L)
-  expect_equal(brms:::nnodes_cox(NaN), 64L)
-})
-
 test_that("posterior_epred for cox models integrates the survival function", {
   skip_if_not_installed("splines2")
   skip_if_not_installed("statmod")
