@@ -335,19 +335,46 @@ test_that("posterior_epred for cox models integrates the survival function", {
   prep <- structure(list(ndraws = ns, nobs = 2), class = "brmsprep")
   prep$dpars <- list(mu = mu)
   prep$bhaz <- list(basis = basis, sbhaz = sbhaz, Jgrbhaz = c(1, 2))
-  for (horizon in c(ub / 2, 2 * ub, Inf)) {
-    prep$bhaz$horizon <- if (is.finite(horizon)) horizon
-    epred <- brms:::posterior_epred_cox(prep)
-    for (i in 1:2) {
-      for (s in seq_len(ns)) {
-        surv <- function(t) {
-          Zcbhaz <- brms:::bhaz_basis_matrix(
-            t, integrate = TRUE, basis = basis
-          )
-          exp(-mu[s, i] * as.vector(Zcbhaz %*% sbhaz[[i]][s, ]))
+  Zbhaz_ub <- brms:::bhaz_basis_matrix(ub, basis = basis)
+  Zcbhaz_ub <- brms:::bhaz_basis_matrix(ub, integrate = TRUE, basis = basis)
+  # cumulative baseline hazard with the tail rule written out
+  cbhaz <- function(t, sb, tail) {
+    Zcbhaz <- brms:::bhaz_basis_matrix(
+      pmin(t, ub), integrate = TRUE, basis = basis
+    )
+    out <- as.vector(Zcbhaz %*% sb)
+    h_ub <- sum(Zbhaz_ub * sb)
+    H_ub <- sum(Zcbhaz_ub * sb)
+    after <- t > ub
+    if (tail == "constant") {
+      out[after] <- H_ub + h_ub * (t[after] - ub)
+    } else {
+      out[after] <- H_ub * (t[after] / ub)^(ub * h_ub / H_ub)
+    }
+    out
+  }
+  for (tail in c("constant", "loglinear")) {
+    prep$bhaz$tail <- tail
+    for (horizon in c(ub / 2, 2 * ub, Inf)) {
+      prep$bhaz$horizon <- if (is.finite(horizon)) horizon
+      epred <- brms:::posterior_epred_cox(prep)
+      for (i in 1:2) {
+        for (s in seq_len(ns)) {
+          sb <- sbhaz[[i]][s, ]
+          surv <- function(t) exp(-mu[s, i] * cbhaz(t, sb, tail))
+          rmst <- integrate(surv, 0, min(horizon, ub), rel.tol = 1e-10)$value
+          if (horizon > ub) {
+            # after the upper knot, integrate over log time
+            surv_log <- function(u) {
+              out <- surv(exp(u)) * exp(u)
+              out[!is.finite(out)] <- 0
+              out
+            }
+            rmst <- rmst +
+              integrate(surv_log, log(ub), log(horizon), rel.tol = 1e-10)$value
+          }
+          expect_equal(epred[s, i], rmst, tolerance = 1e-5)
         }
-        rmst <- integrate(surv, 0, horizon, rel.tol = 1e-10)$value
-        expect_equal(epred[s, i], rmst, tolerance = 1e-5)
       }
     }
   }

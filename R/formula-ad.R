@@ -49,6 +49,11 @@
 #'   quantiles of both event and censoring times, which is generally not
 #'   recommended. For backwards compatibility, models fitted with those older
 #'   versions keep using the old placement in post-processing.
+#' @param tail Baseline hazard of Cox models after the upper boundary knot of
+#'   its spline, as used by post-processing methods for new data. With
+#'   \code{"constant"} (the default), the baseline hazard stays at its value at
+#'   this knot. With \code{"loglinear"}, the log cumulative baseline hazard is
+#'   linear in log time with the slope at this knot, as in a Weibull model.
 #' @param ... For \code{resp_vreal}, vectors of real values.
 #'   For \code{resp_vint}, vectors of integer values. In Stan,
 #'   these variables will be named \code{vreal1}, \code{vreal2}, ...,
@@ -168,10 +173,11 @@ resp_dec <- function(x) {
 
 #' @rdname addition-terms
 #' @export
-resp_bhaz <- function(gr = NA, df = 5, ...) {
+resp_bhaz <- function(gr = NA, df = 5, tail = "constant", ...) {
   gr <- deparse0(substitute(gr))
   df <- as_one_integer(df)
-  args <- nlist(df, ...)
+  tail <- match.arg(tail, c("constant", "loglinear"))
+  args <- nlist(df, tail, ...)
   # non-power users shouldn't know they can change 'intercept'
   args$intercept <- args$intercept %||% TRUE
   class_resp_special("bhaz", call = match.call(), vars = nlist(gr), flags = args)

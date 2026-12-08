@@ -97,8 +97,9 @@ For family \code{cox}, the expected values are the mean event
   times. With argument \code{horizon}, passed via \code{...}, they are
   the mean event times restricted to \code{horizon} (the restricted
   mean survival time). After the upper boundary knot of the spline of
-  the baseline hazard, the baseline hazard stays at its value at this
-  knot. The mean event time without \code{horizon} depends on this rule.
+  the baseline hazard, the baseline hazard follows argument \code{tail}
+  of \code{\link[brms:addition-terms]{bhaz}}. The mean event time without
+  \code{horizon} depends on this rule.
 }
 \examples{
 \dontrun{

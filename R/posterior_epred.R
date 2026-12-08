@@ -32,8 +32,9 @@
 #'   times. With argument \code{horizon}, passed via \code{...}, they are
 #'   the mean event times restricted to \code{horizon} (the restricted
 #'   mean survival time). After the upper boundary knot of the spline of
-#'   the baseline hazard, the baseline hazard stays at its value at this
-#'   knot. The mean event time without \code{horizon} depends on this rule.
+#'   the baseline hazard, the baseline hazard follows argument \code{tail}
+#'   of \code{\link[brms:addition-terms]{bhaz}}. The mean event time without
+#'   \code{horizon} depends on this rule.
 #'
 #' @examples
 #' \dontrun{
@@ -529,12 +530,41 @@ posterior_epred_cox <- function(prep) {
       out[, take] <- out[, take] + w[j] * exp(-mu_k * cbhaz[, j])
     }
     if (horizon > bounds[2]) {
-      # the baseline hazard stays constant after the upper boundary knot
-      rate <- mu_k * as.vector(tcrossprod(sbhaz, Zbhaz_ub))
-      surv_ub <- exp(-mu_k * cbhaz[, length(t)])
-      out[, take] <- out[, take] +
-        surv_ub * -expm1(-rate * (horizon - bounds[2])) / rate
+      bhaz_ub <- as.vector(tcrossprod(sbhaz, Zbhaz_ub))
+      out[, take] <- out[, take] + integrate_surv_tail_cox(
+        mu_k, bhaz_ub, cbhaz[, length(t)], bounds[2], horizon,
+        tail = prep$bhaz$tail %||% "constant"
+      )
     }
+  }
+  out
+}
+
+# integral of the survival function of the cox model from the upper
+# boundary knot 'ub' of the spline to 'horizon'
+# @param mu matrix of the location parameter with one row per draw
+# @param bhaz_ub,cbhaz_ub baseline hazard and cumulative baseline hazard at
+#   'ub' with one value per draw
+# @param tail rule after the upper boundary knot (see 'bhaz_tail')
+# @return a matrix of the same dimension as 'mu'
+integrate_surv_tail_cox <- function(mu, bhaz_ub, cbhaz_ub, ub, horizon,
+                                    tail) {
+  if (tail == "constant") {
+    rate <- mu * bhaz_ub
+    out <- exp(-mu * cbhaz_ub) * -expm1(-rate * (horizon - ub)) / rate
+  } else {
+    # S(t) = exp(-H * (t / ub)^k) with H = mu * cbhaz_ub gives an
+    # incomplete gamma function with shape 1 / k
+    k <- ub * bhaz_ub / cbhaz_ub
+    shape <- 1 / k
+    H <- mu * cbhaz_ub
+    lq_ub <- pgamma(H, shape, lower.tail = FALSE, log.p = TRUE)
+    lq_h <- pgamma(H * (horizon / ub)^k, shape, lower.tail = FALSE,
+                   log.p = TRUE)
+    out <- exp(
+      log(ub) - log(k) - shape * log(H) + lgamma(shape) +
+        log_diff_exp(lq_ub, lq_h)
+    )
   }
   out
 }

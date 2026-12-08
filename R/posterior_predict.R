@@ -89,8 +89,9 @@
 #'
 #'   For family \code{cox}, all outputs use the fitted spline of the
 #'   baseline hazard. The baseline hazard is zero before the lower boundary
-#'   knot of this spline. After the upper boundary knot, it stays at its
-#'   value at this knot. Random draws are computed by inversion of the
+#'   knot of this spline. After the upper boundary knot, it follows argument
+#'   \code{tail} of \code{\link[brms:addition-terms]{bhaz}}, by default a
+#'   constant baseline hazard. Random draws are computed by inversion of the
 #'   survival function. For a censored observation, \code{output = "pit"}
 #'   gives the CDF at the censoring time.
 #'
@@ -837,6 +838,7 @@ posterior_predict_cox <- function(i, prep, output = "random", q = NULL,
   }
   sbhaz <- prep$bhaz$sbhaz[[prep$bhaz$Jgrbhaz[i]]]
   basis <- prep$bhaz$basis
+  tail <- prep$bhaz$tail %||% "constant"
   mu <- get_dpar(prep, "mu", i = i)
   haz_q <- list()
   if (output %in% c("probability", "pit", "density")) {
@@ -844,12 +846,12 @@ posterior_predict_cox <- function(i, prep, output = "random", q = NULL,
       q <- prep$data$Y[i]
     }
     # the CDF and the density need the baseline hazard at 'q'
-    haz_q <- bhaz_at_times(q, sbhaz, basis)
+    haz_q <- bhaz_at_times(q, sbhaz, basis, tail)
   }
   predict_continuous_helper(
     i = i, prep = prep, output = output, distribution = "cox", q = q,
     mu = mu, bhaz = haz_q$bhaz, cbhaz = haz_q$cbhaz, sbhaz = sbhaz,
-    basis = basis, ...
+    basis = basis, tail = tail, ...
   )
 }
 

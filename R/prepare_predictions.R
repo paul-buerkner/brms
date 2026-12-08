@@ -886,6 +886,17 @@ prepare_predictions_bhaz <- function(bframe, draws, sdata, horizon = NULL,
     out$bhaz <- tcrossprod(sbhaz, Zbhaz)
     out$cbhaz <- tcrossprod(sbhaz, Zcbhaz)
   }
+  # new data can have times after the upper boundary knot, where the
+  # tail rule of the model applies
+  out$tail <- family_info(bframe, "bhaz")$tail %||% "constant"
+  Y <- sdata[[paste0("Y", p)]]
+  ub <- attr(Zbhaz, "Boundary.knots")[2]
+  for (i in which(Y > ub)) {
+    sbhaz <- out$sbhaz[[out$Jgrbhaz[i]]]
+    haz_i <- bhaz_at_times(Y[i], sbhaz, out$basis, out$tail)
+    out$bhaz[, i] <- haz_i$bhaz
+    out$cbhaz[, i] <- haz_i$cbhaz
+  }
   out
 }
 
