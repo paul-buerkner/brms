@@ -1166,7 +1166,7 @@ test_that("cox standata contain the cumulative baseline hazard at bounds", {
   )
   expect_null(sdata$Zcbhaz_ub)
 
-  # standata also warns about the infinite values in the data
+  # before each error, standata warns about the infinite values in the data
   data$ub <- ifelse(icens, Inf, 100)
   bform <- bf(y | trunc(ub = ub) ~ x)
   expect_error(
@@ -1179,6 +1179,15 @@ test_that("cox standata contain the cumulative baseline hazard at bounds", {
     SW(standata(bform, data, family = brmsfamily("cox"))),
     "Family 'cox' does not support infinite right ends of interval censoring"
   )
+  # an infinite response of a row without interval censoring gives the
+  # general warning about infinite values and no error
+  data$y2 <- data$y + 1
+  data$y[!icens][1] <- Inf
+  expect_warning(
+    sdata <- standata(bform, data, family = brmsfamily("cox")),
+    "Found infinite values"
+  )
+  expect_equal(nrow(sdata$Zcbhaz_rcens), nrow(data))
 })
 
 test_that("cox boundary knots span the truncation and censoring bounds", {

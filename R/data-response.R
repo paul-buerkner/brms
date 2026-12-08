@@ -490,15 +490,14 @@ data_bhaz <- function(bframe, data, data2, prior) {
     if (b == "rcens") {
       values <- get_ad_values(bframe, "cens", "y2", data)
       icens <- get_cens(bframe, data) %in% 2
+      if (any(values[icens] == Inf, na.rm = TRUE)) {
+        stop2("Family 'cox' does not support infinite right ends of ",
+              "interval censoring. Use right censoring instead.")
+      }
       values[!icens] <- y[!icens]
     } else {
       values <- rep_len(bounds[[b]], length(y))
-    }
-    if (any(values == Inf, na.rm = TRUE)) {
-      if (b == "rcens") {
-        stop2("Family 'cox' does not support infinite right ends of ",
-              "interval censoring. Use right censoring instead.")
-      } else {
+      if (any(values == Inf, na.rm = TRUE)) {
         stop2("Family 'cox' does not support infinite upper truncation ",
               "bounds together with finite ones.")
       }
