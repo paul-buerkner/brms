@@ -54,16 +54,17 @@
 #'   \code{binomial}, \code{poisson}, \code{negbinomial}, \code{weibull},
 #'   \code{lognormal}, \code{beta_binomial}, \code{zero_inflated_binomial},
 #'   and \code{zero_inflated_beta_binomial}. These functions support the
-#'   addition terms \code{cens} (except interval censoring), \code{trunc}
-#'   (with the same bounds for all observations; not for the beta-binomial and
-#'   zero-inflated families), and \code{trials}. For \code{binomial} models
-#'   with one trial per observation and without \code{cens} and \code{trunc},
-#'   and for \code{poisson} and \code{bernoulli} models without addition
-#'   terms, \pkg{projpred} defines the functions instead. For other families
-#'   and addition terms, \pkg{brms} gives a warning, and the response-scale
-#'   results are \code{NA} or not valid. For \code{binomial} models, it gives
-#'   an error instead, unless the user passes all of \code{latent_ilink},
-#'   \code{latent_ll_oscale}, and \code{latent_ppd_oscale}.
+#'   addition terms \code{se} (family \code{gaussian}), \code{cens} (except
+#'   interval censoring), \code{trunc} (with the same bounds for all
+#'   observations; not for the beta-binomial and zero-inflated families), and
+#'   \code{trials}. For \code{binomial} models with one trial per observation
+#'   and without \code{cens} and \code{trunc}, and for \code{poisson} and
+#'   \code{bernoulli} models without addition terms, \pkg{projpred} defines
+#'   the functions instead. For other families and addition terms, \pkg{brms}
+#'   gives a warning, and the response-scale results are \code{NA} or not
+#'   valid. For \code{binomial} models, it gives an error instead, unless the
+#'   user passes all of \code{latent_ilink}, \code{latent_ll_oscale}, and
+#'   \code{latent_ppd_oscale}.
 #'
 #'   With \code{latent = FALSE}, \pkg{projpred} ignores the addition terms
 #'   \code{se}, \code{mi} (with argument \code{sdy}), \code{trunc},
@@ -286,8 +287,10 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
     # the SD of the latent Gaussian distribution, if the family has a dpar
     # for it (see latent_oscale_families())
     dis_dpar <- latent_dis_dpar(family_name, family$link)
-    # with 'se(sigma = FALSE)', 'sigma' is fixed at 0
-    if (!is.null(dis_dpar) && !no_sigma(bterms)) {
+    if (!is.null(dis_dpar) && no_sigma(bterms)) {
+      # with 'se(sigma = FALSE)', 'sigma' is fixed at 0
+      dis <- rep(0, ndraws(object))
+    } else if (!is.null(dis_dpar)) {
       dis <- paste0(dis_dpar, usc(resp))
       dis <- as.data.frame(object, variable = dis)[[dis]]
     }
@@ -572,7 +575,7 @@ latent_ilink_cumulative <- function(object, family, bterms, resp) {
 # posterior_predict_<family>(), and posterior_epred_<family>() with `mu`
 # replaced by the (projected) predictions. A family can be added here if these
 # functions use only `mu`, dpars that are not predicted, and the data elements
-# set in latent_oscale_funs() (`Y`, `cens`, `lb`, `ub`, and `trials`).
+# set in latent_oscale_funs() (`Y`, `cens`, `lb`, `ub`, `trials`, and `se`).
 # Element `dis` names a dpar that is the SD of the latent Gaussian distribution
 # if the link is the identity (see latent_dis_dpar()).
 # Element `trials` is TRUE if the functions use the numbers of trials. If
@@ -646,8 +649,9 @@ latent_oscale_unsupported <- function(family_name, bterms, data,
     }
     return(out)
   }
-  if (is.formula(bterms$adforms$se)) {
-    # the functions do not get the standard errors of new observations
+  if (is.formula(bterms$adforms$se) && !projpred_has_oscale_vars()) {
+    # without 'latent_oscale_vars', the functions do not get the standard
+    # errors of new observations
     return("addition argument 'se'")
   }
   if (!is.null(get_ad_expr(bterms, "mi", "sdy"))) {
@@ -787,8 +791,8 @@ projpred_has_oscale_funs <- function(family) {
 # @return NULL if projpred defines the functions for the family or if the
 #   model is not supported. Otherwise, a named list with elements
 #   `latent_ilink`, `latent_ll_oscale`, `latent_ppd_oscale`, (if projpred
-#   supports it) `latent_epred`, and (with `trials_var`)
-#   `latent_oscale_vars` to be passed to projpred::extend_family().
+#   supports it) `latent_epred`, and (with `trials_var` or addition argument
+#   `se`) `latent_oscale_vars` to be passed to projpred::extend_family().
 latent_oscale_funs <- function(object, family, family_name, bterms, resp,
                                trials = NULL, trials_var = NULL,
                                warn = TRUE) {
@@ -841,6 +845,25 @@ latent_oscale_funs <- function(object, family, family_name, bterms, resp,
     trials <- NULL
     trials_var <- NULL
   }
+  # the values of a variable of 'latent_oscale_vars' for the observations of a
+  # call: from 'data_oscale' (column 'lbl') or, in direct calls without
+  # 'data_oscale', the value of the fit if all observations have the same
+  # value ('fit_values' are the unique values of the fit)
+  oscale_values <- function(data_oscale, lbl, fit_values, what) {
+    if (is.null(data_oscale)) {
+      if (length(fit_values) == 1L) {
+        return(fit_values)
+      }
+      stop2("The response-scale functions of brms need the {what} of the ",
+            "observations in argument 'data_oscale' (see ",
+            "?projpred::extend_family).")
+    }
+    out <- data_oscale[[lbl]]
+    if (is.null(out)) {
+      stop2("Argument 'data_oscale' has no column '{lbl}'.")
+    }
+    out
+  }
   # the numbers of trials of the observations of a call: from 'data_oscale'
   # (the variable of 'trials_var') or the number of trials of the fit
   trials_lbl <- NULL
@@ -851,21 +874,27 @@ latent_oscale_funs <- function(object, family, family_name, bterms, resp,
     if (is.null(trials_var)) {
       return(trials)
     }
-    if (is.null(data_oscale)) {
-      # direct calls without 'data_oscale' work if all observations of the
-      # fit have the same number of trials
-      if (length(trials) == 1L) {
-        return(trials)
-      }
-      stop2("The response-scale functions of brms need the numbers of ",
-            "trials of the observations in argument 'data_oscale' (see ",
-            "?projpred::extend_family).")
+    oscale_values(data_oscale, trials_lbl, trials, "numbers of trials")
+  }
+  # the standard errors of addition argument 'se' of the observations of a
+  # call: projpred passes them with 'latent_oscale_vars' (see
+  # latent_oscale_unsupported())
+  se_var <- NULL
+  se_lbl <- NULL
+  se_fit <- NULL
+  if (is.formula(bterms$adforms$se)) {
+    se_var <- str2formula(
+      paste0("I(", get_ad_expr(bterms, "se", "se"), ")"),
+      env = environment(bterms$adforms$se)
+    )
+    se_lbl <- oscale_var_label(se_var[[2]])
+    se_fit <- unique(as.vector(prep$data[["se"]]))
+  }
+  se_of <- function(data_oscale) {
+    if (is.null(se_var)) {
+      return(NULL)
     }
-    out <- data_oscale[[trials_lbl]]
-    if (is.null(out)) {
-      stop2("Argument 'data_oscale' has no column '{trials_lbl}'.")
-    }
-    out
+    oscale_values(data_oscale, se_lbl, se_fit, "standard errors")
   }
   prep$data <- list()
   prep$old_order <- NULL
@@ -909,6 +938,12 @@ latent_oscale_funs <- function(object, family, family_name, bterms, resp,
     }
     if (!is.null(trials_obs)) {
       out$data$trials <- rep_len(trials_obs, out$nobs)
+    }
+    se_obs <- se_of(data_oscale)
+    if (!is.null(se_obs)) {
+      # log_lik_gaussian() and posterior_predict_gaussian() add 'se' to the
+      # SD (see add_sigma_se())
+      out$data$se <- rep_len(se_obs, out$nobs)
     }
     out
   }
@@ -997,7 +1032,8 @@ latent_oscale_funs <- function(object, family, family_name, bterms, resp,
       posterior_epred_fun(prep_ep)
     }
   }
-  # projpred passes the variable of 'trials_var' to the functions
-  out$latent_oscale_vars <- trials_var
+  # projpred passes the variable of 'trials_var' or 'se_var' to the functions
+  # (the families with numbers of trials have no addition argument 'se')
+  out$latent_oscale_vars <- trials_var %||% se_var
   out
 }
