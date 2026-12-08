@@ -2075,7 +2075,7 @@ qcox <- function(p, mu, sbhaz, basis, tail, lower.tail = TRUE, log.p = FALSE,
     hi <- ifelse(resid > 0, x, hi)
     x_new <- x - resid / haz_x$bhaz
     # a Newton step below the floating-point spacing gives 'x_new' == 'x'
-    # accept this step at an end of the bracket because it ends the loop
+    # the root is then found, so accept this step at an end of the bracket
     outside <- !is.finite(x_new) |
       ((x_new <= lo | x_new >= hi) & x_new != x)
     x_new[outside] <- (lo[outside] + hi[outside]) / 2
