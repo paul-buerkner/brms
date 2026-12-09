@@ -325,7 +325,7 @@ test_that("quad_nodes_cox splits the integral at the knots", {
     seq(1, 10, length.out = 50), args = list(knots = c(3, 6), intercept = TRUE)
   )
   quad <- brms:::quad_nodes_cox(2, 8, basis, nnodes = 64)
-  # one panel each for [2, 3], [3, 6] and [6, 8]
+  # one interval each for [2, 3], [3, 6] and [6, 8]
   expect_equal(length(quad$t), 3 * 64)
   expect_true(all(quad$t > 2 & quad$t < 8))
   # piecewise polynomials with breaks at the knots are integrated exactly
@@ -405,7 +405,7 @@ test_that("posterior_epred for cox models integrates the survival function", {
   expect_true(all(is.finite(epred)))
 })
 
-test_that("posterior_epred for cox models reports extrapolation and nnodes", {
+test_that("posterior_epred for cox models gives a message and uses 'nnodes'", {
   skip_if_not_installed("splines2")
   skip_if_not_installed("statmod")
   set.seed(1234)
@@ -440,7 +440,7 @@ test_that("posterior_epred for cox models reports extrapolation and nnodes", {
   # no message if the integral ends inside the knots
   prep$bhaz$user_knots <- FALSE
   prep$bhaz$horizon <- upper_knot / 2
-  epred <- expect_silent(brms:::posterior_epred_cox(prep))
+  expect_silent(epred <- brms:::posterior_epred_cox(prep))
   # twice the default number of nodes gives the same mean event times
   prep$bhaz$nnodes <- 64L
   expect_equal(brms:::posterior_epred_cox(prep), epred, tolerance = 1e-9)

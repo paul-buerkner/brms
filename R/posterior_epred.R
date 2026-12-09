@@ -37,13 +37,15 @@
 #'   passed via \code{...}, replaces this rule (\code{"constant"} or
 #'   \code{"loglinear"}). The mean event time without \code{horizon}
 #'   depends on this rule. If the integral extends after the upper boundary
-#'   knot, a message is given, unless the user set both the boundary knots
-#'   in \code{bhaz} and \code{horizon}. The survival function is integrated
-#'   with Gauss-Legendre quadrature in each interval between two knots.
-#'   Argument \code{nnodes}, passed via \code{...}, sets the number of nodes
-#'   per interval (default \code{32}). If the cumulative hazard exceeds 100,
-#'   twice as many nodes are used. The integration requires package
-#'   \pkg{statmod}. Truncated Cox models are not yet supported.
+#'   knot, \pkg{brms} gives a message, unless the user set both the boundary
+#'   knots in \code{bhaz} and \code{horizon}. Truncated Cox models are not
+#'   yet supported.
+#'
+#'   \pkg{brms} integrates the survival function with Gauss-Legendre
+#'   quadrature in each interval between two knots. Argument \code{nnodes},
+#'   passed via \code{...}, sets the number of nodes per interval (default
+#'   \code{32}). If the cumulative hazard exceeds 100, \pkg{brms} uses twice
+#'   as many nodes. The integration requires package \pkg{statmod}.
 #'
 #' @examples
 #' \dontrun{
@@ -538,24 +540,24 @@ posterior_epred_cox <- function(prep) {
       next
     }
     sbhaz <- prep$bhaz$sbhaz[[g]]
-    mu_k <- mu[, take, drop = FALSE]
+    mu_g <- mu[, take, drop = FALSE]
     cbhaz_upper <- as.vector(tcrossprod(sbhaz, Zcbhaz_upper))
     # for splines with 0 to 6 interior knots, the default of 32 nodes per
-    # panel gives a relative error below 1e-9 up to a cumulative hazard of
-    # 100, and twice as many nodes are used above it
-    max_cumhaz <- max(mu_k * cbhaz_upper)
-    nnodes_k <- if (isTRUE(max_cumhaz <= 100)) nnodes else 2L * nnodes
-    quad <- quad_nodes_cox(lower, upper, basis, nnodes = nnodes_k)
+    # interval gives a relative error below 1e-9 up to a cumulative hazard
+    # of 100, and twice as many nodes are used above it
+    max_cumhaz <- max(mu_g * cbhaz_upper)
+    nnodes_g <- if (isTRUE(max_cumhaz <= 100)) nnodes else 2L * nnodes
+    quad <- quad_nodes_cox(lower, upper, basis, nnodes = nnodes_g)
     Zcbhaz <- bhaz_basis_matrix(quad$t, integrate = TRUE, basis = basis)
     cbhaz <- tcrossprod(sbhaz, Zcbhaz)
     for (j in seq_along(quad$t)) {
-      out[, take] <- out[, take] + quad$w[j] * exp(-mu_k * cbhaz[, j])
+      out[, take] <- out[, take] + quad$w[j] * exp(-mu_g * cbhaz[, j])
     }
     if (horizon > upper_knot) {
       bhaz_knot <- as.vector(tcrossprod(sbhaz, Zbhaz_knot))
       cbhaz_knot <- as.vector(tcrossprod(sbhaz, Zcbhaz_knot))
       out[, take] <- out[, take] + integrate_surv_tail_cox(
-        mu_k, upper_knot, bhaz_knot, cbhaz_knot, horizon, tail = prep$bhaz$tail
+        mu_g, upper_knot, bhaz_knot, cbhaz_knot, horizon, tail = prep$bhaz$tail
       )
     }
   }
@@ -573,21 +575,21 @@ message_extrapolation_cox <- function(prep, to) {
     message(
       "The mean event times extrapolate the baseline hazard after the ",
       "upper boundary knot (", format(upper_knot, digits = 4), ") with ",
-      "tail = '", prep$bhaz$tail, "'. To avoid this message, set argument ",
+      "'tail = ", prep$bhaz$tail, "'. To avoid this message, set argument ",
       "'horizon' to this knot or below, or set both 'Boundary.knots' in ",
-      "'bhaz' and 'horizon'."
+      "'bhaz()' and 'horizon'."
     )
   }
   invisible(NULL)
 }
 
 # nodes and weights of Gauss-Legendre quadrature between 'lower' and 'upper'
-# with one panel between each pair of knots of the baseline hazard
-# in each panel, the substitution t = start + width * u^2 puts more nodes
-# near the start of the panel, where the survival function can fall fast
+# with one interval between each pair of knots of the baseline hazard
+# in each interval, the substitution t = start + width * u^2 puts more nodes
+# near the start of the interval, where the survival function can fall fast
 # @param lower,upper limits of the integral inside the boundary knots
 # @param basis M-spline basis matrix of the baseline hazard
-# @param nnodes number of nodes per panel
+# @param nnodes number of nodes per interval
 # @return a list with elements 't' and 'w'
 quad_nodes_cox <- function(lower, upper, basis, nnodes) {
   require_package("statmod")

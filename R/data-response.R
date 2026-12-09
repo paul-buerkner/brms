@@ -483,7 +483,7 @@ data_bhaz <- function(bframe, data, data2, prior) {
     tail <- bhaz$tail %||% "constant"
     if (tail != "constant" && any(y > upper_knot, na.rm = TRUE)) {
       # the Stan code uses a constant baseline hazard after this knot
-      stop2("Argument 'tail' of 'bhaz' must be 'constant' if observed ",
+      stop2("Argument 'tail' of 'bhaz()' must be 'constant' if observed ",
             "times are after the upper boundary knot.")
     }
   }

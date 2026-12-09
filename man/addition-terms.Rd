@@ -94,13 +94,9 @@ recommended. For backwards compatibility, models fitted with those older
 versions keep using the old placement in post-processing.}
 
 \item{tail}{Rule for the baseline hazard of Cox models after the upper
-boundary knot of its spline. Post-processing methods use this rule. With
-\code{"constant"} (the default), the baseline hazard stays at its value at
-this knot. With \code{"loglinear"}, the log cumulative baseline hazard is
-linear in log time with the slope at this knot, as in a Weibull model.
-For observed times after the upper boundary knot, the model fit uses a
-constant baseline hazard. For this reason, \code{"loglinear"} requires
-boundary knots that span all observed times, as the default knots do.}
+boundary knot of its spline: \code{"constant"} (the default) or
+\code{"loglinear"} (see 'Details'). Post-processing methods use this
+rule.}
 
 \item{...}{For \code{resp_vreal}, vectors of real values.
 For \code{resp_vint}, vectors of integer values. In Stan,
@@ -147,6 +143,15 @@ These functions are almost solely useful when
   It is highly recommended to use a single data variable as input
   for \code{x} (instead of a more complicated expression) to make sure all
   post-processing functions work as expected.
+
+  For Cox models, argument \code{tail} of \code{bhaz} sets the baseline
+  hazard after the upper boundary knot of its spline. With
+  \code{"constant"}, the baseline hazard stays at its value at this knot.
+  With \code{"loglinear"}, the log cumulative baseline hazard is linear in
+  log time with the slope at this knot, as in a Weibull model. For observed
+  times after the upper boundary knot, the model fit uses a constant
+  baseline hazard. For this reason, \code{"loglinear"} requires boundary
+  knots that span all observed times, as the default knots do.
 }
 \examples{
 \dontrun{
