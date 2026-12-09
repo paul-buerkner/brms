@@ -1056,7 +1056,7 @@ test_that("cox standata of multivariate models have the response names", {
     "con_sbhaz_y1", "Kbhaz_y2", "Zbhaz_y2", "Zcbhaz_y2", "con_sbhaz_y2"
   )
   for (v in bhaz_vars) {
-    expect_true(grepl(paste0(" ", v, ";"), scode, fixed = TRUE))
+    brms:::expect_match2(scode, paste0(" ", v, ";"))
     expect_true(v %in% names(sdata))
   }
   expect_true(!any(duplicated(names(sdata))))

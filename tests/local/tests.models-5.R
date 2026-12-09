@@ -164,7 +164,7 @@ test_that("Multivariate models with a Cox response work correctly",
           suppressWarnings({
   set.seed(1234)
   n <- 200
-  dat <- data.frame(trt = stats::rbinom(n, 1L, 0.5))
+  dat <- data.frame(trt = rbinom(n, 1L, 0.5))
   # Weibull event times with a log hazard ratio of -0.5, censored at time 5
   time <- (-log(runif(n)) / (0.1 * exp(-0.5 * dat$trt)))^(1 / 1.5)
   dat$time <- pmin(time, 5)
