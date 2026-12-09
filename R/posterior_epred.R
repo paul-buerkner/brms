@@ -33,10 +33,18 @@
 #'   the mean event times restricted to \code{horizon} (the restricted
 #'   mean survival time). After the upper boundary knot of the spline of
 #'   the baseline hazard, the baseline hazard follows argument \code{tail}
-#'   of \code{\link[brms:addition-terms]{bhaz}}. The mean event time without
-#'   \code{horizon} depends on this rule. For truncated Cox models, the
-#'   expected values are conditional on the truncation bounds. The numerical
-#'   integration of the survival function requires package \pkg{statmod}.
+#'   of \code{\link[brms:addition-terms]{bhaz}}. Argument \code{tail},
+#'   passed via \code{...}, replaces this rule (\code{"constant"} or
+#'   \code{"loglinear"}). The mean event time without \code{horizon}
+#'   depends on this rule. If the integral extends after the upper boundary
+#'   knot, a message is given, unless the user set both the boundary knots
+#'   in \code{bhaz} and \code{horizon}. For truncated Cox models, the
+#'   expected values are conditional on the truncation bounds. The survival
+#'   function is integrated with Gauss-Legendre quadrature in each interval
+#'   between two knots. Argument \code{nnodes}, passed via \code{...}, sets
+#'   the number of nodes per interval (default \code{32}). If the cumulative
+#'   hazard exceeds 100, twice as many nodes are used. The integration
+#'   requires package \pkg{statmod}.
 #'
 #' @examples
 #' \dontrun{
@@ -511,6 +519,7 @@ posterior_epred_zero_inflated_asym_laplace <- function(prep) {
 # the integral of the survival function from zero to 'horizon'
 posterior_epred_cox <- function(prep) {
   horizon <- prep$bhaz$horizon %||% Inf
+  message_extrapolation_cox(prep, to = horizon)
   tail <- prep$bhaz$tail
   out <- matrix(NA_real_, nrow = prep$ndraws, ncol = prep$nobs)
   for (g in seq_along(prep$bhaz$sbhaz)) {
@@ -521,10 +530,29 @@ posterior_epred_cox <- function(prep) {
     }
     out[, take] <- integrate_surv_cox(
       prep$dpars$mu[, take, drop = FALSE], prep$bhaz$sbhaz[[g]],
-      prep$bhaz$basis, from = 0, to = horizon, tail = tail
+      prep$bhaz$basis, from = 0, to = horizon, tail = tail,
+      nnodes = prep$bhaz$nnodes
     )
   }
   out
+}
+
+# message if 'posterior_epred' of cox models integrates the survival
+# function after the upper boundary knot, unless the user set both the
+# boundary knots and 'horizon'
+# @param to upper limits of the integrals
+message_extrapolation_cox <- function(prep, to) {
+  upper_knot <- attr(prep$bhaz$basis, "Boundary.knots")[2]
+  user_set <- isTRUE(prep$bhaz$user_knots) && !is.null(prep$bhaz$horizon)
+  if (any(to > upper_knot) && !user_set) {
+    message(
+      "The mean event times extrapolate the baseline hazard after the ",
+      "upper boundary knot (", format(upper_knot, digits = 4), ") with ",
+      "tail = '", prep$bhaz$tail, "'. Set argument 'horizon' to this knot ",
+      "or below to avoid the extrapolation."
+    )
+  }
+  invisible(NULL)
 }
 
 # integral of the survival function of the cox model between two times,
@@ -537,9 +565,10 @@ posterior_epred_cox <- function(prep) {
 # @param tail rule after the upper boundary knot (see 'bhaz_tail')
 # @param cbhaz_from cumulative baseline hazard at 'from' with one value per
 #   draw, or zero for the survival function itself
+# @param nnodes optional number of quadrature nodes per interval
 # @return a matrix of the same dimension as 'mu'
 integrate_surv_cox <- function(mu, sbhaz, basis, from, to, tail,
-                               cbhaz_from = 0) {
+                               cbhaz_from = 0, nnodes = NULL) {
   lower_knot <- attr(basis, "Boundary.knots")[1]
   upper_knot <- attr(basis, "Boundary.knots")[2]
   # the survival function is one before the lower boundary knot, where
@@ -552,12 +581,13 @@ integrate_surv_cox <- function(mu, sbhaz, basis, from, to, tail,
   if (upper > lower) {
     Zcbhaz_upper <- bhaz_basis_matrix(upper, integrate = TRUE, basis = basis)
     cbhaz_upper <- as.vector(tcrossprod(sbhaz, Zcbhaz_upper))
-    # for splines with 0 to 6 interior knots, 32 nodes per panel give a
-    # relative error below 1e-9 up to a cumulative hazard of 100 over the
-    # integral
+    # for splines with 0 to 6 interior knots, the default of 32 nodes per
+    # panel gives a relative error below 1e-9 up to a cumulative hazard of
+    # 100 over the integral, and twice as many nodes are used above it
+    nnodes <- nnodes %||% 32L
     max_cumhaz <- max(mu * (cbhaz_upper - cbhaz_from))
-    nnodes <- if (isTRUE(max_cumhaz <= 100)) 32L else 64L
-    quad <- quad_nodes_cox(lower, upper, basis, nnodes = nnodes)
+    nnodes_k <- if (isTRUE(max_cumhaz <= 100)) nnodes else 2L * nnodes
+    quad <- quad_nodes_cox(lower, upper, basis, nnodes = nnodes_k)
     Zcbhaz <- bhaz_basis_matrix(quad$t, integrate = TRUE, basis = basis)
     cbhaz <- tcrossprod(sbhaz, Zcbhaz)
     for (j in seq_along(quad$t)) {
@@ -991,6 +1021,7 @@ posterior_epred_trunc_weibull <- function(prep, lb, ub) {
 # @param lb,ub matrices of the truncation bounds with one row per draw
 posterior_epred_trunc_cox <- function(prep, lb, ub) {
   horizon <- prep$bhaz$horizon %||% Inf
+  message_extrapolation_cox(prep, to = pmin(ub[1, ], horizon))
   tail <- prep$bhaz$tail
   out <- matrix(horizon, nrow = prep$ndraws, ncol = prep$nobs)
   for (i in seq_len(prep$nobs)) {
@@ -1008,7 +1039,7 @@ posterior_epred_trunc_cox <- function(prep, lb, ub) {
     # (S(t) - S(ub)) / (S(lb) - S(ub)), computed relative to S(lb)
     int_surv <- integrate_surv_cox(
       mu, sbhaz, prep$bhaz$basis, from = lb_i, to = to, tail = tail,
-      cbhaz_from = cbhaz_lb
+      cbhaz_from = cbhaz_lb, nnodes = prep$bhaz$nnodes
     )
     surv_ub <- exp(-mu * (cbhaz_ub - cbhaz_lb))
     # S(ub) is zero for an infinite 'ub', where 'to' can be infinite

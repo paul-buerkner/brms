@@ -672,6 +672,26 @@ test_that("cox models use the tail rule after the upper boundary knot", {
     ),
     "Argument 'horizon' must be positive"
   )
+  expect_error(
+    brms:::prepare_predictions_bhaz(
+      bframe$dpars$mu, draws, sdata_new, nnodes = 0
+    ),
+    "Argument 'nnodes' must be a positive integer"
+  )
+  expect_error(
+    brms:::prepare_predictions_bhaz(
+      bframe$dpars$mu, draws, sdata_new, tail = "none"
+    ),
+    "Argument 'tail' must be 'constant' or 'loglinear'"
+  )
+  # argument 'tail' replaces the rule of the model
+  prep_constant <- brms:::prepare_predictions_bhaz(
+    bframe$dpars$mu, draws, sdata_new, tail = "constant"
+  )
+  expect_equal(prep_constant$tail, "constant")
+  expect_equal(
+    unname(prep_constant$cbhaz), unname(sbhaz %*% t(sdata_new$Zcbhaz))
+  )
   Zbhaz_knot <- brms:::bhaz_basis_matrix(upper_knot, basis = sdata$Zbhaz)
   Zcbhaz_knot <- brms:::bhaz_basis_matrix(
     upper_knot, integrate = TRUE, basis = sdata$Zbhaz

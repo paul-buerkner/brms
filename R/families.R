@@ -1707,8 +1707,9 @@ conv_cats_dpars <- function(family) {
 
 # check if mixtures of the given families are allowed
 no_mixture <- function(family) {
+  # the baseline hazard of cox models is not set up for mixtures
   is_categorical(family) || is_multinomial(family) || is_simplex(family) ||
-    is_cont_hurdle(family)
+    is_cont_hurdle(family) || is_cox(family)
 }
 
 # indicate if the response should consist of multiple columns

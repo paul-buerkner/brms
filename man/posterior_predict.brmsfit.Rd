@@ -155,7 +155,9 @@ Besides random draws, related quantities such as CDF or PIT
   baseline hazard. The baseline hazard is zero before the lower boundary
   knot of this spline. After the upper boundary knot, it follows argument
   \code{tail} of \code{\link[brms:addition-terms]{bhaz}}, by default a
-  constant baseline hazard. Random draws are computed by inversion of the
+  constant baseline hazard. Argument \code{tail}, passed via \code{...},
+  replaces this rule (\code{"constant"} or \code{"loglinear"}) without a
+  new fit. Random draws are computed by inversion of the
   survival function. For a censored observation, \code{output = "pit"}
   gives the CDF at the censoring time.
 

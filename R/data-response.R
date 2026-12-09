@@ -470,6 +470,7 @@ data_bhaz <- function(bframe, data, data2, prior) {
   y <- bframe$frame$resp$values
   bhaz <- family_info(bframe, "bhaz")
   bs <- bframe$frame$basis$bhaz$basis_matrix
+  check_tail <- FALSE
   if (is.null(bs)) {
     # models fitted with brms 2.23.0 stored the basis with the predictor terms
     bs <- bframe$basis$bhaz$basis_matrix
@@ -479,6 +480,9 @@ data_bhaz <- function(bframe, data, data2, prior) {
     # define the basis (and its knots) here; on the newdata path, the stored
     # basis is passed in via 'brmsframe' and only evaluated below
     bs <- bhaz_basis(bframe, data, args = bhaz$args)
+    # the Stan code uses a constant baseline hazard after the upper boundary
+    # knot, so the other tail rules require knots that span all times
+    check_tail <- (bhaz$tail %||% "constant") != "constant"
   }
   out$Zbhaz <- bhaz_basis_matrix(y, bhaz$args, basis = bs)
   out$Zcbhaz <- bhaz_basis_matrix(y, bhaz$args, integrate = TRUE, basis = bs)
@@ -486,6 +490,7 @@ data_bhaz <- function(bframe, data, data2, prior) {
   # bounds and at the right ends of interval censoring
   bounds <- bframe$frame$resp$bounds
   lower_knot <- attr(bs, "Boundary.knots")[1]
+  times <- y
   for (b in bhaz_bounds(bframe)) {
     if (b == "rcens") {
       values <- get_ad_values(bframe, "cens", "y2", data)
@@ -512,6 +517,12 @@ data_bhaz <- function(bframe, data, data2, prior) {
     out[[paste0("Zcbhaz_", b)]] <- bhaz_basis_matrix(
       values, bhaz$args, integrate = TRUE, basis = bs
     )
+    times <- c(times, values)
+  }
+  upper_knot <- attr(bs, "Boundary.knots")[2]
+  if (check_tail && any(is.finite(times) & times > upper_knot)) {
+    stop2("Argument 'tail = \"", bhaz$tail, "\"' of 'bhaz' requires boundary ",
+          "knots that span all observed times and bounds.")
   }
   out$Kbhaz <- NCOL(out$Zbhaz)
   groups <- bhaz$groups

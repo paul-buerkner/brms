@@ -93,7 +93,11 @@ so that the average weight equals one. Defaults to \code{FALSE}.}
 boundary knot of its spline. Post-processing methods use this rule. With
 \code{"constant"} (the default), the baseline hazard stays at its value at
 this knot. With \code{"loglinear"}, the log cumulative baseline hazard is
-linear in log time with the slope at this knot, as in a Weibull model.}
+linear in log time with the slope at this knot, as in a Weibull model.
+For observed times and bounds after the upper boundary knot, the model
+fit uses a constant baseline hazard. For this reason, \code{"loglinear"}
+requires boundary knots that span all observed times, truncation bounds
+and right ends of interval censoring, as the default knots do.}
 
 \item{...}{For \code{resp_vreal}, vectors of real values.
 For \code{resp_vint}, vectors of integer values. In Stan,

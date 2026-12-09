@@ -1041,6 +1041,34 @@ test_that("standata handles cox models correctly", {
   expect_equivalent(sdata$con_sbhaz, con_mat)
 })
 
+test_that("standata of cox models checks the tail rule against the knots", {
+  skip_if_not_installed("splines2")
+  set.seed(1234)
+  data <- data.frame(y = c(rexp(40), 3), x = rnorm(41))
+  # splines2 warns about times after the boundary knots
+  bform <- bf(y | bhaz(Boundary.knots = c(0, 2), tail = "loglinear") ~ x)
+  expect_error(
+    suppressWarnings(standata(bform, data, brmsfamily("cox"))),
+    "requires boundary knots that span all observed times"
+  )
+  bform <- bf(y | bhaz(Boundary.knots = c(0, 2)) ~ x)
+  sdata <- suppressWarnings(standata(bform, data, brmsfamily("cox")))
+  expect_equal(nrow(sdata$Zbhaz), 41)
+  bform <- bf(y | bhaz(tail = "loglinear") ~ x)
+  sdata <- standata(bform, data, brmsfamily("cox"))
+  expect_equal(nrow(sdata$Zbhaz), 41)
+  # the truncation bounds must be inside the knots too
+  data$y <- runif(41, 0.1, 1.9)
+  bform <- bf(
+    y | trunc(ub = 2.5) +
+      bhaz(Boundary.knots = c(0, 2), tail = "loglinear") ~ x
+  )
+  expect_error(
+    suppressWarnings(standata(bform, data, brmsfamily("cox"))),
+    "requires boundary knots that span all observed times and bounds"
+  )
+})
+
 test_that("cox baseline hazard knots are based on event times only", {
   skip_if_not_installed("splines2")
   set.seed(1234)
