@@ -780,7 +780,7 @@ posterior_epred_trunc <- function(prep) {
 # @param ub upper truncation bound
 # @return draws of the truncated mean parameter
 posterior_epred_trunc_gaussian <- function(prep, lb, ub) {
-  # the SD of the response includes the standard errors of addition term 'se'
+  # the SD of the response includes the standard errors given in 'se'
   sigma <- add_sigma_se(prep$dpars$sigma, prep)
   zlb <- (lb - prep$dpars$mu) / sigma
   zub <- (ub - prep$dpars$mu) / sigma
@@ -788,8 +788,7 @@ posterior_epred_trunc_gaussian <- function(prep, lb, ub) {
 }
 
 posterior_epred_trunc_student <- function(prep, lb, ub) {
-  # the scale of the response includes the standard errors of addition term
-  # 'se'
+  # the scale of the response includes the standard errors given in 'se'
   sigma <- add_sigma_se(prep$dpars$sigma, prep)
   zlb <- (lb - prep$dpars$mu) / sigma
   zub <- (ub - prep$dpars$mu) / sigma

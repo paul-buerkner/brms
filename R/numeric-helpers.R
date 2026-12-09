@@ -191,7 +191,7 @@ log_sum_exp <- function(x, y) {
 # The formula (dnorm(a) - dnorm(b)) / (pnorm(b) - pnorm(a)) gives NaN or Inf
 # for bounds far in the tails. This function computes it on the log scale and
 # reflects positive bounds to the lower tail, where pnorm() is accurate
-# @param a, b lower and upper bounds (vectors or matrices of the same size)
+# @param a,b lower and upper bounds (vectors or matrices of the same size)
 # @return the truncated means with the dimensions of 'a'
 trunc_mean_std_normal <- function(a, b) {
   flip <- a > 0

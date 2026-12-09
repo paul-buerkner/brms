@@ -59,7 +59,7 @@ test_that("the log-scale helpers stay exact in the tails", {
   expect_equal(brms:::log_softmax(x), x - 801 - log1p(exp(-1)))
 })
 
-test_that("trunc_mean_std_normal stays finite for bounds in the tails", {
+test_that("trunc_mean_std_normal is accurate for bounds in the tails", {
   trunc_mean <- brms:::trunc_mean_std_normal
   expect_equal(trunc_mean(-1, 2),
                (dnorm(-1) - dnorm(2)) / (pnorm(2) - pnorm(-1)))
