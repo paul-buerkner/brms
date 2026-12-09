@@ -528,22 +528,45 @@ test_that("posterior_epred for truncated cox models conditions on the bounds", {
       }
     }
   }
+})
+
+test_that("truncated cox posterior_epred gives a message and uses 'nnodes'", {
+  skip_if_not_installed("splines2")
+  skip_if_not_installed("statmod")
+  set.seed(1234)
+  ns <- 3
+  basis <- brms:::bhaz_basis_matrix(
+    rexp(50) + 0.2, args = list(df = 5, intercept = TRUE)
+  )
+  lower_knot <- attr(basis, "Boundary.knots")[1]
+  upper_knot <- attr(basis, "Boundary.knots")[2]
+  sbhaz <- matrix(runif(ns * 5), ns, 5)
+  sbhaz <- sbhaz / rowSums(sbhaz)
+  tail <- "loglinear"
+  cbhaz_at <- function(t) {
+    sapply(seq_len(ns), function(s) cbhaz_cox_ref(t, sbhaz[s, ], basis, tail))
+  }
   # an upper truncation bound inside the knots ends the integral there
-  prep$bhaz$horizon <- NULL
-  keep <- 5
-  prep$nobs <- 1
-  prep$dpars$mu <- mu[, keep, drop = FALSE]
-  prep$data <- list(lb = lbs[keep], ub = ubs[keep])
-  prep$bhaz$Jgrbhaz <- 1
-  prep$bhaz$cbhaz_lb <- prep$bhaz$cbhaz_lb[, keep, drop = FALSE]
-  prep$bhaz$cbhaz_ub <- prep$bhaz$cbhaz_ub[, keep, drop = FALSE]
-  epred <- expect_silent(brms:::posterior_epred_trunc(prep))
+  lb <- lower_knot / 2
+  ub <- upper_knot / 2
+  prep <- structure(list(ndraws = ns, nobs = 1), class = "brmsprep")
+  prep$family <- brmsfamily("cox")
+  # the first draw has a high risk
+  prep$dpars <- list(mu = matrix(c(1e3, exp(rnorm(ns - 1))), ns, 1))
+  prep$data <- list(lb = lb, ub = ub)
+  prep$bhaz <- list(
+    basis = basis, sbhaz = list(sbhaz), Jgrbhaz = 1, tail = tail,
+    cbhaz_lb = matrix(cbhaz_at(lb), ns, 1),
+    cbhaz_ub = matrix(cbhaz_at(ub), ns, 1)
+  )
+  expect_silent(epred <- brms:::posterior_epred_trunc(prep))
   # a small number of nodes is less accurate
   prep$bhaz$nnodes <- 2L
   expect_false(isTRUE(all.equal(
     brms:::posterior_epred_trunc(prep), epred, tolerance = 1e-9
   )))
   prep$bhaz$nnodes <- NULL
+  # an infinite upper truncation bound extends the integral after the knots
   prep$data$ub <- Inf
   prep$bhaz$cbhaz_ub <- NULL
   expect_message(
@@ -553,6 +576,6 @@ test_that("posterior_epred for truncated cox models conditions on the bounds", {
   # after the upper boundary knot
   prep$data$lb <- 1.2 * upper_knot
   prep$bhaz$horizon <- 1.1 * upper_knot
-  epred <- expect_silent(brms:::posterior_epred_trunc(prep))
+  expect_silent(epred <- brms:::posterior_epred_trunc(prep))
   expect_equal(epred[, 1], rep(prep$bhaz$horizon, ns))
 })

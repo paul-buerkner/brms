@@ -517,7 +517,7 @@ data_bhaz <- function(bframe, data, data2, prior) {
     out[[paste0("Zcbhaz_", b)]] <- bhaz_basis_matrix(
       values, bhaz$args, integrate = TRUE, basis = bs
     )
-    times <- c(times, values)
+    c(times) <- values
   }
   upper_knot <- attr(bs, "Boundary.knots")[2]
   if (check_tail && any(is.finite(times) & times > upper_knot)) {
