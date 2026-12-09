@@ -970,17 +970,7 @@ latent_oscale_funs <- function(object, family, family_name, bterms, resp,
     Zcbhaz <- bhaz_basis_matrix(y, integrate = TRUE, basis = bhaz$basis)
     bhaz$bhaz <- tcrossprod(sbhaz, Zbhaz)
     bhaz$cbhaz <- tcrossprod(sbhaz, Zcbhaz)
-    if (bhaz$tail != "constant") {
-      # the basis matrices give a constant baseline hazard after the upper
-      # boundary knot, so the other tail rules replace these values
-      upper_knot <- attr(bhaz$basis, "Boundary.knots")[2]
-      for (i in which(y > upper_knot)) {
-        haz_i <- bhaz_at_times(y[i], sbhaz, bhaz$basis, bhaz$tail)
-        bhaz$bhaz[, i] <- haz_i$bhaz
-        bhaz$cbhaz[, i] <- haz_i$cbhaz
-      }
-    }
-    bhaz
+    apply_bhaz_tail(bhaz, y = y)
   }
 
   # projpred passes 'data_oscale' to the response-scale functions only if the
