@@ -44,8 +44,9 @@
 #'   \pkg{brms} integrates the survival function with Gauss-Legendre
 #'   quadrature in each interval between two knots. Argument \code{nnodes},
 #'   passed via \code{...}, sets the number of nodes per interval (default
-#'   \code{32}). If the cumulative hazard exceeds 100, \pkg{brms} uses twice
-#'   as many nodes. The integration requires package \pkg{statmod}.
+#'   \code{32}). If the cumulative hazard over the integral exceeds 100,
+#'   \pkg{brms} uses twice as many nodes. The integration requires package
+#'   \pkg{statmod}.
 #'
 #' @examples
 #' \dontrun{
