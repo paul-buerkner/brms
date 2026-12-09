@@ -859,7 +859,8 @@ prepare_predictions_bhaz <- function(bframe, draws, sdata, ...,
   }
   if (!is.null(nnodes)) {
     nnodes <- as_one_numeric(nnodes)
-    if (!isTRUE(is_wholenumber(nnodes) && nnodes > 0)) {
+    if (!isTRUE(is_wholenumber(nnodes) && nnodes > 0 &&
+                nnodes <= .Machine$integer.max)) {
       stop2("Argument 'nnodes' must be a positive integer.")
     }
     out$nnodes <- as.integer(nnodes)
