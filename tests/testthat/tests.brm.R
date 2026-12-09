@@ -237,6 +237,22 @@ test_that("the stanli backend warns about sampler problems", {
   )
 })
 
+test_that("silent = 2 hides the stanli sampler's notices", {
+  skip_if_no_stanli()
+  set.seed(1234)
+  dat <- data.frame(y = rnorm(20))
+  reject <- stanvar(scode = 'if (Intercept > 0) reject("Intercept is positive");',
+                    block = "model")
+  fit_reject <- function(silent) {
+    capture.output(suppressWarnings(
+      fit <- brm(y ~ 1, dat, backend = "stanli", chains = 1, iter = 300,
+                 seed = 1, silent = silent, stanvars = reject)
+    ))
+  }
+  expect_true(any(grepl("Intercept is positive", fit_reject(1), fixed = TRUE)))
+  expect_length(fit_reject(2), 0)
+})
+
 test_that("log_prob-based methods need no compiler with the stanli backend", {
   skip_if_no_stanli()
   skip_if_not_installed("bridgesampling")
