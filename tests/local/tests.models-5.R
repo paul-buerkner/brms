@@ -159,6 +159,13 @@ test_that("Cox models work correctly", suppressWarnings({
   epred <- posterior_epred(fit1, ndraws = 10, horizon = 2)
   expect_equal(dim(epred), c(10, nrow(d1)))
   expect_range(epred, 0, 2)
+  # arguments of the baseline hazard are passed via '...'
+  prep <- prepare_predictions(fit1, ndraws = 10, tail = "loglinear",
+                              nnodes = 4)
+  expect_equal(prep$bhaz$tail, "loglinear")
+  expect_equal(prep$bhaz$nnodes, 4L)
+  expect_message(posterior_epred(fit1, ndraws = 10),
+                 "extrapolate the baseline hazard")
 
   fit2 <- brm(eventtime | cens(1 - status) + bhaz(gr = g) ~ 1 + trt,
               data = d1, family = brmsfamily("cox"), refresh = 0)

@@ -92,4 +92,10 @@ New levels can be sampled in multiple ways, which can be controlled
 via argument \code{sample_new_levels}. Both of these arguments are
 documented in \code{\link{prepare_predictions}} along with several
 other useful arguments to control specific aspects of the predictions.
+
+For family \code{cox}, argument \code{tail}, passed via
+  \code{...}, replaces the rule of \code{\link[brms:addition-terms]{bhaz}}
+  after the upper boundary knot of the baseline hazard. For observations
+  after this knot, a \code{tail} that differs from the rule of the fitted
+  model gives a log-likelihood that the model fit did not use.
 }

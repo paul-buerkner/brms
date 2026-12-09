@@ -175,16 +175,7 @@ prepare_predictions.brmsframe <- function(x, draws, sdata, ...) {
   }
   if (is_cox(x$family)) {
     # prepare baseline hazard functions for the Cox model
-    if (is.mixfamily(x$family)) {
-      mu_pars <- str_subset(names(x$dpars), "^mu[[:digit:]]+")
-      for (mu in mu_pars) {
-        out$bhaz[[mu]] <- prepare_predictions_bhaz(
-          x$dpars[[mu]], draws, sdata, ...
-        )
-      }
-    } else {
-      out$bhaz <- prepare_predictions_bhaz(x$dpars$mu, draws, sdata, ...)
-    }
+    out$bhaz <- prepare_predictions_bhaz(x$dpars$mu, draws, sdata, ...)
   }
   # response category names for categorical and ordinal models
   out$cats <- get_cats(x)
@@ -867,10 +858,11 @@ prepare_predictions_bhaz <- function(bframe, draws, sdata, ...,
     }
   }
   if (!is.null(nnodes)) {
-    out$nnodes <- as_one_integer(nnodes)
-    if (!isTRUE(out$nnodes > 0)) {
+    nnodes <- as_one_numeric(nnodes)
+    if (!isTRUE(is_wholenumber(nnodes) && nnodes > 0)) {
       stop2("Argument 'nnodes' must be a positive integer.")
     }
+    out$nnodes <- as.integer(nnodes)
   }
   bhaz_info <- family_info(bframe, "bhaz")
   # 'posterior_epred' gives a message about the extrapolation of the spline
@@ -979,9 +971,6 @@ pseudo_prep_for_mixture <- function(prep, comp, draw_ids = NULL) {
   }
   if (is_ordinal(out$family)) {
     out$thres <- prep$thres[[paste0("mu", comp)]]
-  }
-  if (is_cox(out$family)) {
-    out$bhaz <- prep$bhaz[[paste0("mu", comp)]]
   }
   # weighting should happen after computing the mixture
   out$data$weights <- NULL

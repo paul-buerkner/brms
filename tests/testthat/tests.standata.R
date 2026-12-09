@@ -1049,7 +1049,7 @@ test_that("standata of cox models checks the tail rule against the knots", {
   bform <- bf(y | bhaz(Boundary.knots = c(0, 2), tail = "loglinear") ~ x)
   expect_error(
     suppressWarnings(standata(bform, data, brmsfamily("cox"))),
-    "requires boundary knots that span all observed times"
+    "must be 'constant' if observed times are after the upper boundary knot"
   )
   bform <- bf(y | bhaz(Boundary.knots = c(0, 2)) ~ x)
   sdata <- suppressWarnings(standata(bform, data, brmsfamily("cox")))

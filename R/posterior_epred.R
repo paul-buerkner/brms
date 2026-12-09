@@ -521,15 +521,7 @@ posterior_epred_cox <- function(prep) {
   lower_knot <- attr(basis, "Boundary.knots")[1]
   upper_knot <- attr(basis, "Boundary.knots")[2]
   horizon <- prep$bhaz$horizon %||% Inf
-  if (horizon > upper_knot &&
-      !(isTRUE(prep$bhaz$user_knots) && !is.null(prep$bhaz$horizon))) {
-    message(
-      "The mean event times extrapolate the baseline hazard after the ",
-      "upper boundary knot (", format(upper_knot, digits = 4), ") with ",
-      "tail = '", prep$bhaz$tail, "'. Set argument 'horizon' to this knot ",
-      "or below to avoid the extrapolation."
-    )
-  }
+  message_extrapolation_cox(prep, to = horizon)
   nnodes <- prep$bhaz$nnodes %||% 32L
   # the survival function is one before the lower boundary knot
   lower <- min(lower_knot, horizon)
@@ -568,6 +560,25 @@ posterior_epred_cox <- function(prep) {
     }
   }
   out
+}
+
+# message if 'posterior_epred' of cox models integrates the survival
+# function after the upper boundary knot, unless the user set both the
+# boundary knots and 'horizon'
+# @param to upper limits of the integrals
+message_extrapolation_cox <- function(prep, to) {
+  upper_knot <- attr(prep$bhaz$basis, "Boundary.knots")[2]
+  user_set <- isTRUE(prep$bhaz$user_knots) && !is.null(prep$bhaz$horizon)
+  if (!user_set && any(to > upper_knot, na.rm = TRUE)) {
+    message(
+      "The mean event times extrapolate the baseline hazard after the ",
+      "upper boundary knot (", format(upper_knot, digits = 4), ") with ",
+      "tail = '", prep$bhaz$tail, "'. To avoid this message, set argument ",
+      "'horizon' to this knot or below, or set both 'Boundary.knots' in ",
+      "'bhaz' and 'horizon'."
+    )
+  }
+  invisible(NULL)
 }
 
 # nodes and weights of Gauss-Legendre quadrature between 'lower' and 'upper'
