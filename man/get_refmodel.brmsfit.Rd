@@ -111,11 +111,13 @@ The \code{extract_model_data} function used internally by
   response-scale predictions (for example of
   \code{\link[projpred:proj_linpred]{proj_linpred}}) are relative hazards.
   The response-scale performance statistics other than the ELPD, MLPD, and
-  GMPD compare the response values with these relative hazards. In
-  \eqn{K}-fold cross-validation, a held-out time can be outside the
-  boundary knots of the baseline hazard of its fold. The baseline hazard is
-  zero before the lower boundary knot, and it follows argument \code{tail}
-  of \code{bhaz} after the upper boundary knot.
+  GMPD compare the response values with these relative hazards. The time
+  of a new observation, for example of a held-out observation in
+  \eqn{K}-fold cross-validation, can be outside the boundary knots of the
+  baseline hazard. The baseline hazard is zero before the lower boundary
+  knot, so an event there has a log-likelihood of \code{-Inf}. After the
+  upper boundary knot, the baseline hazard follows argument \code{tail} of
+  \code{bhaz}.
 
   With \code{latent = FALSE}, \pkg{projpred} ignores the addition terms
   \code{se}, \code{mi} (with argument \code{sdy}), \code{trunc},

@@ -72,11 +72,13 @@
 #'   response-scale predictions (for example of
 #'   \code{\link[projpred:proj_linpred]{proj_linpred}}) are relative hazards.
 #'   The response-scale performance statistics other than the ELPD, MLPD, and
-#'   GMPD compare the response values with these relative hazards. In
-#'   \eqn{K}-fold cross-validation, a held-out time can be outside the
-#'   boundary knots of the baseline hazard of its fold. The baseline hazard is
-#'   zero before the lower boundary knot, and it follows argument \code{tail}
-#'   of \code{bhaz} after the upper boundary knot.
+#'   GMPD compare the response values with these relative hazards. The time
+#'   of a new observation, for example of a held-out observation in
+#'   \eqn{K}-fold cross-validation, can be outside the boundary knots of the
+#'   baseline hazard. The baseline hazard is zero before the lower boundary
+#'   knot, so an event there has a log-likelihood of \code{-Inf}. After the
+#'   upper boundary knot, the baseline hazard follows argument \code{tail} of
+#'   \code{bhaz}.
 #'
 #'   With \code{latent = FALSE}, \pkg{projpred} ignores the addition terms
 #'   \code{se}, \code{mi} (with argument \code{sdy}), \code{trunc},
@@ -849,8 +851,8 @@ latent_oscale_funs <- function(object, family, family_name, bterms, resp,
   bhaz_prep <- NULL
   if (is_cox(family)) {
     # the functions compute the baseline hazard for the draws and the
-    # observations of each call from its spline coefficients, its basis and
-    # its tail rule
+    # observations of each call from the spline coefficients, the basis and
+    # the tail rule of the fit
     bhaz_prep <- prep$bhaz[c("sbhaz", "basis", "tail")]
     prep$bhaz <- NULL
   }
@@ -1051,9 +1053,8 @@ latent_oscale_funs <- function(object, family, family_name, bterms, resp,
   out <- nlist(latent_ilink, latent_ll_oscale, latent_ppd_oscale)
   # check for the feature instead of a version number, so that development
   # versions of projpred with 'latent_epred' also work
-  # the functions of Cox models have no 'latent_epred', because the mean
-  # event times depend on the baseline hazard after the upper boundary knot,
-  # so projpred uses the output of 'latent_ilink' for these models
+  # the functions of Cox models have no 'latent_epred', so projpred uses the
+  # output of 'latent_ilink' for these models
   if (!is_cox(family) &&
       "latent_epred" %in% names(formals(projpred::extend_family))) {
     posterior_epred_fun <- paste0("posterior_epred_", prep$family$family)

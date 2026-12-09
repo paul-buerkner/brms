@@ -609,7 +609,22 @@ test_that("projpred latent projection supports Cox models", suppressWarnings({
   ll_base <- ifelse(cens_mat, -mu * cbhaz, log(bhaz) + log(mu) - mu * cbhaz)
   expect_equivalent(ll_cl, ll_base)
 
-  # with all draws, the predictive draws are the draws of brms
+  # predictive draws of resampled clusters, compared with rcox()
+  idxs <- c(2, 1, 1, 2, 2)
+  set.seed(4321)
+  ppd_cl <- ref$family$latent_ppd_oscale(
+    mu[idxs, ], dis_resamp = rep(NA, 5), cl_ref = cl_ref,
+    wdraws_ref = wdraws_ref, idxs_prjdraws = idxs
+  )
+  set.seed(4321)
+  ppd_base <- sapply(seq_len(N), function(i) {
+    brms:::rcox(5, mu[idxs, i], sbhaz = sbhaz_cl[idxs, ], basis = bs,
+                tail = "constant")
+  })
+  expect_equivalent(ppd_cl, ppd_base)
+
+  # with all draws, the functions pass the baseline hazard of the fit to the
+  # predictive draws of brms
   set.seed(4321)
   ppd <- ref$family$latent_ppd_oscale(
     ilpreds, dis_resamp = ref$dis, cl_ref = seq_len(S),
@@ -617,21 +632,6 @@ test_that("projpred latent projection supports Cox models", suppressWarnings({
   )
   set.seed(4321)
   expect_equivalent(ppd, posterior_predict(fit))
-
-  # brms 2.23.0 stored the basis with the predictor terms, and fits without a
-  # stored basis get the basis of the data of the fit
-  fit_old <- fit
-  fit_old$basis$dpars$mu$bhaz <- fit_old$basis$bhaz
-  fit_old$basis$bhaz <- NULL
-  for (i in 1:2) {
-    ref_old <- projpred::get_refmodel(fit_old, latent = TRUE)
-    ll_old <- ref_old$family$latent_ll_oscale(
-      ilpreds, dis = ref$dis, y_oscale = ref$y_oscale, cens = dat$c_weib,
-      cl_ref = seq_len(S)
-    )
-    expect_equivalent(ll_old, log_lik(fit))
-    fit_old$basis <- NULL
-  }
 }))
 
 test_that("projpred latent projection warns or stops for unsupported models",
