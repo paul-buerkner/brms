@@ -568,19 +568,15 @@ test_that("projpred latent projection supports Cox models", suppressWarnings({
   fit <- brm(y_weib | cens(c_weib) ~ x1 + x2 + x3, data = dat,
              family = cox(), refresh = 0)
   S <- ndraws(fit)
-  warns <- capture_warnings(ref <- projpred::get_refmodel(fit, latent = TRUE))
-  expect_false(any(grepl("not yet implemented in brms", warns)))
-  # brms has no expected values of Cox models
+  w <- capture_warnings(projpred::get_refmodel(fit, latent = TRUE))
+  expect_false(any(grepl("not yet implemented in brms", w, fixed = TRUE)))
+  ref <- check_latent_oscale(fit, cens = dat$c_weib)$ref
+  # projpred does not get the mean event times of Cox models
   expect_null(ref$family$latent_epred)
 
-  # with all draws, the functions give the brms results, also for a subset of
-  # the observations in another order
+  # the functions also give the brms results for a subset of the observations
+  # in another order
   ilpreds <- posterior_linpred(fit, transform = TRUE)
-  ll <- ref$family$latent_ll_oscale(
-    ilpreds, dis = ref$dis, y_oscale = ref$y_oscale, cens = dat$c_weib,
-    cl_ref = seq_len(S)
-  )
-  expect_equivalent(ll, log_lik(fit))
   idx <- c(17, 3, 50)
   ll_sub <- ref$family$latent_ll_oscale(
     ilpreds[, idx], dis = ref$dis, y_oscale = ref$y_oscale[idx],
@@ -613,22 +609,29 @@ test_that("projpred latent projection supports Cox models", suppressWarnings({
   ll_base <- ifelse(cens_mat, -mu * cbhaz, log(bhaz) + log(mu) - mu * cbhaz)
   expect_equivalent(ll_cl, ll_base)
 
+  # with all draws, the predictive draws are the draws of brms
+  set.seed(4321)
+  ppd <- ref$family$latent_ppd_oscale(
+    ilpreds, dis_resamp = ref$dis, cl_ref = seq_len(S),
+    idxs_prjdraws = seq_len(S)
+  )
+  set.seed(4321)
+  expect_equivalent(ppd, posterior_predict(fit))
+
   # brms 2.23.0 stored the basis with the predictor terms, and fits without a
   # stored basis get the basis of the data of the fit
   fit_old <- fit
   fit_old$basis$dpars$mu$bhaz <- fit_old$basis$bhaz
   fit_old$basis$bhaz <- NULL
-  bterms <- brmsterms(formula(fit))
-  expect_equal(brms:::latent_bhaz_basis(fit_old, bterms, resp = NULL), bs)
-  fit_old$basis <- NULL
-  expect_equal(brms:::latent_bhaz_basis(fit_old, bterms, resp = NULL), bs)
-
-  vs <- projpred::varsel(ref, nterms_max = 2, verbose = FALSE)
-  smry <- summary(vs, stats = "elpd")$perf_sub
-  expect_true(all(is.finite(smry$elpd)))
-  # brms has no predictive draws of Cox models
-  prj <- projpred::project(ref, predictor_terms = "x1", nclusters = 5)
-  expect_error(projpred::proj_predict(prj), "family 'cox'")
+  for (i in 1:2) {
+    ref_old <- projpred::get_refmodel(fit_old, latent = TRUE)
+    ll_old <- ref_old$family$latent_ll_oscale(
+      ilpreds, dis = ref$dis, y_oscale = ref$y_oscale, cens = dat$c_weib,
+      cl_ref = seq_len(S)
+    )
+    expect_equivalent(ll_old, log_lik(fit))
+    fit_old$basis <- NULL
+  }
 }))
 
 test_that("projpred latent projection warns or stops for unsupported models",

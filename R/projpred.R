@@ -57,26 +57,26 @@
 #'   These functions support the addition terms \code{cens} (except interval
 #'   censoring), \code{trunc} (with the same bounds for all observations; not
 #'   for the \code{cox}, beta-binomial, and zero-inflated families), and
-#'   \code{trials}. For \code{cox} models, the baseline hazard must be the
-#'   same for all observations (no argument \code{gr} in \code{bhaz}).
-#'   \pkg{brms} has no predictive draws of \code{cox} models, so
-#'   \code{\link[projpred:proj_predict]{proj_predict}} gives an error.
-#'   \pkg{brms} also has no expected values of \code{cox} models, so the
-#'   response-scale predictions (for example of
-#'   \code{\link[projpred:proj_linpred]{proj_linpred}}) are relative hazards,
-#'   and the response-scale performance statistics other than the ELPD, MLPD,
-#'   and GMPD compare the response values with these relative hazards. In
-#'   \eqn{K}-fold cross-validation, the baseline hazard of a fold is not
-#'   defined for times above the times of its training data, so the
-#'   log-likelihood values of such held-out observations can be invalid. For
-#'   \code{binomial} models with one trial per observation and without
-#'   \code{cens} and \code{trunc}, and for \code{poisson} and \code{bernoulli}
-#'   models without addition terms, \pkg{projpred} defines the functions
-#'   instead. For other families and addition terms, \pkg{brms} gives a
-#'   warning, and the response-scale results are \code{NA} or not valid. For
-#'   \code{binomial} models, it gives an error instead, unless the user passes
-#'   all of \code{latent_ilink}, \code{latent_ll_oscale}, and
+#'   \code{trials}. For \code{binomial} models with one trial per observation
+#'   and without \code{cens} and \code{trunc}, and for \code{poisson} and
+#'   \code{bernoulli} models without addition terms, \pkg{projpred} defines
+#'   the functions instead. For other families and addition terms, \pkg{brms}
+#'   gives a warning, and the response-scale results are \code{NA} or not
+#'   valid. For \code{binomial} models, it gives an error instead, unless the
+#'   user passes all of \code{latent_ilink}, \code{latent_ll_oscale}, and
 #'   \code{latent_ppd_oscale}.
+#'
+#'   For \code{cox} models, the baseline hazard must be the same for all
+#'   observations (no argument \code{gr} in \code{bhaz}). \pkg{projpred} does
+#'   not get the mean event times of \code{cox} models. Thus the
+#'   response-scale predictions (for example of
+#'   \code{\link[projpred:proj_linpred]{proj_linpred}}) are relative hazards.
+#'   The response-scale performance statistics other than the ELPD, MLPD, and
+#'   GMPD compare the response values with these relative hazards. In
+#'   \eqn{K}-fold cross-validation, a held-out time can be outside the
+#'   boundary knots of the baseline hazard of its fold. The baseline hazard is
+#'   zero before the lower boundary knot, and it follows argument \code{tail}
+#'   of \code{bhaz} after the upper boundary knot.
 #'
 #'   With \code{latent = FALSE}, \pkg{projpred} ignores the addition terms
 #'   \code{se}, \code{mi} (with argument \code{sdy}), \code{trunc},
@@ -586,9 +586,8 @@ latent_ilink_cumulative <- function(object, family, bterms, resp) {
 # replaced by the (projected) predictions. A family can be added here if these
 # functions use only `mu`, dpars that are not predicted, and the data elements
 # set in latent_oscale_funs() (`Y`, `cens`, `lb`, `ub`, and `trials`). The
-# functions of Cox models also use the baseline hazard at the response values
-# (see latent_bhaz_basis()). brms has no predictive draws and no expected
-# values of Cox models.
+# functions of Cox models also use the spline coefficients, the basis, and the
+# tail rule of the baseline hazard (see latent_oscale_funs()).
 # Element `dis` names a dpar that is the SD of the latent Gaussian distribution
 # if the link is the identity (see latent_dis_dpar()).
 # Element `trials` is TRUE if the functions use the numbers of trials. If
@@ -798,31 +797,6 @@ projpred_has_oscale_funs <- function(family) {
   !is_try_error(ll) && isTRUE(is.finite(ll[1]))
 }
 
-# The M-spline basis of the baseline hazard of a Cox model, which the fit stores
-# for predictions with new data (see frame_basis_bhaz()). The response-scale
-# functions of the latent projection evaluate it at the response values.
-#
-# @param object, bterms, resp See latent_ilink_cumulative().
-#
-# @return An object of class 'MSpline' (package splines2).
-latent_bhaz_basis <- function(object, bterms, resp) {
-  basis <- object$basis
-  if (!is.null(resp)) {
-    basis <- basis$resps[[resp]]
-  }
-  # models fitted with brms 2.23.0 stored the basis with the predictor terms
-  out <- basis$bhaz$basis_matrix %||% basis$dpars$mu$bhaz$basis_matrix
-  if (is.null(out)) {
-    # a safeguard for fits without a stored basis: as in data_bhaz(), compute
-    # the basis from the data of the fit, with the defaults of its brms version
-    old_opts <- options(.brmsfit_version = object$version$brms)
-    on.exit(options(old_opts))
-    args <- family_info(bterms, "bhaz")$args
-    out <- bhaz_basis(bterms, data = object$data, args = args)
-  }
-  out
-}
-
 # Construct the functions required for response-scale analyses with the latent
 # projection for the families in latent_oscale_families().
 #
@@ -872,15 +846,12 @@ latent_oscale_funs <- function(object, family, family_name, bterms, resp,
   }
 
   prep <- prepare_predictions(object, resp = resp)
-  sbhaz <- NULL
-  bhaz_bs <- NULL
+  bhaz_prep <- NULL
   if (is_cox(family)) {
-    # the functions compute the baseline hazard at the response values of the
-    # observations of each call from the draws of the coefficients of its basis
-    sbhaz <- as.matrix(
-      object, variable = paste0("^sbhaz", usc(resp), "\\["), regex = TRUE
-    )
-    bhaz_bs <- latent_bhaz_basis(object, bterms = bterms, resp = resp)
+    # the functions compute the baseline hazard for the draws and the
+    # observations of each call from its spline coefficients, its basis and
+    # its tail rule
+    bhaz_prep <- prep$bhaz[c("sbhaz", "basis", "tail")]
     prep$bhaz <- NULL
   }
   # Free up some memory (keeping `object` would lead to unnecessary memory
@@ -936,11 +907,6 @@ latent_oscale_funs <- function(object, family, family_name, bterms, resp,
   pp_fun <- paste0("posterior_predict_", prep$family$fun)
   pp_fun <- get(pp_fun, asNamespace("brms"))
 
-  # cl_agg() is slow and not needed if each draw is its own cluster
-  is_clustered <- function(cl_ref) {
-    !identical(as.integer(cl_ref), seq_len(prep$ndraws))
-  }
-
   # prepare a brmsprep object for (projected) predictions 'ilpreds'
   latent_prep <- function(ilpreds, dis, cl_ref, wdraws_ref, idxs = NULL,
                           data_oscale = NULL) {
@@ -953,7 +919,8 @@ latent_oscale_funs <- function(object, family, family_name, bterms, resp,
       # 'ilpreds' are 'trials * mu' (see latent_ilink() below)
       out$dpars$mu <- ilpreds / rep(trials_obs, each = nrow(ilpreds))
     }
-    is_cl <- is_clustered(cl_ref)
+    # cl_agg() is slow and not needed if each draw is its own cluster
+    is_cl <- !identical(as.integer(cl_ref), seq_len(prep$ndraws))
     for (dp in names(aux_draws)) {
       draws <- aux_draws[[dp]]
       if (is_cl) {
@@ -976,19 +943,42 @@ latent_oscale_funs <- function(object, family, family_name, bterms, resp,
     if (!is.null(trials_obs)) {
       out$data$trials <- rep_len(trials_obs, out$nobs)
     }
+    if (!is.null(bhaz_prep)) {
+      # the baseline hazard in the format of prepare_predictions_bhaz()
+      sbhaz <- bhaz_prep$sbhaz[[1]]
+      if (is_cl) {
+        sbhaz <- projpred::cl_agg(sbhaz, cl = cl_ref, wdraws = wdraws_ref)
+      }
+      if (!is.null(idxs)) {
+        sbhaz <- sbhaz[idxs, , drop = FALSE]
+      }
+      out$bhaz <- list(
+        sbhaz = list(sbhaz), basis = bhaz_prep$basis, tail = bhaz_prep$tail,
+        Jgrbhaz = rep(1L, out$nobs)
+      )
+    }
     out
   }
 
-  # the baseline hazard and the cumulative baseline hazard of Cox models at
-  # the times 'y', in the format of prepare_predictions_bhaz()
-  latent_bhaz <- function(y, cl_ref, wdraws_ref) {
-    draws <- sbhaz
-    if (is_clustered(cl_ref)) {
-      draws <- projpred::cl_agg(draws, cl = cl_ref, wdraws = wdraws_ref)
+  # add the baseline hazard and the cumulative baseline hazard at the times
+  # 'y' to element 'bhaz' of a brmsprep object of a Cox model
+  latent_bhaz_at <- function(bhaz, y) {
+    sbhaz <- bhaz$sbhaz[[1]]
+    Zbhaz <- bhaz_basis_matrix(y, basis = bhaz$basis)
+    Zcbhaz <- bhaz_basis_matrix(y, integrate = TRUE, basis = bhaz$basis)
+    bhaz$bhaz <- tcrossprod(sbhaz, Zbhaz)
+    bhaz$cbhaz <- tcrossprod(sbhaz, Zcbhaz)
+    if (bhaz$tail != "constant") {
+      # the basis matrices give a constant baseline hazard after the upper
+      # boundary knot, so the other tail rules replace these values
+      upper_knot <- attr(bhaz$basis, "Boundary.knots")[2]
+      for (i in which(y > upper_knot)) {
+        haz_i <- bhaz_at_times(y[i], sbhaz, bhaz$basis, bhaz$tail)
+        bhaz$bhaz[, i] <- haz_i$bhaz
+        bhaz$cbhaz[, i] <- haz_i$cbhaz
+      }
     }
-    Zbhaz <- bhaz_basis_matrix(y, basis = bhaz_bs)
-    Zcbhaz <- bhaz_basis_matrix(y, integrate = TRUE, basis = bhaz_bs)
-    list(bhaz = tcrossprod(draws, Zbhaz), cbhaz = tcrossprod(draws, Zcbhaz))
+    bhaz
   }
 
   # projpred passes 'data_oscale' to the response-scale functions only if the
@@ -1014,10 +1004,8 @@ latent_oscale_funs <- function(object, family, family_name, bterms, resp,
       data_oscale = data_oscale
     )
     prep_ll$data$Y <- y_oscale
-    if (!is.null(sbhaz)) {
-      prep_ll$bhaz <- latent_bhaz(
-        y_oscale, cl_ref = cl_ref, wdraws_ref = wdraws_ref
-      )
+    if (!is.null(bhaz_prep)) {
+      prep_ll$bhaz <- latent_bhaz_at(prep_ll$bhaz, y = y_oscale)
     }
     if (!is.null(cens)) {
       prep_ll$data$cens <- prepare_cens(cens)
@@ -1062,8 +1050,10 @@ latent_oscale_funs <- function(object, family, family_name, bterms, resp,
   }
   out <- nlist(latent_ilink, latent_ll_oscale, latent_ppd_oscale)
   # check for the feature instead of a version number, so that development
-  # versions of projpred with 'latent_epred' also work (brms has no expected
-  # values of Cox models, so projpred uses the output of 'latent_ilink')
+  # versions of projpred with 'latent_epred' also work
+  # the functions of Cox models have no 'latent_epred', because the mean
+  # event times depend on the baseline hazard after the upper boundary knot,
+  # so projpred uses the output of 'latent_ilink' for these models
   if (!is_cox(family) &&
       "latent_epred" %in% names(formals(projpred::extend_family))) {
     posterior_epred_fun <- paste0("posterior_epred_", prep$family$family)

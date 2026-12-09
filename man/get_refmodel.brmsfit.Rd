@@ -96,26 +96,26 @@ The \code{extract_model_data} function used internally by
   These functions support the addition terms \code{cens} (except interval
   censoring), \code{trunc} (with the same bounds for all observations; not
   for the \code{cox}, beta-binomial, and zero-inflated families), and
-  \code{trials}. For \code{cox} models, the baseline hazard must be the
-  same for all observations (no argument \code{gr} in \code{bhaz}).
-  \pkg{brms} has no predictive draws of \code{cox} models, so
-  \code{\link[projpred:proj_predict]{proj_predict}} gives an error.
-  \pkg{brms} also has no expected values of \code{cox} models, so the
-  response-scale predictions (for example of
-  \code{\link[projpred:proj_linpred]{proj_linpred}}) are relative hazards,
-  and the response-scale performance statistics other than the ELPD, MLPD,
-  and GMPD compare the response values with these relative hazards. In
-  \eqn{K}-fold cross-validation, the baseline hazard of a fold is not
-  defined for times above the times of its training data, so the
-  log-likelihood values of such held-out observations can be invalid. For
-  \code{binomial} models with one trial per observation and without
-  \code{cens} and \code{trunc}, and for \code{poisson} and \code{bernoulli}
-  models without addition terms, \pkg{projpred} defines the functions
-  instead. For other families and addition terms, \pkg{brms} gives a
-  warning, and the response-scale results are \code{NA} or not valid. For
-  \code{binomial} models, it gives an error instead, unless the user passes
-  all of \code{latent_ilink}, \code{latent_ll_oscale}, and
+  \code{trials}. For \code{binomial} models with one trial per observation
+  and without \code{cens} and \code{trunc}, and for \code{poisson} and
+  \code{bernoulli} models without addition terms, \pkg{projpred} defines
+  the functions instead. For other families and addition terms, \pkg{brms}
+  gives a warning, and the response-scale results are \code{NA} or not
+  valid. For \code{binomial} models, it gives an error instead, unless the
+  user passes all of \code{latent_ilink}, \code{latent_ll_oscale}, and
   \code{latent_ppd_oscale}.
+
+  For \code{cox} models, the baseline hazard must be the same for all
+  observations (no argument \code{gr} in \code{bhaz}). \pkg{projpred} does
+  not get the mean event times of \code{cox} models. Thus the
+  response-scale predictions (for example of
+  \code{\link[projpred:proj_linpred]{proj_linpred}}) are relative hazards.
+  The response-scale performance statistics other than the ELPD, MLPD, and
+  GMPD compare the response values with these relative hazards. In
+  \eqn{K}-fold cross-validation, a held-out time can be outside the
+  boundary knots of the baseline hazard of its fold. The baseline hazard is
+  zero before the lower boundary knot, and it follows argument \code{tail}
+  of \code{bhaz} after the upper boundary knot.
 
   With \code{latent = FALSE}, \pkg{projpred} ignores the addition terms
   \code{se}, \code{mi} (with argument \code{sdy}), \code{trunc},
