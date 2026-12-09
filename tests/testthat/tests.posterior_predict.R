@@ -786,3 +786,32 @@ test_that("non-random posterior_predict outputs are not rounded", {
     dpois(2, 3) / (ppois(6, 3) - ppois(1, 3))
   )
 })
+
+test_that("multivariate cox models select the draws of sbhaz by response", {
+  skip_if_not_installed("splines2")
+  set.seed(1234)
+  data <- data.frame(y = rexp(20), y2 = rexp(20), x = rnorm(20))
+  # the name of the first response is the start of the name of the second
+  bform <- bf(y ~ x, family = brmsfamily("cox")) +
+    bf(y2 ~ x, family = brmsfamily("cox")) + set_rescor(FALSE)
+  sdata <- standata(bform, data)
+  bframe <- brms:::brmsframe(bform, data = data)
+  K <- sdata$Kbhaz_y
+  sbhaz <- list(y = matrix(runif(2 * K), 2), y2 = matrix(runif(2 * K), 2))
+  draws <- cbind(sbhaz$y, sbhaz$y2)
+  colnames(draws) <- c(
+    paste0("sbhaz_y[", 1:K, "]"), paste0("sbhaz_y2[", 1:K, "]")
+  )
+  draws <- posterior::as_draws_matrix(draws)
+  for (resp in c("y", "y2")) {
+    prep <- brms:::prepare_predictions_bhaz(
+      bframe$terms[[resp]]$dpars$mu, draws, sdata
+    )
+    expect_equivalent(
+      prep$bhaz, tcrossprod(sbhaz[[resp]], sdata[[paste0("Zbhaz_", resp)]])
+    )
+    expect_equivalent(
+      prep$cbhaz, tcrossprod(sbhaz[[resp]], sdata[[paste0("Zcbhaz_", resp)]])
+    )
+  }
+})
