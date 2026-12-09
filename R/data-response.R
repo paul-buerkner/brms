@@ -479,6 +479,13 @@ data_bhaz <- function(bframe, data, data2, prior) {
     # define the basis (and its knots) here; on the newdata path, the stored
     # basis is passed in via 'brmsframe' and only evaluated below
     bs <- bhaz_basis(bframe, data, args = bhaz$args)
+    upper_knot <- attr(bs, "Boundary.knots")[2]
+    tail <- bhaz$tail %||% "constant"
+    if (tail != "constant" && any(y > upper_knot, na.rm = TRUE)) {
+      # the Stan code uses a constant baseline hazard after this knot
+      stop2("Argument 'tail = \"", tail, "\"' of 'bhaz' requires boundary ",
+            "knots that span all observed times.")
+    }
   }
   out$Zbhaz <- bhaz_basis_matrix(y, bhaz$args, basis = bs)
   out$Zcbhaz <- bhaz_basis_matrix(y, bhaz$args, integrate = TRUE, basis = bs)
