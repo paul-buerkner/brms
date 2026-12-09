@@ -949,8 +949,8 @@ prepare_predictions_bhaz <- function(bframe, draws, sdata, ...,
 # the upper boundary knot
 # the basis matrices give a constant baseline hazard after this knot, so the
 # other tail rules replace these values
-# @param bhaz list with the elements 'sbhaz', 'Jgrbhaz', 'basis', 'tail',
-#   'bhaz' and 'cbhaz' of 'prepare_predictions_bhaz'
+# @param bhaz list in the format of the output of 'prepare_predictions_bhaz'
+#   with the elements 'sbhaz', 'Jgrbhaz', 'basis', 'tail', 'bhaz' and 'cbhaz'
 # @param y vector of times with one value per observation
 # @return 'bhaz' with new values of 'bhaz' and 'cbhaz' at these times
 apply_bhaz_tail <- function(bhaz, y) {
