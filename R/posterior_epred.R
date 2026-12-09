@@ -589,7 +589,7 @@ message_extrapolation_cox <- function(prep, to) {
 # @param basis M-spline basis matrix of the baseline hazard
 # @param nnodes number of nodes per panel
 # @return a list with elements 't' and 'w'
-quad_nodes_cox <- function(lower, upper, basis, nnodes = 64) {
+quad_nodes_cox <- function(lower, upper, basis, nnodes) {
   require_package("statmod")
   rule <- statmod::gauss.quad(nnodes, kind = "legendre")
   u <- (rule$nodes + 1) / 2
