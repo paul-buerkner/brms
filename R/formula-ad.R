@@ -46,14 +46,9 @@
 #' @param df Degrees of freedom of baseline hazard splines for Cox models
 #'   (see 'Details').
 #' @param tail Rule for the baseline hazard of Cox models after the upper
-#'   boundary knot of its spline. Post-processing methods use this rule. With
-#'   \code{"constant"} (the default), the baseline hazard stays at its value at
-#'   this knot. With \code{"loglinear"}, the log cumulative baseline hazard is
-#'   linear in log time with the slope at this knot, as in a Weibull model.
-#'   For observed times and bounds after the upper boundary knot, the model
-#'   fit uses a constant baseline hazard. For this reason, \code{"loglinear"}
-#'   requires boundary knots that span all observed times, truncation bounds
-#'   and right ends of interval censoring, as the default knots do.
+#'   boundary knot of its spline: \code{"constant"} (the default) or
+#'   \code{"loglinear"} (see 'Details'). Post-processing methods use this
+#'   rule.
 #' @param ... For \code{resp_vreal}, vectors of real values.
 #'   For \code{resp_vint}, vectors of integer values. In Stan,
 #'   these variables will be named \code{vreal1}, \code{vreal2}, ...,
@@ -81,6 +76,16 @@
 #'   quantiles of both event and censoring times, which is generally not
 #'   recommended. For backwards compatibility, models fitted with those older
 #'   versions keep their knots and boundary knots in post-processing.
+#'
+#'   For Cox models, argument \code{tail} of \code{bhaz} sets the baseline
+#'   hazard after the upper boundary knot of its spline. With
+#'   \code{"constant"}, the baseline hazard stays at its value at this knot.
+#'   With \code{"loglinear"}, the log cumulative baseline hazard is linear in
+#'   log time with the slope at this knot, as in a Weibull model. For observed
+#'   times and bounds after the upper boundary knot, the model fit uses a
+#'   constant baseline hazard. For this reason, \code{"loglinear"} requires
+#'   boundary knots that span all observed times, truncation bounds and right
+#'   ends of interval censoring, as the default knots do.
 #'
 #' @seealso
 #'   \code{\link{brm}},
