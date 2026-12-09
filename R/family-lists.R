@@ -48,6 +48,25 @@
   )
 }
 
+.family_split_student <- function() {
+  list(
+    links = c("identity", "log", "inverse", "softplus", "squareplus",
+              "logit", "probit", "probit_approx", "cloglog", "cauchit", "softit"),
+    dpars = c("mu", "sigma", "alpha", "nu"), type = "real",
+    ybounds = c(-Inf, Inf), closed = c(NA, NA),
+    ad = c("weights", "subset", "cens", "trunc", "mi", "index"),
+    include = c("fun_logm1.stan", "fun_split_student.stan"),
+    prior = function(dpar, link = "identity", ...) {
+      # alpha is the log of the scale ratio and so on a smaller scale
+      # than alpha of the skew_normal family
+      if (dpar == "alpha" && link == "identity") {
+        return("normal(0, 1)")
+      }
+      NULL
+    }
+  )
+}
+
 .family_binomial <- function() {
   list(
     links = c(
