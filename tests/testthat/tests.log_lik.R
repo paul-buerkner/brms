@@ -550,6 +550,52 @@ test_that("censored and truncated log_lik run without errors", {
   expect_equal(dim(ll), c(ns, nobs))
 })
 
+test_that("log_lik of cox models uses the cumulative hazard at bounds", {
+  ns <- 20
+  nobs <- 3
+  prep <- structure(list(ndraws = ns, nobs = nobs), class = "brmsprep")
+  mu <- matrix(exp(rnorm(ns * nobs)), ns, nobs)
+  bhaz <- matrix(runif(ns * nobs), ns, nobs)
+  cbhaz <- matrix(runif(ns * nobs, 0.5, 1), ns, nobs)
+  # the lower bound of the second observation has zero cumulative hazard
+  cbhaz_lb <- cbhaz / 2
+  cbhaz_lb[, 2] <- 0
+  prep$dpars <- list(mu = mu)
+  prep$bhaz <- list(
+    bhaz = bhaz, cbhaz = cbhaz, cbhaz_lb = cbhaz_lb,
+    cbhaz_ub = cbhaz * 2, cbhaz_rcens = cbhaz * 1.5
+  )
+  prep$data <- list(
+    Y = 1:3, cens = c(0, 0, 2), rcens = c(0, 0, 4), lb = c(0.5, 0, 0.5),
+    ub = rep(10, nobs)
+  )
+  # log survival and log density
+  lS <- function(H) -mu * H
+  lf <- log(mu * bhaz) + lS(cbhaz)
+  ltrunc <- log(exp(lS(cbhaz_lb)) - exp(lS(cbhaz * 2)))
+  ll <- cbind(
+    lf[, 1:2], log(exp(lS(cbhaz)) - exp(lS(cbhaz * 1.5)))[, 3]
+  ) - ltrunc
+  for (i in seq_len(nobs)) {
+    expect_equal(brms:::log_lik_cox(i, prep = prep), ll[, i])
+  }
+
+  # truncation with one bound
+  prep$data <- list(Y = 1:3, cens = c(1, 0, 1), lb = c(0.5, 0, 0.5))
+  prep$bhaz$cbhaz_ub <- NULL
+  ll <- cbind(lS(cbhaz)[, 1], lf[, 2], lS(cbhaz)[, 3]) - lS(cbhaz_lb)
+  for (i in seq_len(nobs)) {
+    expect_equal(brms:::log_lik_cox(i, prep = prep), ll[, i])
+  }
+  prep$data <- list(Y = 1:3, ub = rep(10, nobs))
+  prep$bhaz$cbhaz_lb <- NULL
+  prep$bhaz$cbhaz_ub <- cbhaz * 2
+  ll <- lf - log1p(-exp(lS(cbhaz * 2)))
+  for (i in seq_len(nobs)) {
+    expect_equal(brms:::log_lik_cox(i, prep = prep), ll[, i])
+  }
+})
+
 test_that("log_lik for the wiener diffusion model runs without errors", {
   skip_if_not_installed("RWiener")
   ns <- 5
@@ -578,6 +624,25 @@ test_that("log_lik for the xbeta model runs without errors", {
   prep$data <- list(Y = rbeta(nobs, 2, 3))
   ll <- brms:::log_lik_xbeta(3, prep = prep)
   expect_equal(length(ll), ns)
+})
+
+test_that("log_lik for the ordbeta model runs without errors", {
+  ns <- 50
+  nobs <- 8
+  prep <- structure(list(ndraws = ns, nobs = nobs), class = "brmsprep")
+  # mu should be on response scale (0, 1) for ordbeta
+  # kappa is positive (distance from xi to coi)
+  prep$dpars <- list(
+    mu = matrix(plogis(rnorm(ns * nobs)), ncol = nobs),
+    phi = rexp(ns, 0.1),
+    xi = matrix(rnorm(ns * nobs, -1, 0.5), ncol = nobs),
+    kappa = matrix(rexp(ns * nobs, 0.5), ncol = nobs)
+  )
+  prep$family <- list(link = "logit")
+  prep$data <- list(Y = c(0, 0.3, 0.5, 0.7, 1, 0.2, 0.8, 0.4))
+  ll <- brms:::log_lik_ordbeta(3, prep = prep)
+  expect_equal(length(ll), ns)
+  expect_true(all(is.finite(ll)))
 })
 
 test_that("log_lik_custom runs without errors", {

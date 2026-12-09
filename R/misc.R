@@ -575,7 +575,9 @@ require_package <- function(package, version = NULL) {
   }
   if (!is.null(version)) {
     version <- as.package_version(version)
-    if (utils::packageVersion(package) < version) {
+    # read the version of the loaded namespace, which is faster than
+    # reading the metadata file of the installed package
+    if (as.package_version(getNamespaceVersion(package)) < version) {
       stop2("Please install package '", package,
             "' version ", version, " or higher.")
     }
@@ -1118,6 +1120,11 @@ is_try_error <- function(x) {
 # check if verbose mode is activated
 is_verbose <- function() {
   as_one_logical(getOption("brms.verbose", FALSE))
+}
+
+# is a variable a date or something similar?
+is_date_like <- function(x) {
+  inherits(x, c("Date", "POSIXt", "difftime"))
 }
 
 viridis6 <- function() {

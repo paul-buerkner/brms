@@ -87,6 +87,16 @@
 #'   outputs other than \code{"random"} yet; requesting an unsupported
 #'   combination raises an error.
 #'
+#'   For family \code{cox}, all outputs use the fitted spline of the
+#'   baseline hazard. The baseline hazard is zero before the lower boundary
+#'   knot of this spline. After the upper boundary knot, it follows argument
+#'   \code{tail} of \code{\link[brms:addition-terms]{bhaz}}, by default a
+#'   constant baseline hazard. Argument \code{tail}, passed via \code{...},
+#'   replaces this rule (\code{"constant"} or \code{"loglinear"}) without a
+#'   new fit. \pkg{brms} computes random draws by inversion of the survival
+#'   function. For a censored observation, \code{output = "pit"} gives the
+#'   CDF at the censoring time.
+#'
 #'   For truncated discrete models only: In the absence of any general
 #'   algorithm to sample from truncated discrete distributions, rejection
 #'   sampling is applied in this special case. This means that values are
@@ -422,7 +432,7 @@ posterior_predict_shifted_lognormal <- function(i, prep, output = "random",
   mu <- get_dpar(prep, "mu", i = i)
   sigma <- get_dpar(prep, "sigma", i = i)
   ndt <- get_dpar(prep, "ndt", i = i)
-  
+
   predict_continuous_helper(i = i, prep = prep, output = output,
                             distribution = "shifted_lnorm", meanlog = mu,
                             sdlog = sigma, shift = ndt, ...)
@@ -666,7 +676,7 @@ posterior_predict_com_poisson <- function(i, prep, output = "random", ...) {
 posterior_predict_exponential <- function(i, prep, output = "random", ...) {
   mu <- get_dpar(prep, "mu", i = i)
   rate <- 1 / mu
-  
+
   predict_continuous_helper(i = i, prep = prep, output = output,
                             distribution = "exp", rate = rate, ...)
 }
@@ -769,6 +779,18 @@ posterior_predict_xbeta <- function(i, prep, output = "random", ...) {
                             nu = kappa, ...)
 }
 
+posterior_predict_ordbeta <- function(i, prep, ...) {
+  # mu is already on response scale (0-1) after brms applies link function
+  mu <- get_dpar(prep, "mu", i = i)
+  phi <- get_dpar(prep, "phi", i = i)
+  xi <- get_dpar(prep, "xi", i = i)
+  kappa <- get_dpar(prep, "kappa", i = i)
+  rordbeta(
+    n = prep$ndraws,
+    mu = mu, phi = phi, xi = xi, kappa = kappa
+  )
+}
+
 posterior_predict_von_mises <- function(i, prep, output = "random", ...) {
   mu <- get_dpar(prep, "mu", i = i)
   kappa <- get_dpar(prep, "kappa", i = i)
@@ -782,7 +804,7 @@ posterior_predict_asym_laplace <- function(i, prep, output = "random", ...) {
   mu <- get_dpar(prep, "mu", i = i)
   sigma <- get_dpar(prep, "sigma", i = i)
   quantile <- get_dpar(prep, "quantile", i = i)
-  
+
   predict_continuous_helper(i = i, prep = prep, output = output,
                             distribution = "asym_laplace", mu = mu,
                             sigma = sigma, quantile = quantile, ...)
@@ -810,9 +832,85 @@ posterior_predict_zero_inflated_asym_laplace <- function(i, prep,
   out
 }
 
-posterior_predict_cox <- function(i, prep, output = "random", ...) {
-  stop2("Cannot sample from the posterior predictive ",
-        "distribution for family 'cox'.")
+posterior_predict_cox <- function(i, prep, output = "random", q = NULL, ...) {
+  sbhaz <- prep$bhaz$sbhaz[[prep$bhaz$Jgrbhaz[i]]]
+  basis <- prep$bhaz$basis
+  tail <- prep$bhaz$tail
+  mu <- get_dpar(prep, "mu", i = i)
+  haz_q <- list()
+  if (output %in% c("probability", "pit", "density")) {
+    if (is.null(q)) {
+      q <- prep$data$Y[i]
+    }
+    # the CDF and the density need the baseline hazard at 'q'
+    haz_q <- bhaz_at_times(q, sbhaz, basis, tail)
+  }
+  if (is.null(prep$data$lb) && is.null(prep$data$ub)) {
+    out <- predict_continuous_helper(
+      i = i, prep = prep, output = output, distribution = "cox", q = q,
+      mu = mu, bhaz = haz_q$bhaz, cbhaz = haz_q$cbhaz, sbhaz = sbhaz,
+      basis = basis, tail = tail, ...
+    )
+  } else {
+    out <- posterior_predict_trunc_cox(
+      i, prep = prep, output = output, mu = mu, sbhaz = sbhaz,
+      basis = basis, tail = tail, q = q, haz_q = haz_q, ...
+    )
+  }
+  out
+}
+
+# predictions of truncated cox models
+# the generic helpers evaluate the CDF at the truncation bounds with the
+# arguments of the response, but the CDF of the cox model needs the
+# cumulative baseline hazard at each bound
+# @param i,prep,output,q,p,lower.tail,log.p,log see 'posterior_predict'
+# @param mu,sbhaz,basis,tail arguments of 'qcox'
+# @param haz_q baseline hazard and cumulative baseline hazard at 'q'
+# @return a vector with one value per draw
+posterior_predict_trunc_cox <- function(i, prep, output, mu, sbhaz, basis,
+                                        tail, q = NULL, haz_q = NULL,
+                                        p = NULL, lower.tail = TRUE,
+                                        log.p = FALSE, log = FALSE, ...) {
+  lb <- prep$data$lb[i] %||% -Inf
+  ub <- prep$data$ub[i] %||% Inf
+  cbhaz_lb <- prep$bhaz$cbhaz_lb[, i] %||% 0
+  cbhaz_ub <- prep$bhaz$cbhaz_ub[, i] %||% Inf
+  # log probability between the bounds relative to the survival at 'lb'
+  log_prob <- log1m_exp(mu * (cbhaz_lb - cbhaz_ub))
+  if (output %in% c("random", "quantile")) {
+    if (output == "random") {
+      p <- runif(prep$ndraws)
+    } else {
+      if (is.null(p)) {
+        stop2("Argument 'p' must be specified when output = 'quantile'.")
+      }
+      p <- validate_p_dist(p, lower.tail = lower.tail, log.p = log.p)
+    }
+    # log survival of the quantiles of the distribution without truncation
+    log_surv <- -mu * cbhaz_lb + log1p(-p * exp(log_prob))
+    out <- qcox(
+      log_surv, mu, sbhaz, basis, tail = tail, lower.tail = FALSE,
+      log.p = TRUE
+    )
+  } else if (output == "density") {
+    out <- log(mu * haz_q$bhaz) - mu * (haz_q$cbhaz - cbhaz_lb) - log_prob
+    out[q < lb | q > ub] <- -Inf
+    if (!log) {
+      out <- exp(out)
+    }
+  } else {
+    out <- exp(log1m_prob(mu * (cbhaz_lb - haz_q$cbhaz)) - log_prob)
+    out[q < lb] <- 0
+    out[q > ub] <- 1
+    if (!lower.tail) {
+      out <- 1 - out
+    }
+    if (log.p) {
+      out <- log(out)
+    }
+  }
+  out
 }
 
 posterior_predict_hurdle_poisson <- function(i, prep, output = "random", ...) {
@@ -1101,13 +1199,17 @@ posterior_predict_ordinal <- function(i, prep, output = "random", ...) {
 
 posterior_predict_custom <- function(i, prep, output = "random",
                                      p = NULL, ...) {
-  # Capture p here so it is not forwarded via ... into custom methods.
-  # Otherwise p partially matches the prep formal before positional
-  # matching runs (prep becomes NULL).
   fun <- custom_family_method(prep$family, "posterior_predict")
   args <- names(formals(fun))
+  # i and prep are passed positionally because older custom methods name
+  # the second argument 'draws'. Named arguments must therefore match
+  # exactly: a named p would partially match an argument called 'prep'.
   if ("output" %in% args) {
-    fun(i = i, prep = prep, output = output, p = p, ...)
+    if ("p" %in% args) {
+      fun(i, prep, output = output, p = p, ...)
+    } else {
+      fun(i, prep, output = output, ...)
+    }
   } else {
     # older custom methods may not accept output yet
     if (!identical(output, "random")) {
@@ -1116,7 +1218,7 @@ posterior_predict_custom <- function(i, prep, output = "random",
         "Only output = 'random' is currently supported."
       )
     }
-    fun(i = i, prep = prep, ...)
+    fun(i, prep, ...)
   }
 }
 
@@ -1184,7 +1286,7 @@ validate_pp_output_support <- function(family_fun, output) {
 # @noRd
 pp_random <- function(n, distribution, lb = NULL, ub = NULL, ntrys = 5, ...) {
   # drop args that are only relevant for CDF/density/quantile output
-  args <- validate_distribution_args(distribution, ...)
+  args <- validate_distribution_args(distribution, fun_prefix = "r", ...)
   args[c("log.p", "lower.tail", "log", "p")] <- NULL
 
   if (is.null(lb) && is.null(ub)) {
@@ -1226,7 +1328,7 @@ pp_random <- function(n, distribution, lb = NULL, ub = NULL, ntrys = 5, ...) {
 # @noRd
 pp_random_discrete <- function(n, distribution, lb = NULL, ub = NULL, ntrys = 5, ...) {
   # drop args that are only relevant for CDF/density/quantile output
-  args <- validate_distribution_args(distribution, ...)
+  args <- validate_distribution_args(distribution, fun_prefix = "r", ...)
   args[c("log.p", "lower.tail", "log", "p")] <- NULL
   rdist <- paste0("r", distribution)
   if (is.null(lb) && is.null(ub)) {
@@ -1542,7 +1644,7 @@ pp_quantile <- function(p, distribution, lb, ub, lower.tail = TRUE,
 }
 
 # ensure that only arguments that are accepted by distribution functions are passed
-validate_distribution_args <- function(distribution, fun_prefix = "p", ...) {
+validate_distribution_args <- function(distribution, fun_prefix, ...) {
   args <- list(...)
   fun_prefix <- as_one_character(fun_prefix)
   rdist <- paste0(fun_prefix, distribution)

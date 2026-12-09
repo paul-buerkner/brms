@@ -140,7 +140,7 @@ summary.brmsfit <- function(object, priors = FALSE, prob = 0.95,
       warning2(
         "There were ", div_trans, " divergent transitions after warmup. ",
         "Increasing adapt_delta above ", adapt_delta, " may help. See ",
-        "http://mc-stan.org/misc/warnings.html#divergent-transitions-after-warmup"
+        "https://mc-stan.org/misc/warnings.html#divergent-transitions-after-warmup"
       )
     }
   }

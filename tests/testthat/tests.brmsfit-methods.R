@@ -695,6 +695,15 @@ test_that("pp_check has reasonable outputs", {
 
   pp <- SW(pp_check(fit1, type = "loo_pit_qq", cores = 1))
   expect_ggplot(pp)
+  if (exists("ppc_loo_calibration", asNamespace("bayesplot"))) {
+    # the LOO types use all draws by default (after the LOO, bayesplot
+    # stops, because the response is not binary)
+    expect_message(
+      expect_error(SW(pp_check(fit1, type = "loo_calibration", cores = 1)),
+                   "must be 0 or 1"),
+      "Using all posterior draws"
+    )
+  }
 
   # ppd plots work
   expect_ggplot(pp_check(fit1, prefix = "ppd"))

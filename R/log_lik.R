@@ -30,6 +30,12 @@
 #' @template details-newdata-na
 #' @template details-allow_new_levels
 #'
+#' @details For family \code{cox}, argument \code{tail}, passed via
+#'   \code{...}, replaces the rule of \code{\link[brms:addition-terms]{bhaz}}
+#'   after the upper boundary knot of the baseline hazard. For observations
+#'   after this knot, a \code{tail} that differs from the rule of the fitted
+#'   model gives a log-likelihood that the model fit did not use.
+#'
 #' @aliases log_lik
 #' @method log_lik brmsfit
 #' @export
@@ -293,7 +299,7 @@ log_lik_gaussian_lagsar <- function(i, prep) {
   Y <- as.numeric(prep$data$Y)
   I <- diag(prep$nobs)
   stopifnot(i == 1)
-  # see http://mc-stan.org/loo/articles/loo2-non-factorizable.html
+  # see https://mc-stan.org/loo/articles/loo2-non-factorizable.html
   .log_lik <- function(s) {
     IB <- I - with(prep$ac, lagsar[s, ] * Msar)
     Cinv <- t(IB) %*% IB / sigma[s]^2
@@ -315,7 +321,7 @@ log_lik_student_lagsar <- function(i, prep) {
   Y <- as.numeric(prep$data$Y)
   I <- diag(prep$nobs)
   stopifnot(i == 1)
-  # see http://mc-stan.org/loo/articles/loo2-non-factorizable.html
+  # see https://mc-stan.org/loo/articles/loo2-non-factorizable.html
   .log_lik <- function(s) {
     df <- nu[s]
     IB <- I - with(prep$ac, lagsar[s, ] * Msar)
@@ -646,6 +652,17 @@ log_lik_xbeta <- function(i, prep) {
   log_lik_weight(out, i = i, prep = prep)
 }
 
+log_lik_ordbeta <- function(i, prep) {
+  # mu is already on response scale (0-1) after brms applies link function
+  mu <- get_dpar(prep, "mu", i = i)
+  phi <- get_dpar(prep, "phi", i = i)
+  xi <- get_dpar(prep, "xi", i = i)
+  kappa <- get_dpar(prep, "kappa", i = i)
+  y <- prep$data$Y[i]
+  out <- dordbeta(x = y, mu = mu, phi = phi, xi = xi, kappa = kappa, log = TRUE)
+  log_lik_weight(out, i = i, prep = prep)
+}
+
 log_lik_von_mises <- function(i, prep) {
   args <- list(
     mu = get_dpar(prep, "mu", i),
@@ -684,13 +701,26 @@ log_lik_zero_inflated_asym_laplace <- function(i, prep, ...) {
 }
 
 log_lik_cox <- function(i, prep, ...) {
+  bhaz <- prep$bhaz
   args <- list(
     mu = get_dpar(prep, "mu", i),
-    bhaz = prep$bhaz$bhaz[, i],
-    cbhaz = prep$bhaz$cbhaz[, i]
+    bhaz = bhaz$bhaz[, i],
+    cbhaz = bhaz$cbhaz[, i]
   )
-  out <- log_lik_censor(dist = "cox", args = args, i = i, prep = prep)
-  out <- log_lik_truncate(out, cdf = pcox, args = args, i = i, prep = prep)
+  # the CDF of the cox model needs the cumulative baseline hazard at each
+  # bound, so interval censoring and truncation are handled here
+  if (isTRUE(prep$data$cens[i] == 2)) {
+    out <- log_prob_interval_cox(
+      args$mu, args$cbhaz, bhaz$cbhaz_rcens[, i]
+    )
+  } else {
+    out <- log_lik_censor(dist = "cox", args = args, i = i, prep = prep)
+  }
+  if (!is.null(prep$data$lb) || !is.null(prep$data$ub)) {
+    cbhaz_lb <- bhaz$cbhaz_lb[, i] %||% 0
+    cbhaz_ub <- bhaz$cbhaz_ub[, i] %||% Inf
+    out <- out - log_prob_interval_cox(args$mu, cbhaz_lb, cbhaz_ub)
+  }
   log_lik_weight(out, i = i, prep = prep)
 }
 

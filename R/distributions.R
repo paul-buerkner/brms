@@ -1965,6 +1965,153 @@ pcox <- function(q, mu, bhaz, cbhaz, lower.tail = TRUE, log.p = FALSE) {
   out
 }
 
+# log probability of the cox model between two times, log[S(lower) -
+# S(upper)], computed from the cumulative baseline hazards at both times
+# @param mu positive location parameter
+# @param cbhaz_lower cumulative baseline hazard at the lower time
+# @param cbhaz_upper cumulative baseline hazard at the upper time
+# @return a vector of log probabilities
+log_prob_interval_cox <- function(mu, cbhaz_lower, cbhaz_upper) {
+  -mu * cbhaz_lower + log1m_exp(-mu * (cbhaz_upper - cbhaz_lower))
+}
+
+# baseline hazard and cumulative baseline hazard of the cox model after the
+# upper boundary knot of its spline
+# @param t vector of times after the upper boundary knot
+# @param upper_knot upper boundary knot of the spline
+# @param bhaz_knot,cbhaz_knot baseline hazard and cumulative baseline hazard
+#   at 'upper_knot', of length one or the length of 't'
+# @param tail "constant" for a constant baseline hazard or "loglinear" for
+#   a log cumulative baseline hazard that is linear in log time
+# @return a list with elements 'bhaz' and 'cbhaz'
+bhaz_tail <- function(t, upper_knot, bhaz_knot, cbhaz_knot, tail) {
+  if (tail == "constant") {
+    bhaz <- rep_len(bhaz_knot, length(t))
+    cbhaz <- cbhaz_knot + bhaz_knot * (t - upper_knot)
+  } else {
+    # the slope of the log cumulative baseline hazard at 'upper_knot'
+    k <- upper_knot * bhaz_knot / cbhaz_knot
+    log_cbhaz <- log(cbhaz_knot) + k * log(t / upper_knot)
+    cbhaz <- exp(log_cbhaz)
+    bhaz <- exp(log(k) + log_cbhaz - log(t))
+  }
+  nlist(bhaz, cbhaz)
+}
+
+# baseline hazard and cumulative baseline hazard of the cox model
+# @param t vector of times of length one or 'nrow(sbhaz)'
+# @param sbhaz matrix of the spline coefficients of the baseline hazard
+#   with one row per value
+# @param basis M-spline basis matrix of the baseline hazard
+# @param tail rule after the upper boundary knot (see 'bhaz_tail')
+# @return a list with elements 'bhaz' and 'cbhaz'
+bhaz_at_times <- function(t, sbhaz, basis, tail) {
+  upper_knot <- attr(basis, "Boundary.knots")[2]
+  t_inner <- pmin(t, upper_knot)
+  Zbhaz <- bhaz_basis_matrix(t_inner, basis = basis)
+  Zcbhaz <- bhaz_basis_matrix(t_inner, integrate = TRUE, basis = basis)
+  if (length(t) == 1L) {
+    bhaz <- tcrossprod(sbhaz, Zbhaz)
+    cbhaz <- tcrossprod(sbhaz, Zcbhaz)
+  } else {
+    bhaz <- rowSums(sbhaz * Zbhaz)
+    cbhaz <- rowSums(sbhaz * Zcbhaz)
+  }
+  out <- list(bhaz = as.vector(bhaz), cbhaz = as.vector(cbhaz))
+  t <- rep_len(t, length(out$bhaz))
+  after <- which(t > upper_knot)
+  if (length(after)) {
+    tail_after <- bhaz_tail(
+      t[after], upper_knot, out$bhaz[after], out$cbhaz[after], tail
+    )
+    out$bhaz[after] <- tail_after$bhaz
+    out$cbhaz[after] <- tail_after$cbhaz
+  }
+  out
+}
+
+# quantile function of the cox proportional hazards model
+# @param p vector of probabilities
+# @param mu positive location parameter
+# @param sbhaz matrix of the spline coefficients of the baseline hazard
+#   with one row per value
+# @param basis M-spline basis matrix of the baseline hazard
+# @param tail rule after the upper boundary knot (see 'bhaz_tail')
+# @param lower.tail are the probabilities P(T <= t) or P(T > t)?
+# @param log.p are the probabilities given on the log scale?
+# @param tol tolerance of the quantiles relative to the width of the
+#   spline domain
+# @return a vector of quantiles with one value per row of 'sbhaz'
+qcox <- function(p, mu, sbhaz, basis, tail, lower.tail = TRUE, log.p = FALSE,
+                 tol = 1e-10) {
+  lower_knot <- attr(basis, "Boundary.knots")[1]
+  upper_knot <- attr(basis, "Boundary.knots")[2]
+  if (lower.tail) {
+    log_surv <- if (log.p) log1m_prob(p) else log1p(-p)
+  } else {
+    log_surv <- if (log.p) p else log(p)
+  }
+  # the quantile t solves cbhaz(t) = -log_surv / mu
+  target <- rep_len(-log_surv / mu, nrow(sbhaz))
+  target[target < 0] <- NaN
+  grid <- seq(lower_knot, upper_knot, length.out = 50L)
+  Zcbhaz <- bhaz_basis_matrix(grid, integrate = TRUE, basis = basis)
+  cbhaz_grid <- unname(tcrossprod(sbhaz, Zcbhaz))
+  cbhaz_knot <- cbhaz_grid[, length(grid)]
+  Zbhaz_knot <- bhaz_basis_matrix(upper_knot, basis = basis)
+  bhaz_knot <- as.vector(tcrossprod(sbhaz, Zbhaz_knot))
+  # after the upper boundary knot, the tail rule gives the quantiles
+  if (tail == "constant") {
+    out <- upper_knot + (target - cbhaz_knot) / bhaz_knot
+  } else {
+    k <- upper_knot * bhaz_knot / cbhaz_knot
+    out <- upper_knot * (target / cbhaz_knot)^(1 / k)
+  }
+  # inside the spline domain, the grid gives a bracket and a start value
+  todo <- which(target < cbhaz_knot)
+  pos <- rowSums(cbhaz_grid[todo, , drop = FALSE] < target[todo])
+  pos <- pmax(pos, 1L)
+  lo <- grid[pos]
+  hi <- grid[pos + 1L]
+  cbhaz_lo <- cbhaz_grid[cbind(todo, pos)]
+  cbhaz_hi <- cbhaz_grid[cbind(todo, pos + 1L)]
+  x <- lo + (hi - lo) * (target[todo] - cbhaz_lo) / (cbhaz_hi - cbhaz_lo)
+  # solve cbhaz(t) = target with Newton steps, and replace a Newton step
+  # that leaves the bracket with a bisection step
+  while (length(todo)) {
+    haz_x <- bhaz_at_times(x, sbhaz[todo, , drop = FALSE], basis, tail)
+    resid <- haz_x$cbhaz - target[todo]
+    lo <- ifelse(resid < 0, x, lo)
+    hi <- ifelse(resid > 0, x, hi)
+    x_new <- x - resid / haz_x$bhaz
+    # a Newton step below the floating-point spacing gives 'x_new' == 'x'
+    # the root is then found, so accept this step at an end of the bracket
+    outside <- !is.finite(x_new) |
+      ((x_new <= lo | x_new >= hi) & x_new != x)
+    x_new[outside] <- (lo[outside] + hi[outside]) / 2
+    out[todo] <- x_new
+    keep <- which(abs(x_new - x) > tol * (upper_knot - lower_knot))
+    todo <- todo[keep]
+    lo <- lo[keep]
+    hi <- hi[keep]
+    x <- x_new[keep]
+  }
+  out
+}
+
+# random numbers from the cox proportional hazards model
+# @param n number of random values
+# @param mu positive location parameter
+# @param sbhaz matrix of the spline coefficients of the baseline hazard
+#   with one row per random value
+# @param basis M-spline basis matrix of the baseline hazard
+# @param tail rule after the upper boundary knot (see 'bhaz_tail')
+# @return a vector of 'n' random values
+rcox <- function(n, mu, sbhaz, basis, tail) {
+  qcox(runif(n), mu = mu, sbhaz = sbhaz, basis = basis, tail = tail,
+       lower.tail = FALSE)
+}
+
 # ensures that posterior_predict and friends can safely find these functions
 dxbeta <- function(...) {
   require_package("betareg")
@@ -1984,6 +2131,204 @@ qxbeta <- function(...) {
 rxbeta <- function(...) {
   require_package("betareg")
   betareg::rxbeta(...)
+}
+
+#' Ordered Beta Distribution
+#'
+#' Density, distribution function, quantile function and random generation
+#' for the ordered beta distribution as described in Kubinec (2023).
+#'
+#' @name OrdBeta
+#'
+#' @param x,q vector of quantiles
+#' @param p vector of probabilities
+#' @param n number of observations
+#' @param mu mean parameter (on response scale, i.e., in (0, 1))
+#' @param phi precision parameter of the beta distribution
+#' @param xi cutpoint of boundary at 0 (latent scale)
+#' @param kappa offset to xi for cutpoint of boundary at 1 (i.e., cutpoint = xi + kappa)
+#' @param log,log.p logical; if TRUE, probabilities are given as log(p)
+#' @param lower.tail logical; if TRUE (default), probabilities are
+#'   \eqn{P(X \le x)}, otherwise, \eqn{P(X > x)}
+#'
+#' @details
+#' The ordered beta distribution combines a beta distribution for values
+#' in (0, 1) with point masses at 0 and 1. The probability of each component
+#' is determined by cutpoint thresholds: P(Y=0) = logit^-1(xi - logit(mu)),
+#' P(Y=1) = 1 - logit^-1((xi + kappa) - logit(mu)), and P(0 < Y < 1) is the remaining
+#' probability. For the continuous component, the mean is mu and precision is phi.
+#'
+#' @references
+#' Kubinec, R. (2023). Ordered Beta Regression: A Parsimonious, Well-Fitting
+#' Model for Continuous Data with Lower and Upper Bounds.
+#' \emph{Political Analysis}, 31(4), 519-536.
+#' \doi{10.1017/pan.2022.20}
+#'
+NULL
+
+#' @rdname OrdBeta
+#' @export
+dordbeta <- function(x, mu, phi, xi, kappa, log = FALSE) {
+  # Determine output length
+  n <- max(length(x), length(mu))
+  x <- rep_len(x, n)
+  mu <- rep_len(mu, n)
+  phi <- rep_len(phi, n)
+  xi <- rep_len(xi, n)
+  kappa <- rep_len(kappa, n)
+  coi <- xi + kappa
+  # Transform mu to latent scale for threshold comparison
+  mu_latent <- qlogis(mu)
+  # probability of each component
+  pr_zero <- plogis(xi - mu_latent)
+  pr_one <- 1 - plogis(coi - mu_latent)
+  pr_cont <- plogis(coi - mu_latent) - plogis(xi - mu_latent)
+  # compute log-density
+  out <- rep(NA_real_, n)
+  is_zero <- x == 0
+  is_one <- x == 1
+  is_cont <- x > 0 & x < 1
+  if (any(is_zero)) {
+    out[is_zero] <- log(pr_zero[is_zero])
+  }
+  if (any(is_one)) {
+    out[is_one] <- log(pr_one[is_one])
+  }
+  if (any(is_cont)) {
+    out[is_cont] <- log(pr_cont[is_cont]) +
+      dbeta(x[is_cont], mu[is_cont] * phi[is_cont],
+            (1 - mu[is_cont]) * phi[is_cont], log = TRUE)
+  }
+  if (!log) {
+    out <- exp(out)
+  }
+  out
+}
+
+#' @rdname OrdBeta
+#' @export
+pordbeta <- function(q, mu, phi, xi, kappa,
+                     lower.tail = TRUE, log.p = FALSE) {
+  # Determine output length
+  n <- max(length(q), length(mu))
+  q <- rep_len(q, n)
+  mu <- rep_len(mu, n)
+  phi <- rep_len(phi, n)
+  xi <- rep_len(xi, n)
+  kappa <- rep_len(kappa, n)
+  coi <- xi + kappa
+  # Transform mu to latent scale for threshold comparison
+  mu_latent <- qlogis(mu)
+  # probability of each component
+  pr_zero <- plogis(xi - mu_latent)
+  pr_one <- 1 - plogis(coi - mu_latent)
+  pr_cont <- plogis(coi - mu_latent) - plogis(xi - mu_latent)
+  # compute CDF
+  out <- rep(NA_real_, n)
+  is_neg <- q < 0
+  is_zero <- q == 0
+  is_cont <- q > 0 & q < 1
+  is_one <- q >= 1
+  if (any(is_neg)) {
+    out[is_neg] <- 0
+  }
+  if (any(is_zero)) {
+    out[is_zero] <- pr_zero[is_zero]
+  }
+  if (any(is_cont)) {
+    out[is_cont] <- pr_zero[is_cont] + pr_cont[is_cont] *
+      pbeta(q[is_cont], mu[is_cont] * phi[is_cont],
+            (1 - mu[is_cont]) * phi[is_cont])
+  }
+  if (any(is_one)) {
+    out[is_one] <- 1
+  }
+  if (!lower.tail) {
+    out <- 1 - out
+  }
+  if (log.p) {
+    out <- log(out)
+  }
+  out
+}
+
+#' @rdname OrdBeta
+#' @export
+qordbeta <- function(p, mu, phi, xi, kappa,
+                     lower.tail = TRUE, log.p = FALSE) {
+  if (log.p) {
+    p <- exp(p)
+  }
+  if (!lower.tail) {
+    p <- 1 - p
+  }
+  # Determine output length
+  n <- max(length(p), length(mu))
+  p <- rep_len(p, n)
+  mu <- rep_len(mu, n)
+  phi <- rep_len(phi, n)
+  xi <- rep_len(xi, n)
+  kappa <- rep_len(kappa, n)
+  coi <- xi + kappa
+  # Transform mu to latent scale for threshold comparison
+  mu_latent <- qlogis(mu)
+  # probability of each component
+  pr_zero <- plogis(xi - mu_latent)
+  pr_one <- 1 - plogis(coi - mu_latent)
+  pr_cont <- plogis(coi - mu_latent) - plogis(xi - mu_latent)
+  # compute quantile
+  out <- rep(NA_real_, n)
+  is_zero <- p <= pr_zero
+  is_one <- p >= 1 - pr_one
+  is_cont <- !is_zero & !is_one
+  if (any(is_zero)) {
+    out[is_zero] <- 0
+  }
+  if (any(is_one)) {
+    out[is_one] <- 1
+  }
+  if (any(is_cont)) {
+    # rescale p to be within the continuous component
+    p_rescaled <- (p[is_cont] - pr_zero[is_cont]) / pr_cont[is_cont]
+    out[is_cont] <- qbeta(p_rescaled, mu[is_cont] * phi[is_cont],
+                          (1 - mu[is_cont]) * phi[is_cont])
+  }
+  out
+}
+
+#' @rdname OrdBeta
+#' @export
+rordbeta <- function(n, mu, phi, xi, kappa) {
+  # recycle parameters to length n
+  mu <- rep_len(mu, n)
+  phi <- rep_len(phi, n)
+  xi <- rep_len(xi, n)
+  kappa <- rep_len(kappa, n)
+  coi <- xi + kappa
+  # Transform mu to latent scale for threshold comparison
+  mu_latent <- qlogis(mu)
+  # probability of each component
+  pr_zero <- plogis(xi - mu_latent)
+  pr_one <- 1 - plogis(coi - mu_latent)
+  pr_cont <- plogis(coi - mu_latent) - plogis(xi - mu_latent)
+  # sample component indicators
+  u <- runif(n)
+  out <- rep(NA_real_, n)
+  is_zero <- u < pr_zero
+  is_one <- u >= 1 - pr_one
+  is_cont <- !is_zero & !is_one
+  if (any(is_zero)) {
+    out[is_zero] <- 0
+  }
+  if (any(is_one)) {
+    out[is_one] <- 1
+  }
+  if (any(is_cont)) {
+    out[is_cont] <- rbeta(sum(is_cont),
+                          mu[is_cont] * phi[is_cont],
+                          (1 - mu[is_cont]) * phi[is_cont])
+  }
+  out
 }
 
 #' Zero-Inflated Distributions

@@ -155,7 +155,8 @@ stan_log_lik_cens <- function(ll, bterms, threads, normalize, ...) {
     )
     if (has_interval_cens) {
       interval <- stan_log_prob_interval(
-        ll, lower = glue("Y{resp}{n}"), upper = glue("rcens{resp}{n}")
+        ll, lower = glue("Y{resp}{n}"), upper = glue("rcens{resp}{n}"),
+        upper_bound = "rcens"
       )
       str_add(out) <- glue(
         "    }} else if (cens{resp}{n} == 2) {{\n",
@@ -214,7 +215,8 @@ stan_log_lik_mix <- function(ll, bterms, pred_mix_prob, threads,
     )
     if (has_interval_cens(bterms)) {
       interval <- stan_log_prob_interval(
-        ll, lower = glue("{Y}{resp}{n}"), upper = glue("rcens{resp}{n}")
+        ll, lower = glue("{Y}{resp}{n}"), upper = glue("rcens{resp}{n}"),
+        upper_bound = "rcens"
       )
       str_add(out) <- glue(
         "    }} else if (cens{resp}{n} == 2) {{\n",
@@ -250,13 +252,31 @@ stan_log_lik_trunc <- function(ll, bterms, threads, short = FALSE, ...) {
   } else {
     # truncation making use of _lcdf functions
     ms <- paste0(" -\n", wsp(nsp = 6))
+    args_lb <- stan_log_lik_bound_args(ll, "lb")
+    args_ub <- stan_log_lik_bound_args(ll, "ub")
     if (any(bounds$lb > -Inf) && !any(bounds$ub < Inf)) {
-      out <- glue("{ms}{ll$dist}_lccdf({lb}{ll$shift} | {ll$args})")
+      out <- glue("{ms}{ll$dist}_lccdf({lb}{ll$shift} | {args_lb})")
     } else if (!any(bounds$lb > -Inf) && any(bounds$ub < Inf)) {
-      out <- glue("{ms}{ll$dist}_lcdf({ub}{ll$shift} | {ll$args})")
+      out <- glue("{ms}{ll$dist}_lcdf({ub}{ll$shift} | {args_ub})")
     } else if (any(bounds$lb > -Inf) && any(bounds$ub < Inf)) {
-      out <- glue("{ms}{stan_log_prob_interval(ll, lb, ub)}")
+      interval <- stan_log_prob_interval(
+        ll, lb, ub, lower_bound = "lb", upper_bound = "ub"
+      )
+      out <- glue("{ms}{interval}")
     }
+  }
+  out
+}
+
+# arguments of a Stan distribution function at a bound of the response
+# most families use the same arguments as for the response itself, but
+# the cox model needs its cumulative baseline hazard at the bound
+# @param ll an object of class 'sdist'
+# @param bound optional name of the bound ('lb', 'ub' or 'rcens')
+stan_log_lik_bound_args <- function(ll, bound = NULL) {
+  out <- ll$args
+  if (!is.null(bound) && !is.null(ll$bound_args[[bound]])) {
+    out <- ll$bound_args[[bound]]
   }
   out
 }
@@ -266,25 +286,41 @@ stan_log_lik_trunc <- function(ll, bterms, threads, short = FALSE, ...) {
 # where 1 - F(lower) < 1e-10, for distributions whose Stan lccdf stays exact
 # there (#1956). log_prob_interval() in R switches from F(lower) > 1/2, but
 # the gradients of Stan's lccdfs can be NaN once 1 - F(upper) underflows
-stan_log_prob_interval <- function(ll, lower, upper) {
-  lcdf <- function(q) glue("{ll$dist}_lcdf({q}{ll$shift} | {ll$args})")
-  out <- glue("log_diff_exp({lcdf(upper)}, {lcdf(lower)})")
+# @param lower_bound,upper_bound optional names of the bounds passed to
+#   'stan_log_lik_bound_args'
+stan_log_prob_interval <- function(ll, lower, upper, lower_bound = NULL,
+                                   upper_bound = NULL) {
+  args_lower <- stan_log_lik_bound_args(ll, lower_bound)
+  args_upper <- stan_log_lik_bound_args(ll, upper_bound)
+  lcdf <- function(q, args) {
+    glue("{ll$dist}_lcdf({q}{ll$shift} | {args})")
+  }
+  lccdf <- function(q, args) {
+    glue("{ll$dist}_lccdf({q}{ll$shift} | {args})")
+  }
+  lcdf_lower <- lcdf(lower, args_lower)
+  lccdf_lower <- lccdf(lower, args_lower)
+  lccdf_upper <- lccdf(upper, args_upper)
+  out <- glue("log_diff_exp({lcdf(upper, args_upper)}, {lcdf_lower})")
   upper_tail_dists <- c(
     "poisson", "beta_binomial", "weibull", "lognormal", "exp_mod_normal",
     "student_t"
   )
-  if (ll$dist %in% upper_tail_dists) {
-    lccdf <- function(q) glue("{ll$dist}_lccdf({q}{ll$shift} | {ll$args})")
+  if (ll$dist %in% c("cox", "cox_log")) {
+    # the lccdf of the cox model is exact everywhere, while the gradient of
+    # its lcdf is NaN at a zero cumulative baseline hazard
+    out <- glue("log_diff_exp({lccdf_lower}, {lccdf_upper})")
+  } else if (ll$dist %in% upper_tail_dists) {
     # leave out lccdf(upper) where upper is infinite or its density is
     # negligible, as lccdf(upper) may underflow there and even evaluating it
     # would make gradients NaN
     lpdf <- str_if(ll$dist %in% c("poisson", "beta_binomial"), "lpmf", "lpdf")
-    lpdf_upper <- glue("{ll$dist}_{lpdf}({upper}{ll$shift} | {ll$args})")
+    lpdf_upper <- glue("{ll$dist}_{lpdf}({upper}{ll$shift} | {args_upper})")
     out <- glue(
-      "({lcdf(lower)} > -1e-10 ?\n",
+      "({lcdf_lower} > -1e-10 ?\n",
       "{wsp(nsp = 8)}(is_inf({upper}) || {lpdf_upper} < -600 ?\n",
-      "{wsp(nsp = 10)}{lccdf(lower)} :\n",
-      "{wsp(nsp = 10)}log_diff_exp({lccdf(lower)}, {lccdf(upper)})) :\n",
+      "{wsp(nsp = 10)}{lccdf_lower} :\n",
+      "{wsp(nsp = 10)}log_diff_exp({lccdf_lower}, {lccdf_upper})) :\n",
       "{wsp(nsp = 8)}{out})"
     )
   }
@@ -751,6 +787,11 @@ stan_log_lik_xbeta <- function(bterms, ...) {
   sdist("xbeta", p$mu, p$phi, p$kappa)
 }
 
+stan_log_lik_ordbeta <- function(bterms, ...) {
+  p <- stan_log_lik_dpars(bterms, reqn = TRUE)
+  sdist("ordbeta", p$mu, p$phi, p$xi, p$kappa, vec = FALSE)
+}
+
 stan_log_lik_von_mises <- function(bterms, ...) {
   p <- stan_log_lik_dpars(bterms)
   sdist("von_mises", p$mu, p$kappa)
@@ -760,7 +801,14 @@ stan_log_lik_cox <- function(bterms, ...) {
   p <- stan_log_lik_dpars(bterms)
   c(p) <- stan_log_lik_advars(bterms, c("bhaz", "cbhaz"))
   lpdf <- stan_log_lik_simple_lpdf("cox", bterms)
-  sdist(lpdf, p$mu, p$bhaz, p$cbhaz, vec = TRUE)
+  out <- sdist(lpdf, p$mu, p$bhaz, p$cbhaz, vec = TRUE)
+  # the CDF at a bound needs the cumulative baseline hazard at this bound
+  # but not the baseline hazard, so 'bhaz' at the response stays in place
+  for (b in bhaz_bounds(bterms)) {
+    cbhaz_b <- stan_log_lik_advars(bterms, paste0("cbhaz_", b))[[1]]
+    out$bound_args[[b]] <- sargs(p$mu, p$bhaz, cbhaz_b)
+  }
+  out
 }
 
 stan_log_lik_cumulative <- function(bterms, ...) {

@@ -143,7 +143,7 @@ includes non-smokers, there will be a huge amount of zeros which, when not
 modeled appropriately, can seriously distort parameter estimates. Here, we
 consider an example dealing with the number of fish caught by various groups of
 people. On the UCLA website
-(\url{https://stats.idre.ucla.edu/stata/dae/zero-inflated-poisson-regression}),
+(\url{https://stats.oarc.ucla.edu/stata/dae/zero-inflated-poisson-regression/}),
 the data are described as follows: "The state wildlife biologists want to model
 how many fish are being caught by fishermen at a state park. Visitors are asked
 how long they stayed, how many people were in the group, were there children in
@@ -153,7 +153,7 @@ catch any fish so there are excess zeros in the data because of the people that
 did not fish."
 
 ```{r}
-zinb <- read.csv("https://paul-buerkner.github.io/data/fish.csv")
+zinb <- read.csv("http://paulbuerkner.com/data/fish.csv")
 head(zinb)
 ```
 
