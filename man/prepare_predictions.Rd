@@ -119,8 +119,8 @@ method.}
 Defaults to \code{1}.}
 
 \item{...}{Further arguments passed to \code{\link{validate_newdata}}.
-For family \code{cox}, also \code{horizon} (see
-\code{\link{posterior_epred.brmsfit}}).}
+For family \code{cox}, also \code{horizon}, \code{tail} and
+\code{nnodes} (see \code{\link{posterior_epred.brmsfit}}).}
 }
 \value{
 An object of class \code{'brmsprep'} or \code{'mvbrmsprep'},

@@ -363,7 +363,8 @@ test_that("posterior_epred for cox models integrates the survival function", {
     prep$bhaz$tail <- tail
     for (horizon in c(upper_knot / 2, 2 * upper_knot, Inf)) {
       prep$bhaz$horizon <- if (is.finite(horizon)) horizon
-      epred <- brms:::posterior_epred_cox(prep)
+      # horizons after the upper boundary knot give a message
+      epred <- suppressMessages(brms:::posterior_epred_cox(prep))
       for (i in 1:2) {
         for (s in seq_len(ns)) {
           sb <- sbhaz[[i]][s, ]
@@ -395,8 +396,54 @@ test_that("posterior_epred for cox models integrates the survival function", {
     brms:::posterior_epred_cox(prep), matrix(prep$bhaz$horizon, ns, 2)
   )
   # new data can lack a group of the baseline hazard
-  prep$bhaz$horizon <- NULL
+  prep$bhaz$horizon <- upper_knot / 2
   prep$bhaz$Jgrbhaz <- c(1, 1)
   expect_silent(epred <- brms:::posterior_epred_cox(prep))
   expect_equal(dim(epred), c(ns, 2))
+})
+
+test_that("posterior_epred for cox models reports extrapolation and nnodes", {
+  skip_if_not_installed("splines2")
+  skip_if_not_installed("statmod")
+  set.seed(1234)
+  ns <- 3
+  basis <- brms:::bhaz_basis_matrix(
+    rexp(50) + 0.2, args = list(df = 5, intercept = TRUE)
+  )
+  upper_knot <- attr(basis, "Boundary.knots")[2]
+  sbhaz <- matrix(runif(ns * 5), ns, 5)
+  sbhaz <- sbhaz / rowSums(sbhaz)
+  prep <- structure(list(ndraws = ns, nobs = 1), class = "brmsprep")
+  prep$dpars <- list(mu = matrix(exp(rnorm(ns)), ns, 1))
+  prep$bhaz <- list(
+    basis = basis, sbhaz = list(sbhaz), Jgrbhaz = 1, tail = "constant",
+    user_knots = FALSE
+  )
+  # without 'horizon', the integral extends after the upper boundary knot
+  expect_message(
+    brms:::posterior_epred_cox(prep), "extrapolate the baseline hazard"
+  )
+  prep$bhaz$horizon <- 2 * upper_knot
+  expect_message(
+    brms:::posterior_epred_cox(prep), "extrapolate the baseline hazard"
+  )
+  # no message if the user set both the boundary knots and 'horizon'
+  prep$bhaz$user_knots <- TRUE
+  expect_silent(brms:::posterior_epred_cox(prep))
+  prep$bhaz$horizon <- NULL
+  expect_message(
+    brms:::posterior_epred_cox(prep), "extrapolate the baseline hazard"
+  )
+  # no message if the integral ends inside the knots
+  prep$bhaz$user_knots <- FALSE
+  prep$bhaz$horizon <- upper_knot / 2
+  epred <- expect_silent(brms:::posterior_epred_cox(prep))
+  # twice the default number of nodes gives the same mean event times
+  prep$bhaz$nnodes <- 64L
+  expect_equal(brms:::posterior_epred_cox(prep), epred, tolerance = 1e-9)
+  # a small number of nodes is less accurate
+  prep$bhaz$nnodes <- 2L
+  expect_false(isTRUE(all.equal(
+    brms:::posterior_epred_cox(prep), epred, tolerance = 1e-9
+  )))
 })

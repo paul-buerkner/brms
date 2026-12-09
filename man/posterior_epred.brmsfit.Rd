@@ -98,10 +98,17 @@ For family \code{cox}, the expected values are the mean event
   the mean event times restricted to \code{horizon} (the restricted
   mean survival time). After the upper boundary knot of the spline of
   the baseline hazard, the baseline hazard follows argument \code{tail}
-  of \code{\link[brms:addition-terms]{bhaz}}. The mean event time without
-  \code{horizon} depends on this rule. The numerical integration of the
-  survival function requires package \pkg{statmod}. Truncated Cox models
-  are not yet supported.
+  of \code{\link[brms:addition-terms]{bhaz}}. Argument \code{tail},
+  passed via \code{...}, replaces this rule (\code{"constant"} or
+  \code{"loglinear"}). The mean event time without \code{horizon}
+  depends on this rule. If the integral extends after the upper boundary
+  knot, a message is given, unless the user set both the boundary knots
+  in \code{bhaz} and \code{horizon}. The survival function is integrated
+  with Gauss-Legendre quadrature in each interval between two knots.
+  Argument \code{nnodes}, passed via \code{...}, sets the number of nodes
+  per interval (default \code{32}). If the cumulative hazard exceeds 100,
+  twice as many nodes are used. The integration requires package
+  \pkg{statmod}. Truncated Cox models are not yet supported.
 }
 \examples{
 \dontrun{
