@@ -549,4 +549,10 @@ test_that("posterior_epred for truncated cox models conditions on the bounds", {
   expect_message(
     brms:::posterior_epred_trunc(prep), "extrapolate the baseline hazard"
   )
+  # no integral and no message if the horizon is at or before 'lb', also
+  # after the upper boundary knot
+  prep$data$lb <- 1.2 * upper_knot
+  prep$bhaz$horizon <- 1.1 * upper_knot
+  epred <- expect_silent(brms:::posterior_epred_trunc(prep))
+  expect_equal(epred[, 1], rep(prep$bhaz$horizon, ns))
 })

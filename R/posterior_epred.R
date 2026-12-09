@@ -1022,19 +1022,18 @@ posterior_epred_trunc_weibull <- function(prep, lb, ub) {
 # @param lb,ub matrices of the truncation bounds with one row per draw
 posterior_epred_trunc_cox <- function(prep, lb, ub) {
   horizon <- prep$bhaz$horizon %||% Inf
-  # no integral is computed if all event times are after the horizon
-  message_extrapolation_cox(
-    prep, to = ifelse(horizon > lb[1, ], pmin(ub[1, ], horizon), -Inf)
-  )
+  lb0 <- pmax(lb[1, ], 0)
+  # observations with all event times after the horizon need no integral
+  to <- ifelse(horizon > lb0, pmin(ub[1, ], horizon), -Inf)
+  message_extrapolation_cox(prep, to = to)
   tail <- prep$bhaz$tail
   out <- matrix(horizon, nrow = prep$ndraws, ncol = prep$nobs)
   for (i in seq_len(prep$nobs)) {
-    lb_i <- max(lb[1, i], 0)
-    if (horizon <= lb_i) {
-      # all event times are after the horizon
+    if (to[i] == -Inf) {
       next
     }
-    to <- min(ub[1, i], horizon)
+    lb_i <- lb0[i]
+    to_i <- to[i]
     mu <- prep$dpars$mu[, i, drop = FALSE]
     cbhaz_lb <- prep$bhaz$cbhaz_lb[, i] %||% 0
     cbhaz_ub <- prep$bhaz$cbhaz_ub[, i] %||% Inf
@@ -1042,12 +1041,12 @@ posterior_epred_trunc_cox <- function(prep, lb, ub) {
     # the conditional survival function between the bounds is
     # (S(t) - S(ub)) / (S(lb) - S(ub)), computed relative to S(lb)
     int_surv <- integrate_surv_cox(
-      mu, sbhaz, prep$bhaz$basis, from = lb_i, to = to, tail = tail,
+      mu, sbhaz, prep$bhaz$basis, from = lb_i, to = to_i, tail = tail,
       cbhaz_from = cbhaz_lb, nnodes = prep$bhaz$nnodes
     )
     surv_ub <- exp(-mu * (cbhaz_ub - cbhaz_lb))
     # S(ub) is zero for an infinite 'ub', where 'to' can be infinite
-    int_surv_ub <- if (is.finite(to)) surv_ub * (to - lb_i) else 0
+    int_surv_ub <- if (is.finite(to_i)) surv_ub * (to_i - lb_i) else 0
     prob <- -expm1(-mu * (cbhaz_ub - cbhaz_lb))
     out[, i] <- lb_i + (int_surv - int_surv_ub) / prob
   }
