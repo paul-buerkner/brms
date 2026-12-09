@@ -793,14 +793,15 @@ test_that("multivariate cox models select the draws of sbhaz by response", {
   data <- data.frame(y = rexp(20), y2 = rexp(20), x = rnorm(20))
   # the name of the first response is the start of the name of the second
   bform <- bf(y ~ x, family = brmsfamily("cox")) +
-    bf(y2 ~ x, family = brmsfamily("cox")) + set_rescor(FALSE)
+    bf(y2 | bhaz(df = 6) ~ x, family = brmsfamily("cox")) + set_rescor(FALSE)
   sdata <- standata(bform, data)
   bframe <- brms:::brmsframe(bform, data = data)
-  K <- sdata$Kbhaz_y
-  sbhaz <- list(y = matrix(runif(2 * K), 2), y2 = matrix(runif(2 * K), 2))
+  K <- c(y = sdata$Kbhaz_y, y2 = sdata$Kbhaz_y2)
+  sbhaz <- lapply(K, function(k) matrix(runif(2 * k), 2))
   draws <- cbind(sbhaz$y, sbhaz$y2)
   colnames(draws) <- c(
-    paste0("sbhaz_y[", 1:K, "]"), paste0("sbhaz_y2[", 1:K, "]")
+    paste0("sbhaz_y[", seq_len(K[["y"]]), "]"),
+    paste0("sbhaz_y2[", seq_len(K[["y2"]]), "]")
   )
   draws <- posterior::as_draws_matrix(draws)
   for (resp in c("y", "y2")) {
@@ -812,6 +813,40 @@ test_that("multivariate cox models select the draws of sbhaz by response", {
     )
     expect_equivalent(
       prep$cbhaz, tcrossprod(sbhaz[[resp]], sdata[[paste0("Zcbhaz_", resp)]])
+    )
+  }
+})
+
+test_that("cox models select the draws of sbhaz by group", {
+  skip_if_not_installed("splines2")
+  set.seed(1234)
+  # as patterns, the levels 'a.b' and 'a{2}' match the draws of the levels
+  # 'aXb' and 'aa'
+  data <- data.frame(
+    y = rexp(40), x = rnorm(40), g = rep(c("a.b", "aXb", "a{2}", "aa"), 10)
+  )
+  # brm() adds the group levels to the family
+  fit <- brm(y | bhaz(gr = g) ~ x, data = data, family = brmsfamily("cox"),
+             empty = TRUE)
+  sdata <- standata(fit)
+  bframe <- brms:::brmsframe(fit$formula, data = fit$data)
+  groups <- brms:::get_bhaz_groups(bframe$dpars$mu)
+  expect_equal(sort(groups), sort(c("a.b", "aXb", "a{2}", "aa")))
+  K <- sdata$Kbhaz
+  sbhaz <- lapply(seq_along(groups), function(k) matrix(runif(2 * K), 2))
+  draws <- do.call(cbind, sbhaz)
+  colnames(draws) <- unlist(lapply(groups, function(g) {
+    paste0("sbhaz[", g, ",", 1:K, "]")
+  }))
+  draws <- posterior::as_draws_matrix(draws)
+  prep <- brms:::prepare_predictions_bhaz(bframe$dpars$mu, draws, sdata)
+  for (k in seq_along(groups)) {
+    take <- sdata$Jgrbhaz == k
+    expect_equivalent(
+      prep$bhaz[, take], tcrossprod(sbhaz[[k]], sdata$Zbhaz[take, ])
+    )
+    expect_equivalent(
+      prep$cbhaz[, take], tcrossprod(sbhaz[[k]], sdata$Zcbhaz[take, ])
     )
   }
 })
