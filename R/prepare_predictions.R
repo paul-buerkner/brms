@@ -902,19 +902,29 @@ prepare_predictions_bhaz <- function(bframe, draws, sdata, ...,
     out$bhaz <- tcrossprod(sbhaz, Zbhaz)
     out$cbhaz <- tcrossprod(sbhaz, Zcbhaz)
   }
-  if (out$tail != "constant") {
-    # the basis matrices give a constant baseline hazard after the upper
-    # boundary knot, so the other tail rules replace these values
-    Y <- sdata[[paste0("Y", p)]]
-    upper_knot <- attr(Zbhaz, "Boundary.knots")[2]
-    for (i in which(Y > upper_knot)) {
-      sbhaz <- out$sbhaz[[out$Jgrbhaz[i]]]
-      haz_i <- bhaz_at_times(Y[i], sbhaz, out$basis, out$tail)
-      out$bhaz[, i] <- haz_i$bhaz
-      out$cbhaz[, i] <- haz_i$cbhaz
-    }
+  apply_bhaz_tail(out, y = sdata[[paste0("Y", p)]])
+}
+
+# apply the tail rule to the baseline hazard of the cox model at times after
+# the upper boundary knot
+# the basis matrices give a constant baseline hazard after this knot, so the
+# other tail rules replace these values
+# @param bhaz list with the elements 'sbhaz', 'Jgrbhaz', 'basis', 'tail',
+#   'bhaz' and 'cbhaz' of 'prepare_predictions_bhaz'
+# @param y vector of times with one value per observation
+# @return 'bhaz' with new values of 'bhaz' and 'cbhaz' at these times
+apply_bhaz_tail <- function(bhaz, y) {
+  if (bhaz$tail == "constant") {
+    return(bhaz)
   }
-  out
+  upper_knot <- attr(bhaz$basis, "Boundary.knots")[2]
+  for (i in which(y > upper_knot)) {
+    sbhaz <- bhaz$sbhaz[[bhaz$Jgrbhaz[i]]]
+    haz_i <- bhaz_at_times(y[i], sbhaz, bhaz$basis, bhaz$tail)
+    bhaz$bhaz[, i] <- haz_i$bhaz
+    bhaz$cbhaz[, i] <- haz_i$cbhaz
+  }
+  bhaz
 }
 
 # extract data mainly related to the response variable
