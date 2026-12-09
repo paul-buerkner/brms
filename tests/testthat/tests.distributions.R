@@ -108,6 +108,33 @@ test_that("exgaussian distribution functions run without errors", {
   expect_true(length(res) == n)
 })
 
+test_that("shifted_logstudent distribution functions run without errors", {
+  n <- 10
+  shift <- 0.5
+  x <- shift + rlnorm(n, 1, 0.5)
+  res <- dshifted_logstudent(x, df = 4, mu = 1, sigma = 2, shift = shift)
+  expect_true(length(res) == n)
+  expect_equal(dshifted_logstudent(shift - 1, df = 4, shift = shift), 0)
+  expect_equal(dshifted_logstudent(shift - 1, df = 4, shift = shift, log = TRUE), -Inf)
+  expect_equal(pshifted_logstudent(shift - 1, df = 4, shift = shift), 0)
+  int <- integrate(dshifted_logstudent, lower = shift, upper = Inf,
+                   df = 4, mu = 0.5, sigma = 1, shift = shift)$value
+  expect_equal(int, 1, tolerance = 1e-4)
+
+  p <- runif(n, 0.05, 0.95)
+  q <- qshifted_logstudent(p, df = 5, mu = 0.5, sigma = 1.2, shift = shift)
+  expect_equal(pshifted_logstudent(q, df = 5, mu = 0.5, sigma = 1.2, shift = shift), p)
+  expect_equal(qshifted_logstudent(c(0, 1), df = 3, shift = shift), c(shift, Inf))
+
+  res <- rshifted_logstudent(n, df = 4, mu = 0, sigma = 1, shift = shift)
+  expect_true(length(res) == n)
+  expect_true(all(res > shift))
+
+  # large df gives the shifted log normal distribution
+  expect_equal(dshifted_logstudent(x, df = 1e8, mu = 1, sigma = 2, shift = shift),
+               dshifted_lnorm(x, meanlog = 1, sdlog = 2, shift = shift))
+})
+
 test_that("frechet distribution functions run without errors", {
   n <- 10
   x <- 21:30

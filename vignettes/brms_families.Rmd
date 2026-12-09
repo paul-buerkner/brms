@@ -171,7 +171,12 @@ Another family well suited for modeling response times is the
 **shifted_lognormal** distribution. It's density equals that of the
 **lognormal** distribution except that the whole distribution is shifted to the
 right by a positive parameter called *ndt* (for consistency with the **wiener**
-diffusion model explained below).
+diffusion model explained below). The **shifted_logstudent** family does the
+same for the log Student-t distribution, that is, $\log(y - ndt)$ follows a
+Student-t distribution with parameters $\nu$, $\mu$, and $\sigma$. Its right
+tail is heavier than that of the **shifted_lognormal** family, which it
+approaches as $\nu \rightarrow \infty$. Its mean does not exist, so
+`posterior_epred` returns the median $ndt + \exp(\mu)$ instead.
 
 A family concerned with the combined modeling of reaction times and
 corresponding binary responses is the **wiener** diffusion model. It has four
