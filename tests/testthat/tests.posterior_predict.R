@@ -643,7 +643,8 @@ test_that("posterior_predict forwards p for quantile output without matching pro
 test_that("predict passes the arguments of the non-random outputs", {
   fit <- brms:::rename_pars(brms:::brmsfit_example3)
   draw_ids <- seq_len(5)
-  # the quantile case is last, because without 'p' it stops with an error
+  # the quantile case is last, because it stops with an error if 'p' is not
+  # passed on
   args_list <- list(
     list(output = "probability", q = 15),
     list(output = "probability", q = 15, lower.tail = FALSE, log.p = TRUE),
@@ -660,6 +661,10 @@ test_that("predict passes the arguments of the non-random outputs", {
   # the summary of the quantiles
   pred <- predict(fit, output = "quantile", p = 0.5, draw_ids = draw_ids)
   expect_equal(dim(pred), c(nobs(fit), 4))
+  quant <- posterior_predict(
+    fit, output = "quantile", p = 0.5, draw_ids = draw_ids
+  )
+  expect_equal(unname(pred[, "Estimate"]), unname(colMeans(quant)))
 })
 
 
