@@ -272,7 +272,8 @@ posterior_predict.brmsprep <- function(object, transform = NULL, sort = FALSE,
 #' @param probs  The percentiles to be computed by the \code{quantile}
 #'  function. Only used if \code{summary} is \code{TRUE}.
 #'
-#' @return An \code{array} of predicted response values.
+#' @return An \code{array} of predicted response values or related
+#'   quantities (see argument \code{output}).
 #'   If \code{summary = FALSE} the output resembles those of
 #'   \code{\link{posterior_predict.brmsfit}}.
 #'

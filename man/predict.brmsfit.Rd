@@ -116,7 +116,8 @@ log scale. Only used if \code{output = "density"}.}
 that control several aspects of data validation and prediction.}
 }
 \value{
-An \code{array} of predicted response values.
+An \code{array} of predicted response values or related
+  quantities (see argument \code{output}).
   If \code{summary = FALSE} the output resembles those of
   \code{\link{posterior_predict.brmsfit}}.
 
