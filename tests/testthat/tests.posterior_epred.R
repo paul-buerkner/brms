@@ -396,10 +396,13 @@ test_that("posterior_epred for cox models integrates the survival function", {
     brms:::posterior_epred_cox(prep), matrix(prep$bhaz$horizon, ns, 2)
   )
   # new data can lack a group of the baseline hazard
-  prep$bhaz$horizon <- upper_knot / 2
+  prep$bhaz$horizon <- NULL
   prep$bhaz$Jgrbhaz <- c(1, 1)
-  expect_silent(epred <- brms:::posterior_epred_cox(prep))
+  expect_message(
+    epred <- brms:::posterior_epred_cox(prep), "extrapolate the baseline"
+  )
   expect_equal(dim(epred), c(ns, 2))
+  expect_true(all(is.finite(epred)))
 })
 
 test_that("posterior_epred for cox models reports extrapolation and nnodes", {
@@ -534,7 +537,13 @@ test_that("posterior_epred for truncated cox models conditions on the bounds", {
   prep$bhaz$Jgrbhaz <- 1
   prep$bhaz$cbhaz_lb <- prep$bhaz$cbhaz_lb[, keep, drop = FALSE]
   prep$bhaz$cbhaz_ub <- prep$bhaz$cbhaz_ub[, keep, drop = FALSE]
-  expect_silent(brms:::posterior_epred_trunc(prep))
+  epred <- expect_silent(brms:::posterior_epred_trunc(prep))
+  # a small number of nodes is less accurate
+  prep$bhaz$nnodes <- 2L
+  expect_false(isTRUE(all.equal(
+    brms:::posterior_epred_trunc(prep), epred, tolerance = 1e-9
+  )))
+  prep$bhaz$nnodes <- NULL
   prep$data$ub <- Inf
   prep$bhaz$cbhaz_ub <- NULL
   expect_message(

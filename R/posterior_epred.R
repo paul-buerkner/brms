@@ -544,12 +544,13 @@ posterior_epred_cox <- function(prep) {
 message_extrapolation_cox <- function(prep, to) {
   upper_knot <- attr(prep$bhaz$basis, "Boundary.knots")[2]
   user_set <- isTRUE(prep$bhaz$user_knots) && !is.null(prep$bhaz$horizon)
-  if (any(to > upper_knot) && !user_set) {
+  if (!user_set && any(to > upper_knot, na.rm = TRUE)) {
     message(
       "The mean event times extrapolate the baseline hazard after the ",
       "upper boundary knot (", format(upper_knot, digits = 4), ") with ",
-      "tail = '", prep$bhaz$tail, "'. Set argument 'horizon' to this knot ",
-      "or below to avoid the extrapolation."
+      "tail = '", prep$bhaz$tail, "'. To avoid this message, set argument ",
+      "'horizon' to this knot or below, or set both 'Boundary.knots' in ",
+      "'bhaz' and 'horizon'."
     )
   }
   invisible(NULL)
@@ -1021,7 +1022,10 @@ posterior_epred_trunc_weibull <- function(prep, lb, ub) {
 # @param lb,ub matrices of the truncation bounds with one row per draw
 posterior_epred_trunc_cox <- function(prep, lb, ub) {
   horizon <- prep$bhaz$horizon %||% Inf
-  message_extrapolation_cox(prep, to = pmin(ub[1, ], horizon))
+  # no integral is computed if all event times are after the horizon
+  message_extrapolation_cox(
+    prep, to = ifelse(horizon > lb[1, ], pmin(ub[1, ], horizon), -Inf)
+  )
   tail <- prep$bhaz$tail
   out <- matrix(horizon, nrow = prep$ndraws, ncol = prep$nobs)
   for (i in seq_len(prep$nobs)) {

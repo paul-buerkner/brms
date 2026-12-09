@@ -521,8 +521,8 @@ data_bhaz <- function(bframe, data, data2, prior) {
   }
   upper_knot <- attr(bs, "Boundary.knots")[2]
   if (check_tail && any(is.finite(times) & times > upper_knot)) {
-    stop2("Argument 'tail = \"", bhaz$tail, "\"' of 'bhaz' requires boundary ",
-          "knots that span all observed times and bounds.")
+    stop2("Argument 'tail' of 'bhaz' must be 'constant' if observed ",
+          "times or bounds are after the upper boundary knot.")
   }
   out$Kbhaz <- NCOL(out$Zbhaz)
   groups <- bhaz$groups

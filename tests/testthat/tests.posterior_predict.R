@@ -680,6 +680,12 @@ test_that("cox models use the tail rule after the upper boundary knot", {
   )
   expect_error(
     brms:::prepare_predictions_bhaz(
+      bframe$dpars$mu, draws, sdata_new, nnodes = 2.5
+    ),
+    "Argument 'nnodes' must be a positive integer"
+  )
+  expect_error(
+    brms:::prepare_predictions_bhaz(
       bframe$dpars$mu, draws, sdata_new, tail = "none"
     ),
     "Argument 'tail' must be 'constant' or 'loglinear'"

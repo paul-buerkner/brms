@@ -1049,7 +1049,7 @@ test_that("standata of cox models checks the tail rule against the knots", {
   bform <- bf(y | bhaz(Boundary.knots = c(0, 2), tail = "loglinear") ~ x)
   expect_error(
     suppressWarnings(standata(bform, data, brmsfamily("cox"))),
-    "requires boundary knots that span all observed times"
+    "must be 'constant' if observed times"
   )
   bform <- bf(y | bhaz(Boundary.knots = c(0, 2)) ~ x)
   sdata <- suppressWarnings(standata(bform, data, brmsfamily("cox")))
@@ -1057,7 +1057,8 @@ test_that("standata of cox models checks the tail rule against the knots", {
   bform <- bf(y | bhaz(tail = "loglinear") ~ x)
   sdata <- standata(bform, data, brmsfamily("cox"))
   expect_equal(nrow(sdata$Zbhaz), 41)
-  # the truncation bounds must be inside the knots too
+  # the truncation bounds and the right ends of interval censoring must be
+  # inside the knots too
   data$y <- runif(41, 0.1, 1.9)
   bform <- bf(
     y | trunc(ub = 2.5) +
@@ -1065,8 +1066,23 @@ test_that("standata of cox models checks the tail rule against the knots", {
   )
   expect_error(
     suppressWarnings(standata(bform, data, brmsfamily("cox"))),
-    "requires boundary knots that span all observed times and bounds"
+    "must be 'constant' if observed times or bounds are after"
   )
+  data$cens <- c(2, rep(0, 40))
+  data$y2 <- c(2.5, rep(NA, 40))
+  bform <- bf(
+    y | cens(cens, y2) +
+      bhaz(Boundary.knots = c(0, 2), tail = "loglinear") ~ x
+  )
+  expect_error(
+    suppressWarnings(standata(bform, data, brmsfamily("cox"))),
+    "must be 'constant' if observed times or bounds are after"
+  )
+  # the default knots span the bounds
+  bform <- bf(y | trunc(ub = 2.5) + cens(cens, y2) +
+                bhaz(tail = "loglinear") ~ x)
+  sdata <- standata(bform, data, brmsfamily("cox"))
+  expect_equal(nrow(sdata$Zbhaz), 41)
 })
 
 test_that("cox baseline hazard knots are based on event times only", {
