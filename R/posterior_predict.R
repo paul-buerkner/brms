@@ -319,7 +319,9 @@ predict.brmsfit <- function(object, newdata = NULL, re_formula = NULL,
                             negative_rt = FALSE, ndraws = NULL, draw_ids = NULL,
                             sort = FALSE, ntrys = 5, cores = NULL, summary = TRUE,
                             robust = FALSE, probs = c(0.025, 0.975),
-                            output = "random", ...) {
+                            output = "random", q = NULL, p = NULL,
+                            lower.tail = TRUE, log.p = FALSE, log = FALSE,
+                            ...) {
   contains_draws(object)
   object <- restructure(object)
   prep <- prepare_predictions(
@@ -329,7 +331,8 @@ predict.brmsfit <- function(object, newdata = NULL, re_formula = NULL,
   posterior_predict(
     prep, transform = transform, ntrys = ntrys, negative_rt = negative_rt,
     sort = sort, cores = cores, summary = summary, robust = robust,
-    probs = probs, output = output
+    probs = probs, output = output, q = q, p = p, lower.tail = lower.tail,
+    log.p = log.p, log = log
   )
 }
 
