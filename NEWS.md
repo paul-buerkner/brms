@@ -1,3 +1,7 @@
+# brms 2.24.1
+
+* Minor release to fix some errors in CRAN checks.
+
 # brms 2.24.0
 
 ### New Features
