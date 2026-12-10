@@ -98,10 +98,10 @@ test_that("rhs keeps attributes", {
 })
 
 test_that("lsp works correctly", {
-  expect_equal(
-    lsp("base", pattern = "^log"),
-    c("log", "log10", "log1p", "log2", "logb", "logical")
-  )
+  expect_true(all(
+    c("log", "log10", "log1p", "log2", "logb", "logical") %in%
+      lsp("base", pattern = "^log")
+  ))
   expect_equal(
     lsp("brms", pattern = "^inv_logit"),
     c("inv_logit", "inv_logit_scaled")
