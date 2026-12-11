@@ -87,6 +87,16 @@
 #'   outputs other than \code{"random"} yet; requesting an unsupported
 #'   combination raises an error.
 #'
+#'   For family \code{cox}, all outputs use the fitted spline of the
+#'   baseline hazard. The baseline hazard is zero before the lower boundary
+#'   knot of this spline. After the upper boundary knot, it follows argument
+#'   \code{tail} of \code{\link[brms:addition-terms]{bhaz}}, by default a
+#'   constant baseline hazard. Argument \code{tail}, passed via \code{...},
+#'   replaces this rule (\code{"constant"} or \code{"loglinear"}) without a
+#'   new fit. \pkg{brms} computes random draws by inversion of the survival
+#'   function. For a censored observation, \code{output = "pit"} gives the
+#'   CDF at the censoring time.
+#'
 #'   For truncated discrete models only: In the absence of any general
 #'   algorithm to sample from truncated discrete distributions, rejection
 #'   sampling is applied in this special case. This means that values are
@@ -822,9 +832,28 @@ posterior_predict_zero_inflated_asym_laplace <- function(i, prep,
   out
 }
 
-posterior_predict_cox <- function(i, prep, output = "random", ...) {
-  stop2("Cannot sample from the posterior predictive ",
-        "distribution for family 'cox'.")
+posterior_predict_cox <- function(i, prep, output = "random", q = NULL, ...) {
+  if (!is.null(prep$data$lb) || !is.null(prep$data$ub)) {
+    stop2("Truncation is not yet implemented in 'posterior_predict' ",
+          "for family 'cox'.")
+  }
+  sbhaz <- prep$bhaz$sbhaz[[prep$bhaz$Jgrbhaz[i]]]
+  basis <- prep$bhaz$basis
+  tail <- prep$bhaz$tail
+  mu <- get_dpar(prep, "mu", i = i)
+  haz_q <- list()
+  if (output %in% c("probability", "pit", "density")) {
+    if (is.null(q)) {
+      q <- prep$data$Y[i]
+    }
+    # the CDF and the density need the baseline hazard at 'q'
+    haz_q <- bhaz_at_times(q, sbhaz, basis, tail)
+  }
+  predict_continuous_helper(
+    i = i, prep = prep, output = output, distribution = "cox", q = q,
+    mu = mu, bhaz = haz_q$bhaz, cbhaz = haz_q$cbhaz, sbhaz = sbhaz,
+    basis = basis, tail = tail, ...
+  )
 }
 
 posterior_predict_hurdle_poisson <- function(i, prep, output = "random", ...) {

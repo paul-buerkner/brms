@@ -28,6 +28,26 @@
 #' @template details-newdata-na
 #' @template details-allow_new_levels
 #'
+#' @details For family \code{cox}, the expected values are the mean event
+#'   times. With argument \code{horizon}, passed via \code{...}, they are
+#'   the mean event times restricted to \code{horizon} (the restricted
+#'   mean survival time). After the upper boundary knot of the spline of
+#'   the baseline hazard, the baseline hazard follows argument \code{tail}
+#'   of \code{\link[brms:addition-terms]{bhaz}}. Argument \code{tail},
+#'   passed via \code{...}, replaces this rule (\code{"constant"} or
+#'   \code{"loglinear"}). The mean event time without \code{horizon}
+#'   depends on this rule. If the integral extends after the upper boundary
+#'   knot, \pkg{brms} gives a message, unless the user set both the boundary
+#'   knots in \code{bhaz} and \code{horizon}. Truncated Cox models are not
+#'   yet supported.
+#'
+#'   \pkg{brms} integrates the survival function with Gauss-Legendre
+#'   quadrature in each interval between two knots. Argument \code{nnodes},
+#'   passed via \code{...}, sets the number of nodes per interval (default
+#'   \code{32}). If the cumulative hazard over the integral exceeds 100,
+#'   \pkg{brms} uses twice as many nodes. The integration requires package
+#'   \pkg{statmod}.
+#'
 #' @examples
 #' \dontrun{
 #' ## fit a model
@@ -497,9 +517,122 @@ posterior_epred_zero_inflated_asym_laplace <- function(prep) {
   posterior_epred_asym_laplace(prep) * (1 - prep$dpars$zi)
 }
 
+# mean event time of the cox model, restricted to 'horizon' if given, as
+# the integral of the survival function from zero to 'horizon'
 posterior_epred_cox <- function(prep) {
-  stop2("Cannot compute expected values of the posterior predictive ",
-        "distribution for family 'cox'.")
+  basis <- prep$bhaz$basis
+  lower_knot <- attr(basis, "Boundary.knots")[1]
+  upper_knot <- attr(basis, "Boundary.knots")[2]
+  horizon <- prep$bhaz$horizon %||% Inf
+  message_extrapolation_cox(prep, to = horizon)
+  nnodes <- prep$bhaz$nnodes %||% 32L
+  # the survival function is one before the lower boundary knot
+  lower <- min(lower_knot, horizon)
+  upper <- min(upper_knot, horizon)
+  Zcbhaz_upper <- bhaz_basis_matrix(upper, integrate = TRUE, basis = basis)
+  Zbhaz_knot <- bhaz_basis_matrix(upper_knot, basis = basis)
+  Zcbhaz_knot <- bhaz_basis_matrix(upper_knot, integrate = TRUE, basis = basis)
+  mu <- prep$dpars$mu
+  out <- matrix(lower, nrow = prep$ndraws, ncol = prep$nobs)
+  for (g in seq_along(prep$bhaz$sbhaz)) {
+    take <- prep$bhaz$Jgrbhaz == g
+    if (!any(take)) {
+      # new data can lack some groups of the baseline hazard
+      next
+    }
+    sbhaz <- prep$bhaz$sbhaz[[g]]
+    mu_g <- mu[, take, drop = FALSE]
+    cbhaz_upper <- as.vector(tcrossprod(sbhaz, Zcbhaz_upper))
+    # for splines with 0 to 6 interior knots, the default of 32 nodes per
+    # interval gives a relative error below 1e-9 up to a cumulative hazard
+    # of 100, and twice as many nodes are used above it
+    max_cumhaz <- max(mu_g * cbhaz_upper)
+    nnodes_g <- if (isTRUE(max_cumhaz <= 100)) nnodes else 2L * nnodes
+    quad <- quad_nodes_cox(lower, upper, basis, nnodes = nnodes_g)
+    Zcbhaz <- bhaz_basis_matrix(quad$t, integrate = TRUE, basis = basis)
+    cbhaz <- tcrossprod(sbhaz, Zcbhaz)
+    for (j in seq_along(quad$t)) {
+      out[, take] <- out[, take] + quad$w[j] * exp(-mu_g * cbhaz[, j])
+    }
+    if (horizon > upper_knot) {
+      bhaz_knot <- as.vector(tcrossprod(sbhaz, Zbhaz_knot))
+      cbhaz_knot <- as.vector(tcrossprod(sbhaz, Zcbhaz_knot))
+      out[, take] <- out[, take] + integrate_surv_tail_cox(
+        mu_g, upper_knot, bhaz_knot, cbhaz_knot, horizon, tail = prep$bhaz$tail
+      )
+    }
+  }
+  out
+}
+
+# message if 'posterior_epred' of cox models integrates the survival
+# function after the upper boundary knot, unless the user set both the
+# boundary knots and 'horizon'
+# @param to upper limits of the integrals
+message_extrapolation_cox <- function(prep, to) {
+  upper_knot <- attr(prep$bhaz$basis, "Boundary.knots")[2]
+  user_set <- isTRUE(prep$bhaz$user_knots) && !is.null(prep$bhaz$horizon)
+  if (!user_set && any(to > upper_knot, na.rm = TRUE)) {
+    message(
+      "The mean event times extrapolate the baseline hazard after the ",
+      "upper boundary knot (", format(upper_knot, digits = 4), ") with ",
+      "'tail = ", prep$bhaz$tail, "'. To avoid this message, set argument ",
+      "'horizon' to this knot or below, or set both 'Boundary.knots' in ",
+      "'bhaz()' and 'horizon'."
+    )
+  }
+  invisible(NULL)
+}
+
+# nodes and weights of Gauss-Legendre quadrature between 'lower' and 'upper'
+# with one interval between each pair of knots of the baseline hazard
+# in each interval, the substitution t = start + width * u^2 puts more nodes
+# near the start of the interval, where the survival function can fall fast
+# @param lower,upper limits of the integral inside the boundary knots
+# @param basis M-spline basis matrix of the baseline hazard
+# @param nnodes number of nodes per interval
+# @return a list with elements 't' and 'w'
+quad_nodes_cox <- function(lower, upper, basis, nnodes) {
+  require_package("statmod")
+  rule <- statmod::gauss.quad(nnodes, kind = "legendre")
+  u <- (rule$nodes + 1) / 2
+  knots <- attr(basis, "knots")
+  breaks <- c(lower, knots[knots > lower & knots < upper], upper)
+  width <- diff(breaks)
+  start <- breaks[-length(breaks)]
+  t <- as.vector(outer(u^2, width) + rep(start, each = nnodes))
+  w <- as.vector(outer(u * rule$weights, width))
+  nlist(t, w)
+}
+
+# integral of the survival function of the cox model from the upper
+# boundary knot of the spline to 'horizon'
+# @param mu matrix of the location parameter with one row per draw
+# @param upper_knot upper boundary knot of the spline
+# @param bhaz_knot,cbhaz_knot baseline hazard and cumulative baseline hazard
+#   at 'upper_knot' with one value per draw
+# @param tail rule after the upper boundary knot (see 'bhaz_tail')
+# @return a matrix of the same dimension as 'mu'
+integrate_surv_tail_cox <- function(mu, upper_knot, bhaz_knot, cbhaz_knot,
+                                    horizon, tail) {
+  if (tail == "constant") {
+    rate <- mu * bhaz_knot
+    out <- exp(-mu * cbhaz_knot) * -expm1(-rate * (horizon - upper_knot)) / rate
+  } else {
+    # S(t) = exp(-H * (t / upper_knot)^k) with H = mu * cbhaz_knot gives an
+    # incomplete gamma function with shape 1 / k
+    k <- upper_knot * bhaz_knot / cbhaz_knot
+    shape <- 1 / k
+    H <- mu * cbhaz_knot
+    lq_knot <- pgamma(H, shape, lower.tail = FALSE, log.p = TRUE)
+    lq_h <- pgamma(H * (horizon / upper_knot)^k, shape, lower.tail = FALSE,
+                   log.p = TRUE)
+    out <- exp(
+      log(upper_knot) - log(k) - shape * log(H) + lgamma(shape) +
+        log_diff_exp(lq_knot, lq_h)
+    )
+  }
+  out
 }
 
 posterior_epred_hurdle_poisson <- function(prep) {

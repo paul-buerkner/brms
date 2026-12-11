@@ -440,6 +440,186 @@ test_that("posterior_predict for the wiener diffusion model runs without errors"
   expect_equal(nrow(brms:::posterior_predict_wiener(i, prep)), ns)
 })
 
+test_that("posterior_predict for cox models matches the survival function", {
+  skip_if_not_installed("splines2")
+  set.seed(1234)
+  ns <- 10000
+  basis <- brms:::bhaz_basis_matrix(
+    rexp(50), args = list(df = 5, intercept = TRUE)
+  )
+  upper_knot <- attr(basis, "Boundary.knots")[2]
+  sb1 <- c(0.1, 0.3, 0.2, 0.3, 0.1)
+  sb2 <- c(0.4, 0.1, 0.1, 0.1, 0.3)
+  # the draws of the first group alternate between two spline coefficients
+  sbhaz <- list(
+    rbind(sb1, sb2)[rep(1:2, ns / 2), ],
+    matrix(sb2, ns, 5, byrow = TRUE)
+  )
+  mu <- cbind(exp(rnorm(ns, log(0.5), 0.5)), 2)
+  prep <- structure(list(ndraws = ns, nobs = 2), class = "brmsprep")
+  prep$dpars <- list(mu = mu)
+  prep$data <- list()
+  prep$bhaz <- list(
+    basis = basis, sbhaz = sbhaz, Jgrbhaz = c(1, 2), tail = "constant"
+  )
+  cbhaz <- function(t, sb) cbhaz_cox_ref(t, sb, basis, tail = "constant")
+  times <- upper_knot * c(0.2, 0.5, 0.9, 1.2, 2)
+  for (i in 1:2) {
+    set.seed(i)
+    target <- -log(runif(ns)) / mu[, i]
+    set.seed(i)
+    pred <- brms:::posterior_predict_cox(i, prep = prep)
+    expect_equal(length(pred), ns)
+    expect_equal(cbhaz(pred, sbhaz[[i]]), target, tolerance = 1e-8)
+    surv <- sapply(times, function(t)
+      mean(exp(-mu[, i] * cbhaz(rep(t, ns), sbhaz[[i]])))
+    )
+    expect_lt(max(abs(colMeans(outer(pred, times, ">")) - surv)), 0.02)
+  }
+
+  # CDF and density inside and after the spline domain for both tail rules
+  pp <- function(...) brms:::posterior_predict_cox(1, prep = prep, ...)
+  h <- 1e-5 * upper_knot
+  for (tail in c("constant", "loglinear")) {
+    prep$bhaz$tail <- tail
+    for (tt in upper_knot * c(0.5, 1.5)) {
+      cbhaz_tt <- cbhaz_cox_ref(rep(tt, ns), sbhaz[[1]], basis, tail)
+      cdf <- 1 - exp(-mu[, 1] * cbhaz_tt)
+      expect_equal(pp(output = "pit", q = tt), cdf)
+      expect_equal(
+        pp(output = "probability", q = tt, lower.tail = FALSE, log.p = TRUE),
+        log1p(-cdf)
+      )
+      dens <- (pp(output = "pit", q = tt + h) -
+        pp(output = "pit", q = tt - h)) / (2 * h)
+      expect_equal(pp(output = "density", q = tt), dens, tolerance = 1e-5)
+    }
+  }
+  prep$bhaz$tail <- "constant"
+  expect_true(all(pp(output = "pit", q = -1) == 0))
+  expect_true(all(pp(output = "density", q = -1) == 0))
+  quant <- pp(output = "quantile", p = 0.3)
+  expect_equal(
+    cbhaz(quant, sbhaz[[1]]) * mu[, 1], rep(-log(0.7), ns), tolerance = 1e-8
+  )
+  expect_equal(
+    pp(output = "quantile", p = log(0.7), lower.tail = FALSE, log.p = TRUE),
+    quant
+  )
+  expect_true(all(pp(output = "quantile", p = 0, log.p = TRUE) == Inf))
+  prep$data$Y <- c(upper_knot / 2, upper_knot)
+  expect_equal(pp(output = "pit"), pp(output = "pit", q = upper_knot / 2))
+  prep$data$Y[1] <- NA
+  expect_true(all(is.na(pp(output = "pit"))))
+
+  prep$data$lb <- c(0.1, 0.1)
+  expect_error(
+    brms:::posterior_predict_cox(1, prep = prep),
+    "Truncation is not yet implemented in 'posterior_predict'"
+  )
+})
+
+test_that("cox models use the tail rule after the upper boundary knot", {
+  skip_if_not_installed("splines2")
+  set.seed(1234)
+  data <- data.frame(y = rexp(30), x = rnorm(30))
+  fit <- brm(y | bhaz(tail = "loglinear") ~ x, data = data,
+             family = brmsfamily("cox"), empty = TRUE)
+  expect_equal(fit$formula$family$bhaz$tail, "loglinear")
+  expect_null(fit$formula$family$bhaz$args$tail)
+  expect_error(
+    brm(y | bhaz(tail = "none") ~ x, data = data,
+        family = brmsfamily("cox"), empty = TRUE),
+    "should be one of"
+  )
+
+  # new data after the upper boundary knot
+  sdata <- standata(fit)
+  upper_knot <- attr(sdata$Zbhaz, "Boundary.knots")[2]
+  newdata <- data.frame(y = c(upper_knot / 2, 2 * upper_knot), x = 0)
+  sdata_new <- standata(fit, newdata = newdata)
+  K <- sdata$Kbhaz
+  sbhaz <- matrix(runif(2 * K), 2)
+  sbhaz <- sbhaz / rowSums(sbhaz)
+  draws <- sbhaz
+  colnames(draws) <- paste0("sbhaz[", 1:K, "]")
+  draws <- posterior::as_draws_matrix(draws)
+  bframe <- brms:::brmsframe(fit$formula, data = fit$data)
+  prep <- brms:::prepare_predictions_bhaz(bframe$dpars$mu, draws, sdata_new)
+  expect_error(
+    brms:::prepare_predictions_bhaz(
+      bframe$dpars$mu, draws, sdata_new, horizon = -1
+    ),
+    "Argument 'horizon' must be positive"
+  )
+  expect_error(
+    brms:::prepare_predictions_bhaz(
+      bframe$dpars$mu, draws, sdata_new, nnodes = 0
+    ),
+    "Argument 'nnodes' must be a positive integer"
+  )
+  expect_error(
+    brms:::prepare_predictions_bhaz(
+      bframe$dpars$mu, draws, sdata_new, nnodes = 2.5
+    ),
+    "Argument 'nnodes' must be a positive integer"
+  )
+  expect_error(
+    brms:::prepare_predictions_bhaz(
+      bframe$dpars$mu, draws, sdata_new, tail = "none"
+    ),
+    "Argument 'tail' must be 'constant' or 'loglinear'"
+  )
+  # argument 'tail' replaces the rule of the model
+  prep_constant <- brms:::prepare_predictions_bhaz(
+    bframe$dpars$mu, draws, sdata_new, tail = "constant"
+  )
+  expect_equal(prep_constant$tail, "constant")
+  expect_equal(
+    unname(prep_constant$cbhaz), unname(sbhaz %*% t(sdata_new$Zcbhaz))
+  )
+  Zbhaz_knot <- brms:::bhaz_basis_matrix(upper_knot, basis = sdata$Zbhaz)
+  Zcbhaz_knot <- brms:::bhaz_basis_matrix(
+    upper_knot, integrate = TRUE, basis = sdata$Zbhaz
+  )
+  h_knot <- as.vector(sbhaz %*% t(Zbhaz_knot))
+  H_knot <- as.vector(sbhaz %*% t(Zcbhaz_knot))
+  k <- upper_knot * h_knot / H_knot
+  expect_equal(unname(prep$cbhaz[, 2]), H_knot * 2^k)
+  expect_equal(unname(prep$bhaz[, 2]), k * H_knot * 2^k / (2 * upper_knot))
+
+  # quantiles after the upper boundary knot invert the tail rule
+  mu <- c(0.5, 2)
+  quant <- brms:::qcox(0.99, mu, sbhaz, sdata$Zbhaz, tail = "loglinear")
+  expect_true(all(quant > upper_knot))
+  expect_equal(-mu * H_knot * (quant / upper_knot)^k, rep(log(0.01), 2))
+})
+
+test_that("cox predictions work for one new observation in a bhaz group", {
+  skip_if_not_installed("splines2")
+  set.seed(1234)
+  data <- data.frame(y = rexp(30), x = rnorm(30), g = rep(c("a", "b"), 15))
+  fit <- brm(y | bhaz(gr = g) ~ x, data = data,
+             family = brmsfamily("cox"), empty = TRUE)
+  K <- standata(fit)$Kbhaz
+  sbhaz <- list(a = matrix(runif(4 * K), 4), b = matrix(runif(4 * K), 4))
+  draws <- cbind(sbhaz$a, sbhaz$b)
+  colnames(draws) <- c(
+    paste0("sbhaz[a,", 1:K, "]"), paste0("sbhaz[b,", 1:K, "]")
+  )
+  draws <- posterior::as_draws_matrix(draws)
+  bframe <- brms:::brmsframe(fit$formula, data = fit$data)
+  newdata <- data.frame(y = c(0.5, 1, 1.5), x = 0, g = c("a", "b", "a"))
+  sdata_new <- standata(fit, newdata = newdata)
+  prep <- brms:::prepare_predictions_bhaz(bframe$dpars$mu, draws, sdata_new)
+  expect_equal(
+    unname(prep$bhaz[, 2]), as.vector(sbhaz$b %*% sdata_new$Zbhaz[2, ])
+  )
+  expect_equal(
+    unname(prep$cbhaz[, 2]), as.vector(sbhaz$b %*% sdata_new$Zcbhaz[2, ])
+  )
+})
+
 test_that("posterior_predict_custom runs without errors", {
   ns <- 15
   nobs <- 10

@@ -1041,6 +1041,24 @@ test_that("standata handles cox models correctly", {
   expect_equivalent(sdata$con_sbhaz, con_mat)
 })
 
+test_that("standata of cox models checks the tail rule against the knots", {
+  skip_if_not_installed("splines2")
+  set.seed(1234)
+  data <- data.frame(y = c(rexp(40), 3), x = rnorm(41))
+  # splines2 warns about times after the boundary knots
+  bform <- bf(y | bhaz(Boundary.knots = c(0, 2), tail = "loglinear") ~ x)
+  expect_error(
+    suppressWarnings(standata(bform, data, brmsfamily("cox"))),
+    "must be 'constant' if observed times are after the upper boundary knot"
+  )
+  bform <- bf(y | bhaz(Boundary.knots = c(0, 2)) ~ x)
+  sdata <- suppressWarnings(standata(bform, data, brmsfamily("cox")))
+  expect_equal(nrow(sdata$Zbhaz), 41)
+  bform <- bf(y | bhaz(tail = "loglinear") ~ x)
+  sdata <- standata(bform, data, brmsfamily("cox"))
+  expect_equal(nrow(sdata$Zbhaz), 41)
+})
+
 test_that("cox baseline hazard knots are based on event times only", {
   skip_if_not_installed("splines2")
   set.seed(1234)
@@ -1125,6 +1143,25 @@ test_that("cox baseline hazard basis is fixed after model fitting", {
 
     # a single new observation is not enough to define a basis on its own
     expect_equal(nrow(standata(fit, newdata = data[1, ])$Zbhaz), 1)
+
+    # new data without the response give missing rows of the basis
+    sdata_new <- standata(
+      fit, newdata = data[1:3, "x", drop = FALSE], check_response = FALSE
+    )
+    expect_true(all(is.na(sdata_new$Zbhaz)))
+    expect_true(all(is.na(sdata_new$Zcbhaz)))
+    expect_equal(attr(sdata_new$Zbhaz, "knots"), attr(sdata$Zbhaz, "knots"))
+
+    # the baseline hazard stays constant after the upper boundary knot
+    upper_knot <- attr(sdata$Zbhaz, "Boundary.knots")[2]
+    newdata <- data[1:2, ]
+    newdata$y <- c(upper_knot, upper_knot + 10)
+    sdata_new <- standata(fit, newdata = newdata)
+    expect_equal(sdata_new$Zbhaz[2, ], sdata_new$Zbhaz[1, ])
+    expect_equal(
+      sdata_new$Zcbhaz[2, ],
+      sdata_new$Zcbhaz[1, ] + 10 * sdata_new$Zbhaz[1, ]
+    )
   }
 })
 

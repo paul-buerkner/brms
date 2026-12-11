@@ -479,6 +479,13 @@ data_bhaz <- function(bframe, data, data2, prior) {
     # define the basis (and its knots) here; on the newdata path, the stored
     # basis is passed in via 'brmsframe' and only evaluated below
     bs <- bhaz_basis(bframe, data, args = bhaz$args)
+    upper_knot <- attr(bs, "Boundary.knots")[2]
+    tail <- bhaz$tail %||% "constant"
+    if (tail != "constant" && any(y > upper_knot, na.rm = TRUE)) {
+      # the Stan code uses a constant baseline hazard after this knot
+      stop2("Argument 'tail' of 'bhaz()' must be 'constant' if observed ",
+            "times are after the upper boundary knot.")
+    }
   }
   out$Zbhaz <- bhaz_basis_matrix(y, bhaz$args, basis = bs)
   out$Zcbhaz <- bhaz_basis_matrix(y, bhaz$args, integrate = TRUE, basis = bs)
@@ -566,12 +573,35 @@ bhaz_basis_matrix <- function(y, args = list(), integrate = FALSE,
   if (!is.null(basis)) {
     # perform predictions based on an existing basis matrix
     stopifnot(inherits(basis, "MSpline"))
+    lower_knot <- attr(basis, "Boundary.knots")[1]
+    upper_knot <- attr(basis, "Boundary.knots")[2]
+    # splines2 stops if all values are missing, as in new data without
+    # the response, so missing values are evaluated at the lower boundary
+    # knot and then set to NA
+    miss <- is.na(y)
+    y[miss] <- lower_knot
+    # the baseline hazard is zero before the lower boundary knot and stays
+    # at its value at the upper boundary knot after this knot
+    y_inner <- pmin(pmax(y, lower_knot), upper_knot)
     if (integrate) {
       # for predictions just the attributes are required
       # which are the same of M-Splines and I-Splines
-      class(basis) <- c("matrix", "ISpline")
+      ibasis <- basis
+      class(ibasis) <- c("matrix", "ISpline")
+      out <- predict(ibasis, y_inner)
+      # the M-spline basis is needed only after the upper boundary knot
+      after <- which(y > upper_knot)
+      if (length(after)) {
+        Zbhaz_knot <- predict(basis, upper_knot)
+        out[after, ] <- out[after, ] +
+          outer(y[after] - upper_knot, Zbhaz_knot[1, ])
+      }
+    } else {
+      out <- predict(basis, y_inner)
+      out[y < lower_knot, ] <- 0
     }
-    return(predict(basis, y))
+    out[miss, ] <- NA
+    return(out)
   }
   args <- as.list(args)
   args$x <- y
@@ -598,6 +628,7 @@ bhaz_basis_matrix <- function(y, args = list(), integrate = FALSE,
 # @return a named list with elements:
 #  args: arguments that can be passed to bhaz_basis_matrix
 #  groups: optional names of the groups for which to stratify
+#  tail: rule of the baseline hazard after the upper boundary knot
 extract_bhaz <- function(x, data) {
   stopifnot(is.brmsformula(x) || is.brmsterms(x), is_cox(x))
   if (is.null(x$adforms)) {
@@ -607,8 +638,12 @@ extract_bhaz <- function(x, data) {
   if (is.null(x$adforms$bhaz)) {
     # bhaz is an optional addition term so defaults need to be listed here too
     out$args <- list(df = 5, intercept = TRUE)
+    out$tail <- "constant"
   } else {
     out$args <- eval_rhs(x$adforms$bhaz)$flags
+    # the tail rule is not an argument of the spline
+    out$tail <- out$args$tail
+    out$args$tail <- NULL
     gr <- get_ad_values(x, "bhaz", "gr", data)
     if (!is.null(gr)) {
       out$groups <- rename(levels(factor(gr)))

@@ -317,3 +317,136 @@ test_that("truncated discrete posterior_epred keeps the lower bound", {
       (pnbinom(6, size = 2, mu = lambda) - pnbinom(1, size = 2, mu = lambda))
   )
 })
+
+test_that("quad_nodes_cox splits the integral at the knots", {
+  skip_if_not_installed("splines2")
+  skip_if_not_installed("statmod")
+  basis <- brms:::bhaz_basis_matrix(
+    seq(1, 10, length.out = 50), args = list(knots = c(3, 6), intercept = TRUE)
+  )
+  quad <- brms:::quad_nodes_cox(2, 8, basis, nnodes = 64)
+  # one interval each for [2, 3], [3, 6] and [6, 8]
+  expect_equal(length(quad$t), 3 * 64)
+  expect_true(all(quad$t > 2 & quad$t < 8))
+  # piecewise polynomials with breaks at the knots are integrated exactly
+  f <- function(t) t + pmax(t - 3, 0)^3 + pmax(t - 6, 0)^2
+  expect_equal(sum(quad$w * f(quad$t)), 30 + 5^4 / 4 + 2^3 / 3,
+               tolerance = 1e-12)
+  expect_equal(sum(brms:::quad_nodes_cox(2, 2, basis, nnodes = 64)$w), 0)
+})
+
+test_that("posterior_epred for cox models integrates the survival function", {
+  skip_if_not_installed("splines2")
+  skip_if_not_installed("statmod")
+  set.seed(1234)
+  ns <- 3
+  basis <- brms:::bhaz_basis_matrix(
+    rexp(50) + 0.2, args = list(df = 5, intercept = TRUE)
+  )
+  upper_knot <- attr(basis, "Boundary.knots")[2]
+  rsimplex <- function(n) {
+    x <- matrix(runif(n * 5), n, 5)
+    x / rowSums(x)
+  }
+  sbhaz <- list(rsimplex(ns), rsimplex(ns))
+  mu <- matrix(exp(rnorm(ns * 2)), ns, 2)
+  # the first draw of the first group has a high risk, so the survival falls
+  # fast and the first group needs 64 nodes
+  # the second group uses 32 nodes, with a draw close to the limit of 100
+  # for the cumulative hazard
+  mu[1, 1] <- 1e3
+  mu[2, 2] <- 90
+  prep <- structure(list(ndraws = ns, nobs = 2), class = "brmsprep")
+  prep$dpars <- list(mu = mu)
+  prep$bhaz <- list(basis = basis, sbhaz = sbhaz, Jgrbhaz = c(1, 2))
+  for (tail in c("constant", "loglinear")) {
+    prep$bhaz$tail <- tail
+    for (horizon in c(upper_knot / 2, 2 * upper_knot, Inf)) {
+      prep$bhaz$horizon <- if (is.finite(horizon)) horizon
+      # horizons after the upper boundary knot give a message
+      epred <- suppressMessages(brms:::posterior_epred_cox(prep))
+      for (i in 1:2) {
+        for (s in seq_len(ns)) {
+          sb <- sbhaz[[i]][s, ]
+          surv <- function(t) {
+            exp(-mu[s, i] * cbhaz_cox_ref(t, sb, basis, tail))
+          }
+          rmst <- integrate(
+            surv, 0, min(horizon, upper_knot), rel.tol = 1e-10
+          )$value
+          if (horizon > upper_knot) {
+            # after the upper boundary knot, integrate over log time
+            surv_log <- function(u) {
+              out <- surv(exp(u)) * exp(u)
+              out[!is.finite(out)] <- 0
+              out
+            }
+            rmst <- rmst + integrate(
+              surv_log, log(upper_knot), log(horizon), rel.tol = 1e-10
+            )$value
+          }
+          expect_equal(epred[s, i], rmst, tolerance = 1e-8)
+        }
+      }
+    }
+  }
+  # before the lower boundary knot, the survival function is one
+  prep$bhaz$horizon <- attr(basis, "Boundary.knots")[1] / 2
+  expect_equal(
+    brms:::posterior_epred_cox(prep), matrix(prep$bhaz$horizon, ns, 2)
+  )
+  # new data can lack a group of the baseline hazard
+  prep$bhaz$horizon <- NULL
+  prep$bhaz$Jgrbhaz <- c(1, 1)
+  expect_message(
+    epred <- brms:::posterior_epred_cox(prep), "extrapolate the baseline"
+  )
+  expect_equal(dim(epred), c(ns, 2))
+  expect_true(all(is.finite(epred)))
+})
+
+test_that("posterior_epred for cox models gives a message and uses 'nnodes'", {
+  skip_if_not_installed("splines2")
+  skip_if_not_installed("statmod")
+  set.seed(1234)
+  ns <- 3
+  basis <- brms:::bhaz_basis_matrix(
+    rexp(50) + 0.2, args = list(df = 5, intercept = TRUE)
+  )
+  upper_knot <- attr(basis, "Boundary.knots")[2]
+  sbhaz <- matrix(runif(ns * 5), ns, 5)
+  sbhaz <- sbhaz / rowSums(sbhaz)
+  prep <- structure(list(ndraws = ns, nobs = 1), class = "brmsprep")
+  prep$dpars <- list(mu = matrix(exp(rnorm(ns)), ns, 1))
+  prep$bhaz <- list(
+    basis = basis, sbhaz = list(sbhaz), Jgrbhaz = 1, tail = "constant",
+    user_knots = FALSE
+  )
+  # without 'horizon', the integral extends after the upper boundary knot
+  expect_message(
+    brms:::posterior_epred_cox(prep), "extrapolate the baseline hazard"
+  )
+  prep$bhaz$horizon <- 2 * upper_knot
+  expect_message(
+    brms:::posterior_epred_cox(prep), "extrapolate the baseline hazard"
+  )
+  # no message if the user set both the boundary knots and 'horizon'
+  prep$bhaz$user_knots <- TRUE
+  expect_silent(brms:::posterior_epred_cox(prep))
+  prep$bhaz$horizon <- NULL
+  expect_message(
+    brms:::posterior_epred_cox(prep), "extrapolate the baseline hazard"
+  )
+  # no message if the integral ends inside the knots
+  prep$bhaz$user_knots <- FALSE
+  prep$bhaz$horizon <- upper_knot / 2
+  expect_silent(epred <- brms:::posterior_epred_cox(prep))
+  # twice the default number of nodes gives the same mean event times
+  prep$bhaz$nnodes <- 64L
+  expect_equal(brms:::posterior_epred_cox(prep), epred, tolerance = 1e-9)
+  # a small number of nodes is less accurate
+  prep$bhaz$nnodes <- 2L
+  expect_false(isTRUE(all.equal(
+    brms:::posterior_epred_cox(prep), epred, tolerance = 1e-9
+  )))
+})
