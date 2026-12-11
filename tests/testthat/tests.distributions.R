@@ -178,6 +178,38 @@ test_that("asym_laplace distribution functions run without errors", {
   expect_true(length(res) == n)
 })
 
+test_that("skew_student distribution functions run without errors", {
+  n <- 10
+  x <- rnorm(n, 10, 3)
+  res <- dskew_student(x, df = 3, mu = 1, sigma = 2, alpha = 0.5)
+  expect_true(length(res) == n)
+  res <- pskew_student(x, df = 3, mu = rnorm(n), sigma = 1:n, alpha = 0.3)
+  expect_true(length(res) == n)
+  res <- qskew_student(runif(n), df = 3, mu = 1, sigma = 2, alpha = 0.5)
+  expect_true(length(res) == n)
+  res <- rskew_student(n, df = 3, mu = rnorm(n), sigma = 10, alpha = runif(n, -1, 1))
+  expect_true(length(res) == n)
+
+  # alpha = 0 gives the Student-t distribution
+  expect_equal(dskew_student(x, df = 4, mu = 1, sigma = 2, alpha = 0),
+               dstudent_t(x, df = 4, mu = 1, sigma = 2))
+  expect_equal(pskew_student(x, df = 4, mu = 1, sigma = 2, alpha = 0),
+               pstudent_t(x, df = 4, mu = 1, sigma = 2))
+
+  # large df gives the skew normal distribution
+  expect_equal(dskew_student(x, df = 1e6, mu = 1, sigma = 2, alpha = 3),
+               dskew_normal(x, mu = 1, sigma = 2, alpha = 3), tolerance = 1e-4)
+
+  # mu is the mean
+  m1 <- integrate(function(y) y * dskew_student(y, 3, 1, 2, 3), -Inf, Inf)$value
+  expect_equal(m1, 1, tolerance = 1e-6)
+
+  q <- c(-1.5, 0, 1.2, 3.5)
+  p <- pskew_student(q, df = 3, mu = 1, sigma = 2, alpha = 3)
+  expect_equal(qskew_student(p, df = 3, mu = 1, sigma = 2, alpha = 3), q,
+               tolerance = 1e-6)
+})
+
 test_that("zero-inflated distribution functions run without errors", {
   skip_if_not_installed("extraDistr")
   n <- 10

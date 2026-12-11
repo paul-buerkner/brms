@@ -1,3 +1,10 @@
+# brms 2.25
+
+### New Features
+
+* Add family `skew_student` for the skew Student-t distribution
+of Azzalini and Capitanio (2003). (#513)
+
 # brms 2.24.1
 
 * Minor release to fix some errors in CRAN checks.

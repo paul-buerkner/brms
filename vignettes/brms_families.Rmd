@@ -61,6 +61,28 @@ $$
 $$
 
 If $\alpha = 0$, the skew-normal distribution becomes the gaussian distribution.
+The density of the **skew_student** family (Azzalini & Capitanio, 2003) is given by
+$$
+f(y) = \frac{2}{\omega} \, t_\nu(z) \,
+T_{\nu + 1}\left(\alpha z \sqrt{\frac{\nu + 1}{\nu + z^2}}\right),
+\quad z = \frac{y - \xi}{\omega}
+$$
+
+where $t_\nu$ and $T_{\nu}$ are the density and distribution function of the
+standard Student-t distribution with $\nu$ degrees of freedom. As for the
+skew-normal distribution, $\omega$ and $\xi$ are computed from the mean $\mu$
+and scale $\sigma$ as
+$$
+\omega = \frac{\sigma}{\sqrt{1 - \frac{2}{\pi} \frac{\alpha^2}{1 + \alpha^2}}}
+$$
+
+$$
+\xi = \mu - \omega \frac{\alpha}{\sqrt{1 + \alpha^2}} \frac{\sqrt{\nu} \, \Gamma((\nu - 1)/2)}{\sqrt{\pi} \, \Gamma(\nu/2)}
+$$
+
+If $\alpha = 0$, the skew Student-t distribution becomes the Student-t
+distribution, and as $\nu \rightarrow \infty$, it becomes the skew-normal
+distribution with the same $\mu$, $\sigma$, and $\alpha$.
 For location shift models, $y$ can be any real value.
 
 ## Binary and count data models
