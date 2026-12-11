@@ -1412,7 +1412,7 @@ predict_discrete_helper <- function(i, prep, output, distribution, ntrys = 5,
 # @param lb optional lower truncation bound
 # @param ub optional upper truncation bound
 # @param randomized logical indicating whether to use the randomized PIT
-# @param lower.tail logical; if TRUE (default) probabilities are P(X < x)
+# @param lower.tail logical; if TRUE (default) probabilities are P(X <= x)
 # otherwise, P(X > x)
 # @param log.p logical; if TRUE probabilities p are given as log(p)
 # @param ... additional arguments passed to the distribution functions
@@ -1426,6 +1426,15 @@ pp_cdf <- function(q, distribution, lb, ub, randomized, lower.tail = TRUE,
   int_response <- as_one_logical(int_response)
   args <- validate_distribution_args(distribution, fun_prefix = "p", ...)
   pdist <- paste0("p", distribution)
+  if (is.null(lb) && is.null(ub) && !randomized) {
+    pdist_formals <- names(formals(match.fun(pdist)))
+    if (all(c("lower.tail", "log.p") %in% pdist_formals)) {
+      # the distribution function computes the upper tail and the log itself,
+      # which keeps the precision of probabilities close to 0 or 1
+      return(do_call(pdist, c(list(q), args, lower.tail = lower.tail,
+                              log.p = log.p)))
+    }
+  }
   # the lower bound is inclusive for integer responses, and ceiling() keeps
   # a non-integer bound on the support it admits, as log_lik does; see #1923
   lb_internal <- if (int_response && !is.null(lb)) ceiling(lb) - 1 else lb
