@@ -1,3 +1,10 @@
+# brms 2.25
+
+### New Features
+
+* Add family `split_student` for the two-piece Student-t distribution
+of Fernández and Steel (1998). (#513)
+
 # brms 2.24.1
 
 * Minor release to fix some errors in CRAN checks.

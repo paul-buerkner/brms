@@ -10,6 +10,7 @@
 \alias{lognormal}
 \alias{shifted_lognormal}
 \alias{skew_normal}
+\alias{split_student}
 \alias{exponential}
 \alias{weibull}
 \alias{frechet}
@@ -83,6 +84,13 @@ lognormal(link = "identity", link_sigma = "log")
 shifted_lognormal(link = "identity", link_sigma = "log", link_ndt = "log")
 
 skew_normal(link = "identity", link_sigma = "log", link_alpha = "identity")
+
+split_student(
+  link = "identity",
+  link_sigma = "log",
+  link_alpha = "identity",
+  link_nu = "logm1"
+)
 
 exponential(link = "log")
 
@@ -177,8 +185,8 @@ acat(link = "logit", link_disc = "log", threshold = "flexible")
 variable to be used in the model. Currently, the following families are
 supported: \code{gaussian}, \code{student}, \code{binomial},
 \code{bernoulli}, \code{beta-binomial}, \code{poisson}, \code{negbinomial},
-\code{geometric}, \code{Gamma}, \code{skew_normal}, \code{lognormal},
-\code{shifted_lognormal}, \code{exgaussian}, \code{wiener},
+\code{geometric}, \code{Gamma}, \code{skew_normal}, \code{split_student},
+\code{lognormal}, \code{shifted_lognormal}, \code{exgaussian}, \code{wiener},
 \code{inverse.gaussian}, \code{exponential}, \code{weibull},
 \code{frechet}, \code{Beta}, \code{dirichlet}, \code{von_mises},
 \code{asym_laplace}, \code{gen_extreme_value}, \code{categorical},
@@ -263,7 +271,8 @@ Below, we list common use cases for the different families.
   that is less influenced by outliers.}
 
   \item{Family \code{skew_normal} can handle skewed responses in linear
-  regression.}
+  regression. Family \code{split_student} can handle responses that are both
+  skewed and heavy-tailed.}
 
   \item{Families \code{poisson}, \code{negbinomial}, and \code{geometric}
   can be used for regression of unbounded count data.}
@@ -332,8 +341,8 @@ Below, we list common use cases for the different families.
   Below, we list all possible links for each family.  The first
   link mentioned for each family is the default.  \itemize{
   \item{Families \code{gaussian}, \code{student},
-  \code{skew_normal}, \code{exgaussian}, \code{asym_laplace}, and
-  \code{gen_extreme_value} support the links (as names)
+  \code{skew_normal}, \code{split_student}, \code{exgaussian},
+  \code{asym_laplace}, and \code{gen_extreme_value} support the links (as names)
   \code{identity}, \code{log}, \code{inverse}, and
   \code{softplus}.}
 

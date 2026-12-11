@@ -61,6 +61,32 @@ $$
 $$
 
 If $\alpha = 0$, the skew-normal distribution becomes the gaussian distribution.
+The density of the **split_student** family (Fernández & Steel, 1998) is given by
+$$
+f(y) = \frac{2}{\omega (\kappa + 1/\kappa)} \times
+\begin{cases}
+t_\nu\left(\frac{y - m}{\omega \kappa}\right) & \text{if } y \geq m \\
+t_\nu\left(\frac{\kappa (y - m)}{\omega}\right) & \text{if } y < m
+\end{cases}
+$$
+
+where $t_\nu$ is the density of the standard Student-t distribution with $\nu$
+degrees of freedom, $m$ is the mode, $\omega$ is the positive scale parameter,
+and $\kappa = \exp(\alpha)$, so that $\alpha$ is the log of the ratio between
+the scales to the right and to the left of the mode. The distribution is
+parameterized in terms of the mean $\mu$ and the scale $\sigma$ via
+$$
+\omega = \frac{\sigma}{\sqrt{\kappa^2 + \kappa^{-2} - 1 - \frac{2}{\pi}(\kappa - \kappa^{-1})^2}}
+$$
+
+$$
+m = \mu - \omega (\kappa - \kappa^{-1}) \frac{2 \sqrt{\nu} \, \Gamma((\nu + 1)/2)}{\sqrt{\pi} (\nu - 1) \Gamma(\nu/2)}
+$$
+
+so that $\sigma$ is the standard deviation as $\nu \rightarrow \infty$, and
+$\sigma$ has the same meaning as in the **student** family if $\alpha = 0$.
+If $\alpha = 0$, the split Student-t distribution becomes the Student-t
+distribution.
 For location shift models, $y$ can be any real value.
 
 ## Binary and count data models

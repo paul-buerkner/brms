@@ -79,12 +79,22 @@ test_that("family functions returns expected results", {
   expect_equal(ordbeta("probit")$link, "probit")
   expect_error(ordbeta("1/mu"), "ordbeta")
   expect_equal(ordbeta(link_phi = "log")$link_phi, "log")
+
+  expect_equal(split_student()$family, "split_student")
+  expect_equal(split_student()$link, "identity")
+  expect_equal(split_student(log)$link, "log")
+  expect_equal(split_student()$link_sigma, "log")
+  expect_equal(split_student()$link_alpha, "identity")
+  expect_equal(split_student()$link_nu, "logm1")
+  expect_error(split_student("sqrt"), "split_student")
+  expect_error(split_student(link_nu = "logit"))
 })
 
 test_that("print brmsfamily works correctly", {
     expect_output(print(weibull()), "Family: weibull \nLink function: log")
     expect_output(print(xbeta()), "Family: xbeta \nLink function: logit")
     expect_output(print(ordbeta()), "Family: ordbeta \nLink function: logit")
+    expect_output(print(split_student()), "Family: split_student \nLink function: identity")
 })
 
 test_that("mixture returns expected results and errors", {
@@ -120,11 +130,15 @@ test_that("response interval is defined correctly", {
     expect_equal(ordbeta()$closed, rep(TRUE, 2))
     expect_equal(ordbeta()$ybounds, c(0, 1))
     expect_equal(ordbeta()$type, "real")
+    expect_equal(split_student()$closed, rep(NA, 2))
+    expect_equal(split_student()$ybounds, c(-Inf, Inf))
+    expect_equal(split_student()$type, "real")
 })
 
 test_that("distributional parameters are as expected", {
     expect_identical(xbeta()$dpars, c("mu", "phi", "kappa"))
     expect_identical(ordbeta()$dpars, c("mu", "phi", "xi", "kappa"))
+    expect_identical(split_student()$dpars, c("mu", "sigma", "alpha", "nu"))
 })
 
 test_that("default priors are as expected", {
@@ -135,5 +149,6 @@ test_that("default priors are as expected", {
 test_that("correct stan code is used for advanced beta families", {
     expect_equal(xbeta()$include, "fun_xbeta.stan")
     expect_equal(ordbeta()$include, "fun_ordbeta.stan")
+    expect_equal(split_student()$include, c("fun_logm1.stan", "fun_split_student.stan"))
 })
 
