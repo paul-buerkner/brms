@@ -248,6 +248,10 @@ posterior_predict.brmsprep <- function(object, transform = NULL, sort = FALSE,
     is_category <- output %in% c("random", "quantile")
     if (is_category && is_ordinal(object$family)) {
       levels <- seq_len(max(object$data$nthres) + 1)
+      if (has_extra_cat(object$family)) {
+        # the extra category has the value 0
+        levels <- c(0L, levels)
+      }
       out <- posterior_table(out, levels = levels)
     } else if (is_category && is_categorical(object$family)) {
       levels <- seq_len(object$data$ncat)
@@ -283,15 +287,17 @@ posterior_predict.brmsprep <- function(object, transform = NULL, sort = FALSE,
 #'   If \code{summary = TRUE} the output depends on the family: For categorical
 #'   and ordinal families with \code{output} \code{"random"} or
 #'   \code{"quantile"}, the output is an N x C matrix, where N is the number
-#'   of observations, C is the number of categories, and the values are the
-#'   proportions of the draws in each category. For all other cases, the
-#'   output is a N x E matrix where E = \code{2 + length(probs)} is the number
-#'   of summary statistics: The \code{Estimate} column contains point
-#'   estimates (either mean or median depending on argument \code{robust}),
-#'   while the \code{Est.Error} column contains uncertainty estimates (either
-#'   standard deviation or median absolute deviation depending on argument
-#'   \code{robust}). The remaining columns starting with \code{Q} contain
-#'   quantile estimates as specified via argument \code{probs}.
+#'   of observations, C is the number of categories (for
+#'   \code{hurdle_cumulative}, including the extra hurdle category), and the
+#'   values are the proportions of the draws in each category. For all other
+#'   cases, the output is a N x E matrix where E = \code{2 + length(probs)}
+#'   is the number of summary statistics: The \code{Estimate} column contains
+#'   point estimates (either mean or median depending on argument
+#'   \code{robust}), while the \code{Est.Error} column contains uncertainty
+#'   estimates (either standard deviation or median absolute deviation
+#'   depending on argument \code{robust}). The remaining columns starting
+#'   with \code{Q} contain quantile estimates as specified via argument
+#'   \code{probs}.
 #'
 #' @seealso \code{\link{posterior_predict.brmsfit}}
 #'
