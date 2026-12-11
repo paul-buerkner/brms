@@ -857,14 +857,18 @@ prepare_predictions_bhaz <- function(bframe, draws, sdata, ...) {
     Jgrbhaz <- sdata[[paste0("Jgrbhaz", p)]]
     out$bhaz <- out$cbhaz <- matrix(nrow = nrow(draws), ncol = nrow(Zbhaz))
     for (k in seq_along(groups)) {
-      sbhaz_regex <- paste0("^sbhaz", p, "\\[", groups[k], ",")
-      sbhaz <- prepare_draws(draws, sbhaz_regex, regex = TRUE)
+      # the exact names are used, because a group level can contain
+      # characters that are special in a regular expression
+      sbhaz_names <- paste0(
+        "sbhaz", p, "[", groups[k], ",", seq_cols(Zbhaz), "]"
+      )
+      sbhaz <- prepare_draws(draws, sbhaz_names)
       take <- Jgrbhaz == k
       out$bhaz[, take] <- tcrossprod(sbhaz, Zbhaz[take, ])
       out$cbhaz[, take] <- tcrossprod(sbhaz, Zcbhaz[take, ])
     }
   } else {
-    sbhaz_regex <- paste0("^sbhaz", p)
+    sbhaz_regex <- paste0("^sbhaz", p, "\\[")
     sbhaz <- prepare_draws(draws, sbhaz_regex, regex = TRUE)
     out$bhaz <- tcrossprod(sbhaz, Zbhaz)
     out$cbhaz <- tcrossprod(sbhaz, Zcbhaz)
