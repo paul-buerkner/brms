@@ -1089,8 +1089,9 @@ PredictMat <- function(object, data, ...) {
   out
 }
 
-# convenient wrapper around mgcv::smoothCon
+# wrapper around mgcv::smoothCon that rejects bases of package 'scam'
 smoothCon <- function(object, data, ...) {
+  check_scam_smooth(object)
   data <- sm_prepare_data(object, data)
   mgcv::smoothCon(object, data = data, ...)
 }

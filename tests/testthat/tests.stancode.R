@@ -2942,3 +2942,33 @@ test_that("Grouping prior weights are added to the Stan code", {
   expect_match2(scode, "vector[N_1] PW_1;  // weights for group contribution to the prior")
   expect_match2(scode, "target += PW_1[j] * std_normal_lpdf(z_1[, j]);")
 })
+
+test_that("smooths with a basis of package scam give an error", {
+  dat <- data.frame(x = runif(50, 0, 10), z = runif(50),
+                    g = factor(rep(c("a", "b"), 25)))
+  dat$y <- dat$x + rnorm(50)
+  expect_error(
+    stancode(y ~ s(x, bs = "mpi"), data = dat),
+    "Smooth term 's\\(x\\)' uses basis 'mpi' of package 'scam'"
+  )
+  expect_error(
+    standata(y ~ s(x, bs = "mpd"), data = dat),
+    "does not support the shape constraints"
+  )
+  expect_error(
+    stancode(y ~ s(x, bs = "mpi", by = g), data = dat),
+    "uses basis 'mpi' of package 'scam'"
+  )
+  # a margin of a tensor product smooth
+  expect_error(
+    stancode(y ~ t2(x, z, bs = c("mpi", "cr")), data = dat),
+    "uses basis 'mpi' of package 'scam'"
+  )
+  # the inner basis of a factor smooth
+  expect_error(
+    stancode(y ~ s(x, g, bs = "fs", xt = list(bs = "mpi")), data = dat),
+    "uses basis 'mpi' of package 'scam'"
+  )
+  # bases of package 'mgcv' still work
+  expect_match2(stancode(y ~ s(x), data = dat), "Zs_1_1")
+})
