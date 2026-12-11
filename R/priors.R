@@ -316,6 +316,12 @@
 #'   \code{sdcar} (SD of spatial CAR structures), \code{sd} (SD of varying
 #'   coefficients).
 #'
+#'   If a shrinkage prior is set on class \code{b}, single coefficients
+#'   can still have their own prior, for example,
+#'   \code{set_prior("R2D2()") + set_prior("normal(0, 1)", coef = "x1")}.
+#'   These coefficients are then excluded from the shrinkage prior. This is not
+#'   possible together with the QR decomposition of the design matrix.
+#'
 #'   11. Fixing parameters to constants
 #'
 #'   Fixing parameters to constants is possible by using the \code{constant}
@@ -1360,7 +1366,8 @@ validate_prior <- function(prior, formula, data, family = gaussian(),
     class(ls) <- "data.frame"
     prior_sub_coef <- subset2(prior, ls = ls)
     prior_sub_coef <- prior_sub_coef[nzchar(prior_sub_coef$coef), ]
-    if (nrow(prior_sub_coef) && all(nzchar(prior_sub_coef$prior))) {
+    if (nrow(prior_sub_coef) && all(nzchar(prior_sub_coef$prior)) &&
+        !is_main_special_prior(prior, i)) {
       warning2(
         "The global prior '", prior$prior[i], "' of class '", prior$class[i],
         "' will not be used in the model as all related coefficients have ",
@@ -1563,11 +1570,23 @@ validate_special_prior.btl <- function(x, prior, allow_autoscale = TRUE, ...) {
         find_rows(prior, class = sc, ls = px) &
           !find_rows(prior, class = sc, group = "", coef = "")
       )
-      if (any(nzchar(prior$prior[coef_indices]))) {
-        stop2(
-          "Defining separate priors for single coefficients or groups is not ",
-          "allowed when using special priors for the whole class."
-        )
+      coef_priors <- prior$prior[coef_indices]
+      if (any(nzchar(coef_priors))) {
+        if (sc != "b") {
+          stop2(
+            "Defining separate priors for single coefficients or groups is ",
+            "not allowed when using special priors for the whole class."
+          )
+        }
+        # coefficients of class 'b' can have their own prior, which excludes
+        # them from the special prior (see special_prior_excluded)
+        if (any(is_special_prior(coef_priors))) {
+          stop2("Special priors cannot be set on single coefficients.")
+        }
+        if (get_decomp(x$fe) == "QR") {
+          stop2("Coefficients with their own prior cannot be combined with ",
+                "special priors when using the QR decomposition.")
+        }
       }
       # the brms function may not be in the search path of formula env
       sub_prior <- paste0("brms::", sub_prior)
@@ -1579,6 +1598,14 @@ validate_special_prior.btl <- function(x, prior, allow_autoscale = TRUE, ...) {
   special_names <- unique(ufrom_list(special, "name"))
   if (length(special_names) > 1L) {
     stop2("Currently only one special prior per formula is allowed.")
+  }
+  if (identical(names(special), "b")) {
+    # the special prior must apply to at least one coefficient
+    coef_b <- special_prior_coef_b(x)
+    if (all(special_prior_excluded(prior, x, coef_b))) {
+      stop2("The special prior of class 'b' applies to no coefficient, ",
+            "as all coefficients have their own prior.")
+    }
   }
   prefix <- combine_prefix(px, keep_mu = TRUE)
   attributes(prior)$special[[prefix]] <- special
@@ -2101,6 +2128,11 @@ eval_dirichlet <- function(prior, len = NULL, env = NULL) {
 #'   latent residuals), \code{sdcar} (SD of spatial CAR structures), \code{sd}
 #'   (SD of varying coefficients).
 #'
+#'   Coefficients of class \code{b} that have their own prior (set with
+#'   argument \code{coef} of \code{\link{set_prior}}) are excluded from the
+#'   horseshoe prior. Arguments \code{par_ratio} and \code{scale_global} then
+#'   refer to the other coefficients only.
+#'
 #' @references
 #' Carvalho, C. M., Polson, N. G., & Scott, J. G. (2009). Handling sparsity via
 #' the horseshoe. Artificial Intelligence and Statistics.
@@ -2213,6 +2245,11 @@ horseshoe <- function(df = 1, scale_global = 1, df_global = 1,
 #'   classes' coefficients is the same as the order of the classes provided
 #'   above.
 #'
+#'   Coefficients of class \code{b} that have their own prior (set with
+#'   argument \code{coef} of \code{\link{set_prior}}) are excluded from the
+#'   R2D2 prior. They do not count in the length of \code{cons_D2}. The prior
+#'   on R^2 then applies to the variance explained by the other terms only.
+#'
 #' @references
 #' Zhang, Y. D., Naughton, B. P., Bondell, H. D., & Reich, B. J. (2020).
 #' Bayesian regression using a prior on the model fit: The R2-D2 shrinkage
@@ -2231,6 +2268,10 @@ horseshoe <- function(df = 1, scale_global = 1, df_global = 1,
 #' # specify the R2D2 prior across multiple parameter classes
 #' set_prior(R2D2(mean_R2 = 0.8, prec_R2 = 10, main = TRUE), class = "b") +
 #'   set_prior(R2D2(), class = "sd")
+#'
+#' # exclude the coefficient of 'treatment' from the R2D2 prior
+#' set_prior(R2D2(mean_R2 = 0.8, prec_R2 = 10), class = "b") +
+#'   set_prior("normal(0, 1)", class = "b", coef = "treatment")
 #'
 #' @export
 R2D2 <- function(mean_R2 = 0.5, prec_R2 = 2, cons_D2 = 0.5, autoscale = TRUE,
@@ -2350,6 +2391,46 @@ has_special_prior <- function(prior, px = NULL, class = NULL) {
     out <- .has_special_prior(px)
   }
   out
+}
+
+# find the coefficients of class 'b' that have their own prior
+# and are thus excluded from the special prior of the whole class
+# @param prior a brmsprior object
+# @param px object from which the prefix can be extracted
+# @param coef names of the coefficients
+# @return a logical vector of the same length as 'coef'
+special_prior_excluded <- function(prior, px, coef) {
+  if (!length(coef) || !is.brmsprior(prior)) {
+    return(rep(FALSE, length(coef)))
+  }
+  px <- check_prefix(px)
+  coef_prior <- subset2(prior, class = "b", coef = coef, ls = px)
+  coef %in% coef_prior$coef[nzchar(coef_prior$prior)]
+}
+
+# names of the coefficients of class 'b' that a special prior can apply to
+# in the order of the vectors b, bsp, and bs in the Stan code
+# @param bframe a 'bframel' object
+special_prior_coef_b <- function(bframe) {
+  c(
+    bframe$frame$fe$vars_stan,
+    bframe$frame$sp$coef,
+    attr(bframe$frame$sm, "Xs_names")
+  )
+}
+
+# is the prior the main special prior of more than one parameter class?
+# the arguments of such a prior also define the prior of the other classes
+# @param prior a brmsprior object with attribute 'special'
+# @param i index of a row of 'prior'
+# @return TRUE or FALSE
+is_main_special_prior <- function(prior, i) {
+  if (!is_special_prior(prior$prior[i])) {
+    return(FALSE)
+  }
+  prefix <- combine_prefix(prior[i, ], keep_mu = TRUE)
+  special <- attr(prior, "special")[[prefix]]
+  length(special) > 1L && isTRUE(special[[prior$class[i]]]$main)
 }
 
 #' Constant priors in \pkg{brms}
