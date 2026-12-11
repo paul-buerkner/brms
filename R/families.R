@@ -13,8 +13,8 @@
 #'   variable to be used in the model. Currently, the following families are
 #'   supported: \code{gaussian}, \code{student}, \code{binomial},
 #'   \code{bernoulli}, \code{beta-binomial}, \code{poisson}, \code{negbinomial},
-#'   \code{geometric}, \code{Gamma}, \code{skew_normal}, \code{lognormal},
-#'   \code{shifted_lognormal}, \code{exgaussian}, \code{wiener},
+#'   \code{geometric}, \code{Gamma}, \code{skew_normal}, \code{split_normal},
+#'   \code{lognormal}, \code{shifted_lognormal}, \code{exgaussian}, \code{wiener},
 #'   \code{inverse.gaussian}, \code{exponential}, \code{weibull},
 #'   \code{frechet}, \code{Beta}, \code{dirichlet}, \code{von_mises},
 #'   \code{asym_laplace}, \code{gen_extreme_value}, \code{categorical},
@@ -68,8 +68,8 @@
 #'   \item{Family \code{student} can be used for robust linear regression
 #'   that is less influenced by outliers.}
 #'
-#'   \item{Family \code{skew_normal} can handle skewed responses in linear
-#'   regression.}
+#'   \item{Families \code{skew_normal} and \code{split_normal} can handle
+#'   skewed responses in linear regression.}
 #'
 #'   \item{Families \code{poisson}, \code{negbinomial}, and \code{geometric}
 #'   can be used for regression of unbounded count data.}
@@ -138,8 +138,8 @@
 #'   Below, we list all possible links for each family.  The first
 #'   link mentioned for each family is the default.  \itemize{
 #'   \item{Families \code{gaussian}, \code{student},
-#'   \code{skew_normal}, \code{exgaussian}, \code{asym_laplace}, and
-#'   \code{gen_extreme_value} support the links (as names)
+#'   \code{skew_normal}, \code{split_normal}, \code{exgaussian},
+#'   \code{asym_laplace}, and \code{gen_extreme_value} support the links (as names)
 #'   \code{identity}, \code{log}, \code{inverse}, and
 #'   \code{softplus}.}
 #'
@@ -582,6 +582,15 @@ skew_normal <- function(link = "identity", link_sigma = "log",
                         link_alpha = "identity") {
   slink <- substitute(link)
   .brmsfamily("skew_normal", link = link, slink = slink,
+              link_sigma = link_sigma, link_alpha = link_alpha)
+}
+
+#' @rdname brmsfamily
+#' @export
+split_normal <- function(link = "identity", link_sigma = "log",
+                        link_alpha = "identity") {
+  slink <- substitute(link)
+  .brmsfamily("split_normal", link = link, slink = slink,
               link_sigma = link_sigma, link_alpha = link_alpha)
 }
 

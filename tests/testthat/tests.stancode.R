@@ -1004,6 +1004,13 @@ test_that("Stan code for ordbeta models is correct", {
   expect_match2(scode, "real ordbeta_lpdf")
 })
 
+test_that("Stan code for split_normal models is correct", {
+  dat <- data.frame(y = rnorm(10), x = rnorm(10))
+  scode <- stancode(y ~ x, dat, family = split_normal())
+  expect_match2(scode, "target += split_normal_lpdf(Y[n] | mu[n], sigma, alpha);")
+  expect_match2(scode, "lprior += normal_lpdf(alpha | 0, 1);")
+})
+
 test_that("ordinal disc parameters appear in the Stan code", {
   scode <- stancode(
     bf(rating ~ period + carry + treat, disc ~ period),
