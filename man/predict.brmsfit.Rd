@@ -20,6 +20,11 @@
   robust = FALSE,
   probs = c(0.025, 0.975),
   output = "random",
+  q = NULL,
+  p = NULL,
+  lower.tail = TRUE,
+  log.p = FALSE,
+  log = FALSE,
   ...
 )
 }
@@ -86,25 +91,50 @@ function. Only used if \code{summary} is \code{TRUE}.}
 \code{"density"}, or \code{"quantile"}. See Details for more
 information.}
 
+\item{q}{Optional values at which to evaluate probabilities, PIT
+values, or densities. Only used if \code{output} is
+\code{"probability"}, \code{"pit"}, or \code{"density"}.
+Defaults to the observed responses. See Details.}
+
+\item{p}{Probabilities at which to evaluate quantiles. Only used
+and required if \code{output = "quantile"}.}
+
+\item{lower.tail}{Logical; If \code{TRUE} (default), return
+\eqn{P(X \le x)} or the corresponding lower-tail quantiles.
+Else, return \eqn{P(X > x)} or upper-tail quantiles.
+Only used if \code{output} is \code{"probability"}, \code{"pit"},
+or \code{"quantile"}.}
+
+\item{log.p}{Logical; If \code{TRUE}, probabilities are given and
+returned on the log scale. Only used if \code{output} is
+\code{"probability"}, \code{"pit"}, or \code{"quantile"}.}
+
+\item{log}{Logical; If \code{TRUE}, densities are returned on the
+log scale. Only used if \code{output = "density"}.}
+
 \item{...}{Further arguments passed to \code{\link{prepare_predictions}}
 that control several aspects of data validation and prediction.}
 }
 \value{
-An \code{array} of predicted response values.
+An \code{array} of predicted response values or related
+  quantities (see argument \code{output}).
   If \code{summary = FALSE} the output resembles those of
   \code{\link{posterior_predict.brmsfit}}.
 
   If \code{summary = TRUE} the output depends on the family: For categorical
-  and ordinal families, the output is an N x C matrix, where N is the number
-  of observations, C is the number of categories, and the values are
-  predicted category probabilities. For all other families, the output is a N
-  x E matrix where E = \code{2 + length(probs)} is the number of summary
-  statistics: The \code{Estimate} column contains point estimates (either
-  mean or median depending on argument \code{robust}), while the
-  \code{Est.Error} column contains uncertainty estimates (either standard
-  deviation or median absolute deviation depending on argument
-  \code{robust}). The remaining columns starting with \code{Q} contain
-  quantile estimates as specified via argument \code{probs}.
+  and ordinal families with \code{output} \code{"random"} or
+  \code{"quantile"}, the output is an N x C matrix, where N is the number
+  of observations, C is the number of categories (for
+  \code{hurdle_cumulative}, including the extra hurdle category), and the
+  values are the proportions of the draws in each category. For all other
+  cases, the output is a N x E matrix where E = \code{2 + length(probs)}
+  is the number of summary statistics: The \code{Estimate} column contains
+  point estimates (either mean or median depending on argument
+  \code{robust}), while the \code{Est.Error} column contains uncertainty
+  estimates (either standard deviation or median absolute deviation
+  depending on argument \code{robust}). The remaining columns starting
+  with \code{Q} contain quantile estimates as specified via argument
+  \code{probs}.
 }
 \description{
 This method is an alias of \code{\link{posterior_predict.brmsfit}}

@@ -241,12 +241,19 @@ posterior_predict.brmsprep <- function(object, transform = NULL, sort = FALSE,
     out <- do_call(transform, list(out))
   }
   attr(out, "levels") <- object$cats
+  # only for compatibility with the 'predict' method
   if (summary) {
-    # only for compatibility with the 'predict' method
-    if (is_ordinal(object$family)) {
+    # random draws and quantiles of ordinal and categorical models are
+    # categories, and the other outputs are numbers
+    is_category <- output %in% c("random", "quantile")
+    if (is_category && is_ordinal(object$family)) {
       levels <- seq_len(max(object$data$nthres) + 1)
+      if (has_extra_cat(object$family)) {
+        # the extra category has the value 0
+        levels <- c(0L, levels)
+      }
       out <- posterior_table(out, levels = levels)
-    } else if (is_categorical(object$family)) {
+    } else if (is_category && is_categorical(object$family)) {
       levels <- seq_len(object$data$ncat)
       out <- posterior_table(out, levels = levels)
     } else {
@@ -272,21 +279,25 @@ posterior_predict.brmsprep <- function(object, transform = NULL, sort = FALSE,
 #' @param probs  The percentiles to be computed by the \code{quantile}
 #'  function. Only used if \code{summary} is \code{TRUE}.
 #'
-#' @return An \code{array} of predicted response values.
+#' @return An \code{array} of predicted response values or related
+#'   quantities (see argument \code{output}).
 #'   If \code{summary = FALSE} the output resembles those of
 #'   \code{\link{posterior_predict.brmsfit}}.
 #'
 #'   If \code{summary = TRUE} the output depends on the family: For categorical
-#'   and ordinal families, the output is an N x C matrix, where N is the number
-#'   of observations, C is the number of categories, and the values are
-#'   predicted category probabilities. For all other families, the output is a N
-#'   x E matrix where E = \code{2 + length(probs)} is the number of summary
-#'   statistics: The \code{Estimate} column contains point estimates (either
-#'   mean or median depending on argument \code{robust}), while the
-#'   \code{Est.Error} column contains uncertainty estimates (either standard
-#'   deviation or median absolute deviation depending on argument
-#'   \code{robust}). The remaining columns starting with \code{Q} contain
-#'   quantile estimates as specified via argument \code{probs}.
+#'   and ordinal families with \code{output} \code{"random"} or
+#'   \code{"quantile"}, the output is an N x C matrix, where N is the number
+#'   of observations, C is the number of categories (for
+#'   \code{hurdle_cumulative}, including the extra hurdle category), and the
+#'   values are the proportions of the draws in each category. For all other
+#'   cases, the output is a N x E matrix where E = \code{2 + length(probs)}
+#'   is the number of summary statistics: The \code{Estimate} column contains
+#'   point estimates (either mean or median depending on argument
+#'   \code{robust}), while the \code{Est.Error} column contains uncertainty
+#'   estimates (either standard deviation or median absolute deviation
+#'   depending on argument \code{robust}). The remaining columns starting
+#'   with \code{Q} contain quantile estimates as specified via argument
+#'   \code{probs}.
 #'
 #' @seealso \code{\link{posterior_predict.brmsfit}}
 #'
@@ -319,7 +330,9 @@ predict.brmsfit <- function(object, newdata = NULL, re_formula = NULL,
                             negative_rt = FALSE, ndraws = NULL, draw_ids = NULL,
                             sort = FALSE, ntrys = 5, cores = NULL, summary = TRUE,
                             robust = FALSE, probs = c(0.025, 0.975),
-                            output = "random", ...) {
+                            output = "random", q = NULL, p = NULL,
+                            lower.tail = TRUE, log.p = FALSE, log = FALSE,
+                            ...) {
   contains_draws(object)
   object <- restructure(object)
   prep <- prepare_predictions(
@@ -329,7 +342,8 @@ predict.brmsfit <- function(object, newdata = NULL, re_formula = NULL,
   posterior_predict(
     prep, transform = transform, ntrys = ntrys, negative_rt = negative_rt,
     sort = sort, cores = cores, summary = summary, robust = robust,
-    probs = probs, output = output
+    probs = probs, output = output, q = q, p = p, lower.tail = lower.tail,
+    log.p = log.p, log = log
   )
 }
 
