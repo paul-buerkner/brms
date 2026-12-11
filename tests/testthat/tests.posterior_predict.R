@@ -665,6 +665,49 @@ test_that("predict passes the arguments of the non-random outputs", {
   expect_equal(unname(pred[, "Estimate"]), unname(colMeans(quant)))
 })
 
+test_that("predict summarizes the non-category outputs of ordinal models", {
+  fit <- brms:::rename_pars(brms:::brmsfit_example4)
+  draw_ids <- seq_len(10)
+  cols <- c("Estimate", "Est.Error", "Q2.5", "Q97.5")
+  for (output in c("probability", "density")) {
+    pred <- predict(fit, output = output, q = 2, draw_ids = draw_ids)
+    expect_equal(colnames(pred), cols)
+    draws <- posterior_predict(fit, output = output, q = 2,
+                               draw_ids = draw_ids)
+    expect_equal(unname(pred[, "Estimate"]), unname(colMeans(draws)))
+  }
+  # random draws and quantiles are categories
+  pred_random <- predict(fit, draw_ids = draw_ids)
+  pred <- predict(fit, output = "quantile", p = 0.5, draw_ids = draw_ids)
+  expect_equal(colnames(pred), colnames(pred_random))
+  expect_equal(unname(rowSums(pred)), rep(1, nobs(fit)))
+
+  # a categorical model with draws made by hand
+  set.seed(1234)
+  ns <- 20
+  nobs <- 4
+  prep <- structure(list(ndraws = ns, nobs = nobs), class = "brmsprep")
+  prep$dpars <- list(
+    mu1 = array(rnorm(ns * nobs, 0, 0.1), dim = c(ns, nobs)),
+    mu2 = array(rnorm(ns * nobs, 0, 0.1), dim = c(ns, nobs))
+  )
+  prep$data <- list(Y = rep(1:2, 2), ncat = 3)
+  prep$family <- categorical()
+  prep$family$fun <- "categorical"
+  prep$refcat <- 1
+  prep$cats <- c("a", "b", "c")
+  for (output in c("probability", "pit", "density")) {
+    set.seed(1)
+    pred <- posterior_predict(prep, output = output, q = 2, summary = TRUE)
+    set.seed(1)
+    draws <- posterior_predict(prep, output = output, q = 2)
+    expect_equal(colnames(pred), cols)
+    expect_equal(unname(pred[, "Estimate"]), unname(colMeans(draws)))
+  }
+  pred <- posterior_predict(prep, output = "quantile", p = 0.5,
+                            summary = TRUE)
+  expect_equal(colnames(pred), paste0("P(Y = ", prep$cats, ")"))
+})
 
 test_that("posterior_predict errors for unsupported non-random outputs", {
   # helper rejects random-only families; random and supported families are allowed

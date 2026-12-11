@@ -241,12 +241,15 @@ posterior_predict.brmsprep <- function(object, transform = NULL, sort = FALSE,
     out <- do_call(transform, list(out))
   }
   attr(out, "levels") <- object$cats
+  # only for compatibility with the 'predict' method
   if (summary) {
-    # only for compatibility with the 'predict' method
-    if (is_ordinal(object$family)) {
+    # random draws and quantiles of ordinal and categorical models are
+    # categories, and the other outputs are numbers
+    is_category <- output %in% c("random", "quantile")
+    if (is_category && is_ordinal(object$family)) {
       levels <- seq_len(max(object$data$nthres) + 1)
       out <- posterior_table(out, levels = levels)
-    } else if (is_categorical(object$family)) {
+    } else if (is_category && is_categorical(object$family)) {
       levels <- seq_len(object$data$ncat)
       out <- posterior_table(out, levels = levels)
     } else {
@@ -278,14 +281,15 @@ posterior_predict.brmsprep <- function(object, transform = NULL, sort = FALSE,
 #'   \code{\link{posterior_predict.brmsfit}}.
 #'
 #'   If \code{summary = TRUE} the output depends on the family: For categorical
-#'   and ordinal families, the output is an N x C matrix, where N is the number
-#'   of observations, C is the number of categories, and the values are
-#'   predicted category probabilities. For all other families, the output is a N
-#'   x E matrix where E = \code{2 + length(probs)} is the number of summary
-#'   statistics: The \code{Estimate} column contains point estimates (either
-#'   mean or median depending on argument \code{robust}), while the
-#'   \code{Est.Error} column contains uncertainty estimates (either standard
-#'   deviation or median absolute deviation depending on argument
+#'   and ordinal families with \code{output} \code{"random"} or
+#'   \code{"quantile"}, the output is an N x C matrix, where N is the number
+#'   of observations, C is the number of categories, and the values are the
+#'   proportions of the draws in each category. For all other cases, the
+#'   output is a N x E matrix where E = \code{2 + length(probs)} is the number
+#'   of summary statistics: The \code{Estimate} column contains point
+#'   estimates (either mean or median depending on argument \code{robust}),
+#'   while the \code{Est.Error} column contains uncertainty estimates (either
+#'   standard deviation or median absolute deviation depending on argument
 #'   \code{robust}). The remaining columns starting with \code{Q} contain
 #'   quantile estimates as specified via argument \code{probs}.
 #'
