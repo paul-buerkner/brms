@@ -615,6 +615,43 @@ test_that("posterior_predict forwards lower.tail and log.p correctly", {
   expect_equal(log_upper, log(p_upper))
 })
 
+test_that("pp_cdf keeps the precision of probabilities close to 0", {
+  mu <- c(0, 1)
+  sd <- c(1, 2)
+  # 1 - F(q) rounds to 0, and P(Y <= -q) of the first draw is below the
+  # smallest double
+  q <- 40
+  log_upper <- brms:::pp_cdf(
+    q = q, distribution = "norm", lb = NULL, ub = NULL, randomized = FALSE,
+    lower.tail = FALSE, log.p = TRUE, mean = mu, sd = sd
+  )
+  expect_equal(log_upper,
+               pnorm(q, mu, sd, lower.tail = FALSE, log.p = TRUE))
+  log_lower <- brms:::pp_cdf(
+    q = -q, distribution = "norm", lb = NULL, ub = NULL, randomized = FALSE,
+    lower.tail = TRUE, log.p = TRUE, mean = mu, sd = sd
+  )
+  expect_equal(log_lower, pnorm(-q, mu, sd, log.p = TRUE))
+  # a discrete distribution function of brms
+  lambda <- c(2, 3)
+  hu <- c(0.3, 0.5)
+  log_upper <- brms:::pp_cdf(
+    q = q, distribution = "hurdle_poisson", lb = NULL, ub = NULL,
+    randomized = FALSE, int_response = TRUE, lower.tail = FALSE,
+    log.p = TRUE, lambda = lambda, hu = hu
+  )
+  expected <- log(1 - hu) +
+    ppois(q, lambda, lower.tail = FALSE, log.p = TRUE) -
+    log1p(-exp(-lambda))
+  expect_equal(log_upper, expected)
+
+  fit <- brms:::rename_pars(brms:::brmsfit_example3)
+  log_upper <- posterior_predict(fit, output = "probability", q = 1e3,
+                                 lower.tail = FALSE, log.p = TRUE,
+                                 draw_ids = 1:5)
+  expect_true(all(is.finite(log_upper) & log_upper < log(1e-16)))
+})
+
 test_that("posterior_predict forwards p for quantile output without matching probs", {
   # Regression: argument p used to be partially matched to probs in
   # posterior_predict.brmsprep, so output = "quantile" always saw p = NULL.
