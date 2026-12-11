@@ -780,16 +780,18 @@ posterior_epred_trunc <- function(prep) {
 # @param ub upper truncation bound
 # @return draws of the truncated mean parameter
 posterior_epred_trunc_gaussian <- function(prep, lb, ub) {
-  zlb <- (lb - prep$dpars$mu) / prep$dpars$sigma
-  zub <- (ub - prep$dpars$mu) / prep$dpars$sigma
-  # truncated mean of standard normal; see Wikipedia
-  trunc_zmean <- (dnorm(zlb) - dnorm(zub)) / (pnorm(zub) - pnorm(zlb))
-  prep$dpars$mu + trunc_zmean * prep$dpars$sigma
+  # the SD of the response includes the standard errors given in 'se'
+  sigma <- add_sigma_se(prep$dpars$sigma, prep)
+  zlb <- (lb - prep$dpars$mu) / sigma
+  zub <- (ub - prep$dpars$mu) / sigma
+  prep$dpars$mu + trunc_mean_std_normal(zlb, zub) * sigma
 }
 
 posterior_epred_trunc_student <- function(prep, lb, ub) {
-  zlb <- with(prep$dpars, (lb - mu) / sigma)
-  zub <- with(prep$dpars, (ub - mu) / sigma)
+  # the scale of the response includes the standard errors given in 'se'
+  sigma <- add_sigma_se(prep$dpars$sigma, prep)
+  zlb <- (lb - prep$dpars$mu) / sigma
+  zub <- (ub - prep$dpars$mu) / sigma
   nu <- prep$dpars$nu
   # see Kim 2008: Moments of truncated Student-t distribution
   G1 <- gamma((nu - 1) / 2) * nu^(nu / 2) /
@@ -798,7 +800,7 @@ posterior_epred_trunc_student <- function(prep, lb, ub) {
   A <- (nu + zlb^2) ^ (-(nu - 1) / 2)
   B <- (nu + zub^2) ^ (-(nu - 1) / 2)
   trunc_zmean <- G1 * (A - B)
-  prep$dpars$mu + trunc_zmean * prep$dpars$sigma
+  prep$dpars$mu + trunc_zmean * sigma
 }
 
 posterior_epred_trunc_lognormal <- function(prep, lb, ub) {
