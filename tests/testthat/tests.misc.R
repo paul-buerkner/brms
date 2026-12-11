@@ -1,5 +1,14 @@
 context("Tests for miscellaneous functions")
 
+test_that("require_package checks the package version", {
+  expect_true(require_package("stats", version = getNamespaceVersion("stats")))
+  expect_error(require_package("stats", version = "999.0.0"),
+               "Please install package 'stats' version")
+  # versions are compared as versions, not as strings
+  expect_error(require_package("stats", version = "10.0.0"),
+               "Please install package 'stats' version")
+})
+
 test_that("p performs correct indexing", {
   expect_equal(p(1:10), 1:10)
   x <- rnorm(10)
@@ -96,5 +105,35 @@ test_that("lsp works correctly", {
   expect_equal(
     lsp("brms", pattern = "^inv_logit"),
     c("inv_logit", "inv_logit_scaled")
+  )
+})
+
+test_that("projpred helpers handle varying numbers of trials", {
+  dat <- data.frame(y = 1:4, n = c(5, 10, 5, 10), x = c(0.1, 0.5, -0.2, 1))
+  bterms <- brmsterms(bf(y | trials(n) ~ x, family = binomial()))
+  # varying numbers of trials need the numbers of trials of each
+  # observation from projpred ('trials_var')
+  expect_equal(
+    brms:::latent_oscale_unsupported("binomial", bterms, data = dat,
+                                     trials = c(5, 10)),
+    "numbers of trials that vary between observations"
+  )
+  expect_null(
+    brms:::latent_oscale_unsupported("binomial", bterms, data = dat,
+                                     trials = c(5, 10), trials_var = ~ I(n))
+  )
+  expect_null(
+    brms:::latent_oscale_unsupported("binomial", bterms, data = dat,
+                                     trials = 5)
+  )
+  # the names of the columns of 'data_oscale' are those of deparse1() in
+  # projpred, also for expressions longer than the width of deparse()
+  x <- quote(I(n_trials_a + n_trials_b + n_trials_c + n_trials_d +
+                 n_trials_e + n_trials_f + n_trials_g + n_trials_h))
+  expect_true(length(deparse(x)) > 1L)
+  expect_equal(
+    brms:::oscale_var_label(x),
+    paste0("I(n_trials_a + n_trials_b + n_trials_c + n_trials_d + ",
+           "n_trials_e + n_trials_f + n_trials_g + n_trials_h)")
   )
 })

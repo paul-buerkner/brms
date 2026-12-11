@@ -1781,6 +1781,7 @@ test_that("Stan code of Cox models is correct", {
     "target += cox_log_lpdf(Y[Jevent[1:Nevent]] | mu[Jevent[1:Nevent]], bhaz[Jevent[1:Nevent]], cbhaz[Jevent[1:Nevent]]);"
   )
   expect_match2(scode, "vector[N] cbhaz = Zcbhaz * sbhaz;")
+  expect_true(!grepl("cbhaz_", scode))
   expect_match2(scode, "lprior += dirichlet_lpdf(sbhaz | con_sbhaz);")
   expect_match2(scode, "simplex[Kbhaz] sbhaz;")
 
@@ -1792,6 +1793,38 @@ test_that("Stan code of Cox models is correct", {
   scode <- stancode(bform, data, brmsfamily("cox"))
   expect_match2(scode, "lprior += dirichlet_lpdf(sbhaz[k] | con_sbhaz[k]);")
   expect_match2(scode, "bhaz[n] = Zbhaz[n] * sbhaz[Jgrbhaz[n]];")
+  expect_true(!grepl("cbhaz_", scode))
+
+  # the CDF at a bound uses the cumulative baseline hazard at this bound
+  data$lb <- data$y / 2
+  data$y2 <- data$y + 1
+  data$cens <- rep(c(0, 2), length.out = nrow(data))
+  bform <- bf(y | trunc(lb = lb) ~ x)
+  scode <- stancode(bform, data, brmsfamily("cox"))
+  expect_match2(scode, "vector[N] cbhaz_lb = Zcbhaz_lb * sbhaz;")
+  expect_match2(scode, "cox_log_lccdf(lb[n] | mu[n], bhaz[n], cbhaz_lb[n])")
+  bform <- bf(y | cens(cens, y2) + trunc(lb = lb, ub = 100) ~ x)
+  scode <- stancode(bform, data, brmsfamily("cox"))
+  expect_match2(scode, paste0(
+    "log_diff_exp(cox_log_lccdf(Y[n] | mu[n], bhaz[n], cbhaz[n]), ",
+    "cox_log_lccdf(rcens[n] | mu[n], bhaz[n], cbhaz_rcens[n]))"
+  ))
+  expect_match2(scode, paste0(
+    "log_diff_exp(cox_log_lccdf(lb[n] | mu[n], bhaz[n], cbhaz_lb[n]), ",
+    "cox_log_lccdf(ub[n] | mu[n], bhaz[n], cbhaz_ub[n]))"
+  ))
+  bform <- bf(y | cens(cens, y2) + bhaz(gr = g) ~ x)
+  scode <- stancode(bform, data, brmsfamily("cox"))
+  expect_match2(scode,
+    "cbhaz_rcens[n] = Zcbhaz_rcens[n] * sbhaz[Jgrbhaz[n]];"
+  )
+  # with threading, the vectors of the baseline functions are local
+  scode <- stancode(bform, data, brmsfamily("cox"), threads = threading(2))
+  expect_match2(scode, "data matrix Zcbhaz_rcens, data array[] int Jgrbhaz")
+  expect_match2(scode, "bhaz[n] = Zbhaz[nn] * sbhaz[Jgrbhaz[nn]];")
+  expect_match2(scode,
+    "cbhaz_rcens[n] = Zcbhaz_rcens[nn] * sbhaz[Jgrbhaz[nn]];"
+  )
 })
 
 test_that("offsets appear in the Stan code", {
