@@ -301,6 +301,15 @@ test_that("log_lik for count and survival models works correctly", {
   ll <- brms:::log_lik_com_poisson(i, prep = prep)
   expect_equal(ll, ll_com_pois)
 
+  prep_gp <- prep
+  prep_gp$dpars$sigma <- runif(ns, 1, 2)
+  ll_gen_pois <- brms:::dgen_poisson1(
+    x = prep$data$Y[i], mu = prep$dpars$mu[, i],
+    sigma = prep_gp$dpars$sigma, log = TRUE
+  )
+  ll <- brms:::log_lik_gen_poisson1(i, prep = prep_gp)
+  expect_equal(ll, ll_gen_pois)
+
   ll_exp <- dexp(
     x = prep$data$Y[i], rate = 1 / prep$dpars$mu[, i], log = TRUE
   )
