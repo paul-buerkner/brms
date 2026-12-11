@@ -370,6 +370,11 @@ posterior_epred_shifted_lognormal <- function(prep) {
   with(prep$dpars, exp(mu + sigma^2 / 2) + ndt)
 }
 
+posterior_epred_shifted_logstudent <- function(prep) {
+  # the mean does not exist so we use the median instead
+  with(prep$dpars, exp(mu) + ndt)
+}
+
 posterior_epred_binomial <- function(prep) {
   trials <- data2draws(prep$data$trials, dim_mu(prep))
   prep$dpars$mu * trials

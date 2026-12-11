@@ -925,6 +925,81 @@ rshifted_lnorm <- function(n, meanlog = 0, sdlog = 1, shift = 0) {
   do_call(rshifted, args)
 }
 
+#' The Shifted Log Student-t Distribution
+#'
+#' Density, distribution function, quantile function and random generation
+#' for the shifted log Student-t distribution with degrees of freedom
+#' \code{df}, location \code{mu} and scale \code{sigma} on the log scale,
+#' and shift parameter \code{shift}.
+#'
+#' @name Shifted_Logstudent
+#'
+#' @inheritParams StudentT
+#' @param x,q Vector of quantiles.
+#' @param mu Vector of locations on the log scale.
+#' @param sigma Vector of scales on the log scale.
+#' @param shift Vector of shifts.
+#'
+#' @details If \code{Y} follows the shifted log Student-t distribution, then
+#' \code{log(Y - shift)} follows the Student-t distribution with parameters
+#' \code{df}, \code{mu}, and \code{sigma}. As \code{df} goes to infinity,
+#' the distribution becomes the shifted log normal distribution.
+#' The mean of the distribution does not exist for any finite \code{df}.
+#'
+#' @export
+dshifted_logstudent <- function(x, df, mu = 0, sigma = 1, shift = 0,
+                                log = FALSE) {
+  args <- nlist(dist = "logstudent", x, shift, df, mu, sigma, log)
+  do_call(dshifted, args)
+}
+
+#' @rdname Shifted_Logstudent
+#' @export
+pshifted_logstudent <- function(q, df, mu = 0, sigma = 1, shift = 0,
+                                lower.tail = TRUE, log.p = FALSE) {
+  args <- nlist(dist = "logstudent", q, shift, df, mu, sigma, lower.tail, log.p)
+  do_call(pshifted, args)
+}
+
+#' @rdname Shifted_Logstudent
+#' @export
+qshifted_logstudent <- function(p, df, mu = 0, sigma = 1, shift = 0,
+                                lower.tail = TRUE, log.p = FALSE) {
+  args <- nlist(dist = "logstudent", p, shift, df, mu, sigma, lower.tail, log.p)
+  do_call(qshifted, args)
+}
+
+#' @rdname Shifted_Logstudent
+#' @export
+rshifted_logstudent <- function(n, df, mu = 0, sigma = 1, shift = 0) {
+  args <- nlist(dist = "logstudent", n, shift, df, mu, sigma)
+  do_call(rshifted, args)
+}
+
+# log Student-t distribution without shift
+dlogstudent <- function(x, df, mu = 0, sigma = 1, log = FALSE) {
+  logx <- suppressWarnings(log(x))
+  out <- dstudent_t(logx, df, mu, sigma, log = TRUE) - logx
+  out[x <= 0] <- -Inf
+  if (log) out else exp(out)
+}
+
+plogstudent <- function(q, df, mu = 0, sigma = 1,
+                        lower.tail = TRUE, log.p = FALSE) {
+  # log(0) is -Inf so that q <= 0 has probability zero
+  pstudent_t(log(pmax(q, 0)), df, mu, sigma,
+             lower.tail = lower.tail, log.p = log.p)
+}
+
+qlogstudent <- function(p, df, mu = 0, sigma = 1,
+                        lower.tail = TRUE, log.p = FALSE) {
+  exp(qstudent_t(p, df, mu, sigma, lower.tail = lower.tail, log.p = log.p))
+}
+
+rlogstudent <- function(n, df, mu = 0, sigma = 1) {
+  exp(rstudent_t(n, df, mu, sigma))
+}
+
 #' The Inverse Gaussian Distribution
 #'
 #' Density, distribution function, quantile function and random generation

@@ -1,3 +1,10 @@
+# brms 2.25
+
+### New Features
+
+* Add family `shifted_logstudent` for positive responses with a lower
+bound and heavy right tails, such as reaction times.
+
 # brms 2.24.1
 
 * Minor release to fix some errors in CRAN checks.
