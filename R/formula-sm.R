@@ -126,3 +126,41 @@ is.smframe <- function(x) {
 has_smooths <- function(bterms) {
   length(get_effect(bterms, target = "sm")) > 0L
 }
+
+# stop if a smooth term or one of its margins has a basis of package 'scam'
+# brms would use the basis without its shape constraint
+# @param spec a smooth specification as returned by mgcv::s
+check_scam_smooth <- function(spec) {
+  specs <- c(list(spec), spec$margin)
+  bs <- ulapply(specs, function(x) {
+    out <- sub("\\.smooth\\.spec$", "", class(x)[1])
+    if (inherits(x, "fs.smooth.spec")) {
+      # a factor smooth builds its basis from argument 'xt'
+      c(out, if (is.list(x$xt)) x$xt$bs else x$xt)
+    } else {
+      out
+    }
+  })
+  bs <- intersect(bs, scam_bases())
+  if (!length(bs)) {
+    return(invisible(NULL))
+  }
+  label <- spec$label
+  bs <- bs[1]
+  stop2(
+    "Smooth term '{label}' uses basis '{bs}' of package 'scam'. ",
+    "brms does not support the shape constraints of 'scam' bases ",
+    "(for example monotonicity or convexity). Use a basis of package ",
+    "'mgcv' or fit the model with package 'scam'."
+  )
+}
+
+# names of the smooth bases of package 'scam'
+scam_bases <- function() {
+  c("cpop", "cv", "cvBy", "cx", "cxBy", "dpo", "ipo", "lipl", "lmpi",
+    "mdcv", "mdcvBy", "mdcx", "mdcxBy", "micv", "micvBy", "micx", "micxBy",
+    "mifo", "miso", "mpd", "mpdBy", "mpi", "mpiBy", "po", "tecvcv",
+    "tecxcv", "tecxcx", "tedecv", "tedecx", "tedmd", "tedmi", "temicv",
+    "temicx", "tescv", "tescx", "tesmd1", "tesmd2", "tesmi1", "tesmi2",
+    "tismd", "tismi")
+}
