@@ -330,6 +330,10 @@ test_that("as_brmsfit() refuses unsupported projections", {
     "Family 'student' is not supported with the latent projection.",
     fixed = TRUE
   )
+  # the latent submodel of gaussian() needs the identity link
+  expect_error(brms:::check_projection_family(gaussian("log"), latent = TRUE),
+               "supported only with the identity link")
+  expect_null(brms:::check_projection_family(lognormal(), latent = TRUE))
   # 'abs(x2)' contains "s(", but it is not a smooth term
   fit_abs <- ref_fit_glm(yb ~ x1 + abs(x2), dat, bernoulli())
   prj_abs <- projpred::project(fit_abs, predictor_terms = c("x1", "abs(x2)"),
@@ -2237,13 +2241,16 @@ ref_fit_cox <- function(formula, data, family = cox(), cf, groups = NULL,
   fit
 }
 
-# log likelihood of a Cox model with right censoring 'cc' from the linear
-# predictor 'eta' and the 'sbhaz' draws (draws x observations)
+# log likelihood of a Cox model with right censoring 'cc' and the default
+# tail rule "constant" from the linear predictor 'eta' and the 'sbhaz' draws
+# (draws x observations)
 cox_ll_base <- function(fit, eta, sbhaz) {
   bs <- fit$basis$bhaz$basis_matrix
-  h <- tcrossprod(sbhaz, brms:::bhaz_basis_matrix(dat$ypos, basis = bs))
-  H <- tcrossprod(sbhaz, brms:::bhaz_basis_matrix(dat$ypos, integrate = TRUE,
-                                                   basis = bs))
+  t_knot <- pmin(dat$ypos, attr(bs, "Boundary.knots")[2])
+  h <- tcrossprod(sbhaz, brms:::bhaz_basis_matrix(t_knot, basis = bs))
+  H <- t(vapply(seq_len(nrow(sbhaz)), function(s) {
+    cbhaz_cox_ref(dat$ypos, sbhaz[s, ], bs, tail = "constant")
+  }, numeric(n)))
   cens <- matrix(dat$cc == 1, nrow(eta), n, byrow = TRUE)
   ifelse(cens, -exp(eta) * H, log(h) + eta - exp(eta) * H)
 }

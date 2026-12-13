@@ -186,11 +186,9 @@
 #'   other parameters are:
 #'   \itemize{
 #'   \item \code{gaussian} and \code{lognormal} (identity link only):
-#'   \code{sigma} is the projected dispersion \code{dis}. For this, pass the
-#'   \code{sigma} draws of the reference model as argument \code{dis} of
-#'   \code{\link[projpred:get_refmodel]{get_refmodel}}. The \code{vsel}
-#'   method with \code{latent = TRUE} does this itself after a search with
-#'   the traditional projection.
+#'   \code{sigma} is the projected dispersion \code{dis}. By default,
+#'   \code{\link[projpred:get_refmodel]{get_refmodel}} gives the \code{sigma}
+#'   draws of the reference model as \code{dis}.
 #'   \item Families other than \code{gaussian}, \code{lognormal} and
 #'   \code{cumulative}: the other distributional parameters (for example
 #'   \code{shape}, \code{phi} and \code{zi}) are those of the reference
@@ -398,8 +396,10 @@ check_projection_family <- function(family, latent, hint_latent = FALSE) {
     stop2("Family '", family$family, "' is not supported",
           str_if(latent, " with the latent projection"), ".")
   }
-  if (latent && family$family %in% c("gaussian", "lognormal") &&
-      family$link != "identity") {
+  # the latent submodel needs a dpar that is the SD of the latent Gaussian
+  # distribution
+  if (latent && !is.null(latent_dis_dpar(family$family, "identity")) &&
+      is.null(latent_dis_dpar(family$family, family$link))) {
     stop2("The latent projection of family '", family$family, "' is ",
           "supported only with the identity link.")
   }
@@ -1201,6 +1201,7 @@ projection_families <- function() {
 }
 
 # families supported by as_brmsfit.projection() with the latent projection
+# (latent_oscale_families() has the families with response-scale functions)
 projection_families_latent <- function() {
   c("gaussian", "bernoulli", "binomial", "poisson", "cumulative",
     "negbinomial", "weibull", "lognormal", "cox", "beta_binomial",
@@ -1221,7 +1222,7 @@ projection_latent_draws <- function(draws, fit, family, ref_ids) {
   sigma <- if ("sigma" %in% nms) draws[, "sigma"]
   # 'sigma' is the projected 'dis' (for the logit link, projpred uses 1.6)
   draws <- draws[, nms != "sigma", drop = FALSE]
-  if (family_name %in% c("gaussian", "lognormal")) {
+  if (!is.null(latent_dis_dpar(family_name, family$link))) {
     # with the identity link, 'sigma' is the SD of the latent Gaussian
     if (is.null(sigma) || anyNA(sigma)) {
       stop2("The latent projection of family '", family_name, "' needs the ",
@@ -1306,7 +1307,7 @@ projection_lpd_projpred <- function(prj, keep) {
 lost_signal_unsupported <- function(family) {
   fam <- family$family
   link <- family$link
-  if (fam %in% c("gaussian", "lognormal")) {
+  if (!is.null(latent_dis_dpar(fam, link))) {
     return(paste0("family '", fam, "': the projected 'sigma' holds it ",
                   "already"))
   }

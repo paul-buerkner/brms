@@ -214,11 +214,9 @@ Each projected draw comes from one draw of the reference model
   other parameters are:
   \itemize{
   \item \code{gaussian} and \code{lognormal} (identity link only):
-  \code{sigma} is the projected dispersion \code{dis}. For this, pass the
-  \code{sigma} draws of the reference model as argument \code{dis} of
-  \code{\link[projpred:get_refmodel]{get_refmodel}}. The \code{vsel}
-  method with \code{latent = TRUE} does this itself after a search with
-  the traditional projection.
+  \code{sigma} is the projected dispersion \code{dis}. By default,
+  \code{\link[projpred:get_refmodel]{get_refmodel}} gives the \code{sigma}
+  draws of the reference model as \code{dis}.
   \item Families other than \code{gaussian}, \code{lognormal} and
   \code{cumulative}: the other distributional parameters (for example
   \code{shape}, \code{phi} and \code{zi}) are those of the reference
