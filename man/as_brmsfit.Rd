@@ -121,10 +121,13 @@ Each projected draw comes from one draw of the reference model
 
   For LOO-CV, the print of the validated elpd also shows the search
   overfit: the elpd without validated search minus the validated elpd,
-  with its SE. It shows how much the selection of the predictor terms
-  overfits the data. The print names the \pkg{projpred} results that give
-  the elpd without validated search. For a subsample, the print also
-  shows the subsampling SE.
+  with its SE. The print names the source of the elpd without validated
+  search. With the source "fold-wise projections", both elpd values come
+  from the same folds, and the search overfit is zero where all folds
+  select the same terms. With the sources "one projection" and "no
+  validated search", the search overfit also has the difference between
+  two projections, and its value for \code{nterms = 0} shows this
+  difference. For a subsample, the print also shows the subsampling SE.
 
   \code{as_brmsfit} cannot check two conditions of the validated elpd.
   \code{cv_varsel} must run with the option
@@ -222,21 +225,27 @@ Each projected draw comes from one draw of the reference model
   signal). \code{as_brmsfit} then changes the submodel so that its
   predictive distribution approximates the integrated one:
   \itemize{
-  \item The linear predictor \eqn{\eta} of each draw becomes
-  \eqn{a + b \eta}. For \code{cumulative}, the thresholds change in the
-  same way.
+  \item The linear predictor \eqn{\eta} (without offsets) of each draw
+  becomes \eqn{a + b \eta}. Thus the intercept \eqn{\alpha} becomes
+  \eqn{a + b \alpha}, and the other coefficients, the group-level effects
+  and SDs and the smooth-term parameters are multiplied by \eqn{b}. They
+  differ from the projected parameters of \pkg{projpred}. For
+  \code{cumulative}, the thresholds change as the intercept.
   \item \code{poisson} becomes \code{negbinomial}, \code{binomial}
   becomes \code{beta_binomial}, and \code{zero_inflated_binomial} becomes
   \code{zero_inflated_beta_binomial}, with a message. The \code{shape} or
   \code{phi} of each draw holds the variance that the lost signal adds.
-  \item For \code{weibull}, \code{shape} changes. For \code{cox},
-  \code{sbhaz} changes.
+  For the zero-inflated families, \code{phi} leaves out the
+  zero-inflation.
+  \item For \code{weibull}, \code{shape} changes and the intercept
+  shifts. For \code{cox}, \code{sbhaz} changes.
   }
   \code{as_brmsfit} computes \eqn{a}, \eqn{b}, \code{shape}, \code{phi}
   and \code{sbhaz} from the data of the reference model. The predictions
-  for new data use the same values. \code{as_brmsfit} gives a message and
+  for new data use the same values, so they approximate the integrated
+  predictions of \pkg{projpred}. \code{as_brmsfit} gives a message and
   keeps the submodel without the lost signal for \code{weibull} and
-  \code{cox} with other links than \code{log} and for \code{binomial}
+  \code{cox} with links other than \code{log} and for \code{binomial}
   with the log link. The stored validated elpd and the in-sample lpd in
   its \code{p_loo} (or \code{p_kfold}) come from \pkg{projpred}. Other
   results, for example \code{log_lik} and the LOO without validated

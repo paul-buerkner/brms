@@ -8,8 +8,9 @@ SW <- suppressWarnings
 
 # Most latent tests compare the result with projpred's predictions without
 # the lost signal. projpred versions without the lost signal ignore the option.
-# The end of the file restores the option.
+# teardown() restores the option at the end of the file, also after an error.
 old_opts_lost <- options(projpred.latent_lost = "none")
+teardown(options(old_opts_lost))
 
 # evaluate 'expr' with the option 'projpred.latent_lost' set to 'value'
 with_latent_lost <- function(value, expr) {
@@ -2924,5 +2925,3 @@ test_that("as_brmsfit() refuses '||' terms with other factor columns", {
     fixed = TRUE
   )
 })
-
-options(old_opts_lost)
