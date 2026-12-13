@@ -504,12 +504,7 @@ project_other_approach <- function(vsel, latent, nterms, ndraws, ...) {
     }
     terms <- rk[seq_len(nterms)]
   }
-  refm_args <- list(fit, latent = latent)
-  if (latent && family$family %in% c("gaussian", "lognormal")) {
-    # the latent submodel needs the projected dispersion as 'sigma'
-    refm_args$dis <- as.vector(as.matrix(fit, variable = "sigma"))
-  }
-  refm <- do_call(projpred::get_refmodel, refm_args)
+  refm <- projpred::get_refmodel(fit, latent = latent)
   # all draws of the reference model by default
   ndraws <- ndraws %||% ndraws(fit)
   args <- c(list(refm, predictor_terms = terms, ndraws = ndraws), dots)

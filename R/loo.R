@@ -279,12 +279,12 @@ loo_criteria <- function() {
                  moment_match_args, reloo_args, newdata,
                  resp, model_name, save_psis, ...) {
   if (is.brmsfit_projection(x)) {
-    # the LOO without validated search of a projection without a 'loo'
-    # criterion (see as_brmsfit())
-    if (!is.null(x$projpred[["loo"]]) && is.null(newdata) &&
-        !isTRUE(moment_match) && !isTRUE(reloo)) {
-      # (always with the message: 'save_psis' does not mean an internal call
-      # here)
+    # the stored LOO of a projection (see as_brmsfit())
+    has_loo <- !is.null(x$criteria[["loo"]]) || !is.null(x$projpred[["loo"]])
+    if (has_loo && is.null(newdata) && !isTRUE(moment_match) &&
+        !isTRUE(reloo)) {
+      # give the message of the LOO without validated search also with
+      # 'save_psis', because this call is not internal
       return(projection_stored_loo(x))
     }
     stop_projection("loo() of a further model")

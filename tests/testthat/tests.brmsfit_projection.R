@@ -7,8 +7,16 @@ SM <- suppressMessages
 SW <- suppressWarnings
 
 # Most latent tests compare the result with projpred's predictions without
-# the lost signal; projpred versions without the lost signal ignore the option
-withr::local_options(projpred.latent_lost = "none")
+# the lost signal. projpred versions without the lost signal ignore the option.
+# The end of the file restores the option.
+old_opts_lost <- options(projpred.latent_lost = "none")
+
+# evaluate 'expr' with the option 'projpred.latent_lost' set to 'value'
+with_latent_lost <- function(value, expr) {
+  old_opts <- options(projpred.latent_lost = value)
+  on.exit(options(old_opts))
+  expr
+}
 
 # Reference model fit without Stan: an empty brmsfit with draws from the
 # normal approximation of a GLM fit, in 'nchains' chains. The projections of
@@ -861,6 +869,9 @@ test_that("a brmsfit_projection is refused as a further model", {
   # must compute the LOO
   lo2 <- SW(loo(fit_gauss, fit_prj))
   expect_equal(lo2$loos[[2]]$pointwise, fit_prj$criteria$loo$pointwise)
+  # 'save_psis' recomputes the LOO of the first model only
+  lo3 <- SM(SW(loo(fit_gauss, fit_prj, save_psis = TRUE)))
+  expect_equal(lo3$loos[[2]]$pointwise, fit_prj$criteria$loo$pointwise)
   fit_prj0 <- SW(as_brmsfit(prj, loo = FALSE))
   expect_error(SW(loo(fit_gauss, fit_prj0)), "loo\\(\\) of a further model")
   expect_error(SW(waic(fit_gauss, fit_prj)), "waic\\(\\) of a further model")
@@ -880,15 +891,13 @@ project_latent <- function(fit, terms, seed, ...) {
   )))
 }
 
-# If projpred has a response-scale log likelihood for the latent projection
-# (from brms versions that define it), it equals log_lik() of the result.
+# The response-scale log likelihood of projpred for the latent projection
+# equals log_lik() of the result.
 expect_lpd_oscale <- function(fit_prj, prj) {
   lpd <- SM(projpred::proj_linpred(
     prj, transform = TRUE, integrated = FALSE
   )$lpd)
-  if (all(is.na(lpd))) {
-    return(invisible(NULL))
-  }
+  expect_false(all(is.na(lpd)))
   keep <- fit_prj$projpred$draw_ids_prj
   expect_equal(unname(log_lik(fit_prj)), sub_rows(lpd, keep))
 }
@@ -1023,12 +1032,6 @@ test_that("as_brmsfit() converts latent projections of families with trials", {
     zero_inflated_beta_binomial = list(family = zero_inflated_beta_binomial(),
                                        aux = list(phi = 5, zi = 0.2))
   )
-  # brms versions without the response-scale functions of these families
-  # give the latent projection observation weights other than 1
-  skip_if_not(
-    exists("latent_oscale_families", envir = asNamespace("brms")) &&
-      "beta_binomial" %in% names(brms:::latent_oscale_families())
-  )
   # projpred versions without the latent projection of these families give
   # an error for them
   project_trials <- function(fit) {
@@ -1107,8 +1110,7 @@ projpred_has_lost <- "latent_lost" %in% names(formals(projpred::extend_family))
 # latent projection with the lost signal ("draws"); the other latent tests
 # of this file use "none" (see the top of the file)
 project_lost <- function(fit, terms, seed, ...) {
-  withr::with_options(list(projpred.latent_lost = "draws"),
-                      project_latent(fit, terms, seed = seed, ...))
+  with_latent_lost("draws", project_latent(fit, terms, seed = seed, ...))
 }
 
 # log of the mean over the draws of exp() of a log likelihood matrix
@@ -1121,10 +1123,7 @@ lpd_mean <- function(ll) {
 expect_lpd_lost <- function(fit_prj, prj, tol = 0.5) {
   keep <- fit_prj$projpred$draw_ids_prj
   pl <- SM(projpred::proj_linpred(prj, transform = TRUE, integrated = FALSE))
-  if (all(is.na(pl$lpd))) {
-    # brms versions without the response-scale functions of the family
-    return(invisible(NULL))
-  }
+  expect_false(all(is.na(pl$lpd)))
   expect_lt(abs(sum(lpd_mean(log_lik(fit_prj))) -
                   sum(lpd_mean(sub_rows(pl$lpd, keep)))), tol)
 }
@@ -1574,7 +1573,7 @@ test_that("the per-draw fit of the lost signal finds the KL optimum", {
   # a constant linear predictor (a submodel with only the intercept)
   # identifies only a + b * u, so b stays 1
   # (u = eta - offsets is constant only up to rounding)
-  offs_r <- withr::with_seed(5, log(runif(30, 0.5, 2)))
+  offs_r <- log(seq(0.5, 2, length.out = 30))
   u_c <- (0.3 + offs_r) - offs_r
   pbar_c <- gh_mean(function(x)
     brms:::inv_link(0.3 + offs_r + d * x, "cloglog"))
@@ -1603,12 +1602,10 @@ test_that("the per-draw fit of the lost signal finds the KL optimum", {
 
 test_that("as_brmsfit() of a latent vsel with the lost signal stores the LOO", {
   skip_if_not(projpred_has_lost)
-  vs <- withr::with_options(
-    list(projpred.latent_lost = "draws"),
-    SW(SM(projpred::cv_varsel(fit_pois, latent = TRUE,
-                              validate_search = TRUE, nterms_max = 1,
-                              seed = 33, verbose = FALSE)))
-  )
+  vs <- with_latent_lost("draws", SW(SM(projpred::cv_varsel(
+    fit_pois, latent = TRUE, validate_search = TRUE, nterms_max = 1,
+    seed = 33, verbose = FALSE
+  ))))
   fit_prj <- SW(SM(as_brmsfit(vs, nterms = 1, ndraws = 100, seed = 33)))
   expect_equal(family(fit_prj)$family, "negbinomial")
   lo <- SM(loo(fit_prj))
@@ -1625,7 +1622,8 @@ test_that("as_brmsfit() of a latent vsel with the lost signal stores the LOO", {
 
 test_that("p_loo of a validated elpd with the lost signal uses projpred", {
   skip_if_not(projpred_has_lost)
-  withr::local_options(projpred.latent_lost = "draws")
+  old_opts <- options(projpred.latent_lost = "draws")
+  on.exit(options(old_opts), add = TRUE)
   vs_ss <- SW(SM(projpred::cv_varsel(
     fit_pois, latent = TRUE, validate_search = TRUE, nterms_max = 1,
     nloo = 15, seed = 34, verbose = FALSE
@@ -1649,10 +1647,6 @@ test_that("p_loo of a validated elpd with the lost signal uses projpred", {
 
 test_that("as_brmsfit() holds the lost signal of families with trials", {
   skip_if_not(projpred_has_lost)
-  skip_if_not(
-    exists("latent_oscale_families", envir = asNamespace("brms")) &&
-      "beta_binomial" %in% names(brms:::latent_oscale_families())
-  )
   dat_tr <- dat
   dat_tr$ytr <- rbinom(n, 10, plogis(0.3 + 0.8 * dat$x1 + 0.8 * dat$x2))
   cases <- list(
@@ -1966,7 +1960,7 @@ test_that("as_brmsfit() of a latent K-fold vsel stores the validated elpd", {
   expect_equal(unname(fit_kf$criteria$kfold$pointwise[, "elpd_kfold"]),
                vs_kf$summaries$sub[[2]]$oscale$lppd)
 
-  # no response-scale log likelihood: the LOO without validated search
+  # negbinomial() with the response-scale functions of brms
   fit_nb_k <- function(data, seed) {
     ref_fit_draws(cnt ~ x1 + x2, data, negbinomial(),
                   cf = c(b_Intercept = 0.5, b_x1 = 0.5, b_x2 = 0),
@@ -1982,22 +1976,21 @@ test_that("as_brmsfit() of a latent K-fold vsel stores the validated elpd", {
     nterms_max = 1, seed = 5, verbose = FALSE
   )))
   lppd_nb <- vs_nb$summaries$sub[[2]]$oscale$lppd
-  if (all(is.na(lppd_nb))) {
-    # brms without response-scale functions for negbinomial()
-    expect_message(
-      fit_vnb <- SW(as_brmsfit(vs_nb, nterms = 1, ndraws = 100)),
-      "no response-scale log likelihood"
-    )
-    expect_null(fit_vnb$criteria$kfold)
-    expect_s3_class(fit_vnb$criteria$loo, FIXED_TERMS_LOO_CLASS, exact = TRUE)
-  } else {
-    fit_vnb <- SW(SM(as_brmsfit(vs_nb, nterms = 1, ndraws = 100)))
-    expect_equal(unname(fit_vnb$criteria$kfold$pointwise[, "elpd_kfold"]),
-                 lppd_nb)
-    # as after add_criterion(fit, "kfold"): no 'loo' criterion
-    expect_null(fit_vnb$criteria[["loo"]])
-    expect_s3_class(fit_vnb$projpred$loo, FIXED_TERMS_LOO_CLASS, exact = TRUE)
-  }
+  fit_vnb <- SW(SM(as_brmsfit(vs_nb, nterms = 1, ndraws = 100)))
+  expect_equal(unname(fit_vnb$criteria$kfold$pointwise[, "elpd_kfold"]),
+               lppd_nb)
+  # as after add_criterion(fit, "kfold"): no 'loo' criterion
+  expect_null(fit_vnb$criteria[["loo"]])
+  expect_s3_class(fit_vnb$projpred$loo, FIXED_TERMS_LOO_CLASS, exact = TRUE)
+  # no response-scale log likelihood: the LOO without validated search
+  vs_na <- vs_nb
+  vs_na$summaries$sub[[2]]$oscale$lppd[] <- NA
+  expect_message(
+    fit_vna <- SW(as_brmsfit(vs_na, nterms = 1, ndraws = 100)),
+    "no response-scale log likelihood"
+  )
+  expect_null(fit_vna$criteria$kfold)
+  expect_s3_class(fit_vna$criteria$loo, FIXED_TERMS_LOO_CLASS, exact = TRUE)
 })
 
 test_that("as_brmsfit() refuses non-flexible cumulative thresholds", {
@@ -2348,17 +2341,15 @@ test_that("as_brmsfit() holds the lost signal of cox models", {
   # observations)
   expect_lpd_lost(fit_prj, prj, tol = 2)
   # the fit is closer to projpred's lpd than the submodel without the lost
-  # signal (only with brms versions that have the response-scale functions)
+  # signal
   pl <- SM(projpred::proj_linpred(prj, transform = TRUE, integrated = FALSE))
-  if (!all(is.na(pl$lpd))) {
-    lpd_ref <- lpd_mean(sub_rows(pl$lpd, keep))
-    prj0 <- prj
-    prj0$lost_sd[] <- 0
-    fit_none <- SW(SM(as_brmsfit(prj0, loo = FALSE)))
-    diff_fit <- sum(abs(lpd_mean(log_lik(fit_prj)) - lpd_ref))
-    diff_none <- sum(abs(lpd_mean(log_lik(fit_none)) - lpd_ref))
-    expect_lt(diff_fit, diff_none)
-  }
+  lpd_ref <- lpd_mean(sub_rows(pl$lpd, keep))
+  prj0 <- prj
+  prj0$lost_sd[] <- 0
+  fit_none <- SW(SM(as_brmsfit(prj0, loo = FALSE)))
+  diff_fit <- sum(abs(lpd_mean(log_lik(fit_prj)) - lpd_ref))
+  diff_none <- sum(abs(lpd_mean(log_lik(fit_none)) - lpd_ref))
+  expect_lt(diff_fit, diff_none)
   # no approximation for the identity link: the old draws, with a message
   fit_ci <- ref_fit_cox(ypos | cens(cc) ~ x1 + x2, dat, cox("identity"),
                         cf = c(b_Intercept = 3, b_x1 = 0.5, b_x2 = 0.5))
@@ -2543,8 +2534,6 @@ test_that("the validated elpd of a trunc() model needs 'trunc_bounds'", {
   # attribute 'trunc_bounds' (it uses the truncation). K-fold CV, because
   # the latent LOO of projpred needs a response-scale log likelihood.
   msg_trunc <- "does not show that it uses the truncation"
-  # brms versions with response-scale functions set the attribute
-  has_brms_oscale <- exists("latent_oscale_funs", asNamespace("brms"))
   K <- 4
   folds <- rep(seq_len(K), length.out = n)
   kfold_latent <- function(formula, family, glm_formula, ...) {
@@ -2569,24 +2558,24 @@ test_that("the validated elpd of a trunc() model needs 'trunc_bounds'", {
   for (vs in list(vs_gt, vs_pt)) {
     lppd <- vs$summaries$sub[[2]]$oscale$lppd
     ll_fun <- vs$refmodel$family$latent_ll_oscale
-    expect_equal(!is.null(attr(ll_fun, "trunc_bounds")), has_brms_oscale)
-    if (has_brms_oscale) {
-      fit_v <- SW(SM(as_brmsfit(vs, nterms = 1, ndraws = 100)))
-      expect_equal(unname(fit_v$criteria$kfold$pointwise[, "elpd_kfold"]),
-                   lppd)
-      # the response-scale log likelihood of brms uses the truncation
-      prj_v <- SW(SM(projpred::project(
-        vs$refmodel, predictor_terms = "x1", ndraws = 100, seed = 43
-      )))
-      expect_lpd_oscale(SW(as_brmsfit(prj_v, loo = FALSE)), prj_v)
-    } else {
-      expect_message(
-        fit_v <- SW(as_brmsfit(vs, nterms = 1, ndraws = 100)), msg_trunc
-      )
-      expect_null(fit_v$criteria$kfold)
-      expect_s3_class(fit_v$criteria$loo, FIXED_TERMS_LOO_CLASS, exact = TRUE)
-    }
+    expect_false(is.null(attr(ll_fun, "trunc_bounds")))
+    fit_v <- SW(SM(as_brmsfit(vs, nterms = 1, ndraws = 100)))
+    expect_equal(unname(fit_v$criteria$kfold$pointwise[, "elpd_kfold"]),
+                 lppd)
+    # the response-scale log likelihood of brms uses the truncation
+    prj_v <- SW(SM(projpred::project(
+      vs$refmodel, predictor_terms = "x1", ndraws = 100, seed = 43
+    )))
+    expect_lpd_oscale(SW(as_brmsfit(prj_v, loo = FALSE)), prj_v)
   }
+  # a response-scale log likelihood without the attribute
+  vs_na <- vs_pt
+  attr(vs_na$refmodel$family$latent_ll_oscale, "trunc_bounds") <- NULL
+  expect_message(
+    fit_v <- SW(as_brmsfit(vs_na, nterms = 1, ndraws = 100)), msg_trunc
+  )
+  expect_null(fit_v$criteria$kfold)
+  expect_s3_class(fit_v$criteria$loo, FIXED_TERMS_LOO_CLASS, exact = TRUE)
   vs_fake <- function(fit, ll_fun) {
     list(refmodel = list(fit = fit, family = list(latent_ll_oscale = ll_fun)))
   }
@@ -2682,6 +2671,9 @@ test_that("as_brmsfit() converts projections with smooth and group terms", {
     poisson = list(formula = yc ~ s(x) + v + x2 + (1 | g),
                    family = poisson(), seed = 303)
   )
+  # projpred versions without GAMM support in as.matrix() skip the GAMM
+  # submodels
+  no_gamm <- FALSE
   for (fam_nm in names(cases)) {
     cs <- cases[[fam_nm]]
     fit_sm <- ref_fit_gamm(cs$formula, cs$family, seed = cs$seed)
@@ -2711,8 +2703,10 @@ test_that("as_brmsfit() converts projections with smooth and group terms", {
         as.matrix(prj)
         ""
       }, error = conditionMessage)
-      skip_if(grepl("(GAMMs) yet", msg_am, fixed = TRUE),
-              "projpred without GAMM support in as.matrix()")
+      if (grepl("(GAMMs) yet", msg_am, fixed = TRUE)) {
+        no_gamm <- TRUE
+        next
+      }
       fit_prj <- expect_prj_conversion(prj, info = info_gamm)
       expect_true(all(c("sds_sx_1", "sd_g__Intercept", "r_g[g1,Intercept]") %in%
                         variables(fit_prj)), info = info_gamm)
@@ -2720,6 +2714,7 @@ test_that("as_brmsfit() converts projections with smooth and group terms", {
                    info = info_gamm)
     }
   }
+  skip_if(no_gamm, "projpred without GAMM support in as.matrix()")
 })
 
 test_that(paste(
@@ -2859,7 +2854,8 @@ test_that("as_brmsfit() refuses '||' terms with other factor columns", {
   fit_one <- ref_fit_bar(count ~ period + (1 + period || species))
   refm_one <- tryCatch(projpred::get_refmodel(fit_one), error = identity)
   skip_if(inherits(refm_one, "error") &&
-            grepl("||", conditionMessage(refm_one), fixed = TRUE),
+            grepl("does not support group terms with `||`",
+                  conditionMessage(refm_one), fixed = TRUE),
           "projpred without '||' group terms")
   fit_two <- ref_fit_bar(
     count ~ period + (1 || species) + (0 + period || species)
@@ -2892,3 +2888,5 @@ test_that("as_brmsfit() refuses '||' terms with other factor columns", {
     fixed = TRUE
   )
 })
+
+options(old_opts_lost)
