@@ -257,7 +257,9 @@ compute_loo <- function(x, criterion, newdata = NULL, resp = NULL,
   model_name <- as_one_character(model_name)
   use_stored <- as_one_logical(use_stored)
   out <- get_criterion(x, criterion)
-  if (is.loo(out) && !use_stored) {
+  # .loo() of a brmsfit_projection returns the stored LOO and recomputes
+  # nothing
+  if (is.loo(out) && !use_stored && !is.brmsfit_projection(x)) {
     message("Recomputing '", criterion, "' for model '", model_name, "'")
   }
   if (!is.loo(out) || !use_stored) {

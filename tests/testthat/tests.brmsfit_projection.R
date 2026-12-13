@@ -888,8 +888,11 @@ test_that("a brmsfit_projection is refused as a further model", {
   lo2 <- SW(loo(fit_gauss, fit_prj))
   expect_equal(lo2$loos[[2]]$pointwise, fit_prj$criteria$loo$pointwise)
   # 'save_psis' recomputes the LOO of the first model only
-  lo3 <- SM(SW(loo(fit_gauss, fit_prj, save_psis = TRUE)))
+  msgs <- capture_messages(
+    lo3 <- SW(loo(fit_gauss, fit_prj, save_psis = TRUE))
+  )
   expect_equal(lo3$loos[[2]]$pointwise, fit_prj$criteria$loo$pointwise)
+  expect_true(!any(grepl("Recomputing", msgs, fixed = TRUE)))
   fit_prj0 <- SW(as_brmsfit(prj, loo = FALSE))
   expect_error(SW(loo(fit_gauss, fit_prj0)), "loo\\(\\) of a further model")
   expect_error(SW(waic(fit_gauss, fit_prj)), "waic\\(\\) of a further model")
