@@ -2777,6 +2777,18 @@ test_that(paste(
   expect_equal(as_draws_matrix(fit_prj), as_draws_matrix(fit_small))
 })
 
+test_that("the error for draws that do not match lists only non-empty sets", {
+  msg_start <- paste("The projected draws do not match the parameters of",
+                     "the brms submodel.")
+  msg <- tryCatch(brms:::stop_draws_mismatch("sd_g__x", character(0)),
+                  error = conditionMessage)
+  expect_equal(msg, paste(msg_start, "Missing: 'sd_g__x'."))
+  # a name with braces is not evaluated by glue
+  msg <- tryCatch(brms:::stop_draws_mismatch(character(0), "b_{x}"),
+                  error = conditionMessage)
+  expect_equal(msg, paste(msg_start, "Not used: 'b_{x}'."))
+})
+
 test_that("check_projection_double_bar() compares the columns of factors", {
   msg <- "This case is not supported."
   check_bar <- function(fml_ref, fml_sub, data) {

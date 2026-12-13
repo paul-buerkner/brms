@@ -649,9 +649,7 @@ projection_to_brmsfit <- function(prj, loo = TRUE, vsel = NULL) {
   missing_nms <- setdiff(expected, colnames(draws))
   unused_nms <- setdiff(colnames(draws), expected)
   if (length(missing_nms) || length(unused_nms)) {
-    stop2("The projected draws do not match the parameters of the brms ",
-          "submodel. Missing: ", collapse_comma(missing_nms),
-          ". Not used: ", collapse_comma(unused_nms), ".")
+    stop_draws_mismatch(missing_nms, unused_nms)
   }
   fit_sub$fit <- stanfit_from_draws(
     draws[, expected, drop = FALSE], chain = ch$chain
@@ -2166,6 +2164,19 @@ projection_check_sm_draws <- function(nms, expected) {
           "smooth term that overlaps another one (t2(x, z) next to s(x)).")
   }
   invisible(NULL)
+}
+
+# stop because the projected draws do not match the parameters of the brms
+# submodel
+# @param missing_nms the parameters of the submodel without projected draws
+# @param unused_nms the projected draws without a parameter of the submodel
+stop_draws_mismatch <- function(missing_nms, unused_nms) {
+  missing_str <- collapse_comma(missing_nms)
+  unused_str <- collapse_comma(unused_nms)
+  stop2("The projected draws do not match the parameters of the brms ",
+        "submodel.",
+        str_if(length(missing_nms) > 0L, " Missing: {missing_str}."),
+        str_if(length(unused_nms) > 0L, " Not used: {unused_str}."))
 }
 
 # parameter names that the post-processing of 'fit' needs
