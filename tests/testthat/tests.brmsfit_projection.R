@@ -2776,3 +2776,95 @@ test_that(paste(
   expect_message(fit_prj <- as_brmsfit(prj, loo = FALSE), msg_ref)
   expect_equal(as_draws_matrix(fit_prj), as_draws_matrix(fit_small))
 })
+
+test_that("check_projection_double_bar() compares the columns of factors", {
+  msg <- "This case is not supported."
+  check_bar <- function(fml_ref, fml_sub, data) {
+    brms:::check_projection_double_bar(fml_ref, fml_sub, data)
+  }
+  d <- data.frame(f = factor(c("a", "b", "c")), x = 1:3,
+                  ch = c("a", "b", "c"), lg = c(TRUE, FALSE, TRUE), g = 1:3)
+  expect_error(
+    check_bar(y ~ f + (1 + f || g), y ~ f + (0 + f || g), d),
+    paste("The group-level term '(0 + f || g)' of the submodel and the term",
+          "'(1 + f || g)' of the reference model have different numbers of",
+          "columns for 'f' (3 and 2). This case is not supported. Use",
+          "'predictor_terms' that include '(1 || g)'."),
+    fixed = TRUE
+  )
+  expect_error(check_bar(y ~ ch + (ch || g), y ~ (0 + ch || g), d), msg)
+  expect_error(check_bar(y ~ lg + (lg || g), y ~ (0 + lg || g), d), msg)
+  # the submodel term has the group-level intercept, the reference term not
+  msg_rev <- tryCatch(
+    check_bar(y ~ f + (1 || g) + (0 + f || g), y ~ f + (f || g), d),
+    error = conditionMessage
+  )
+  expect_match(msg_rev,
+               "columns for 'f' (2 and 3). This case is not supported.",
+               fixed = TRUE)
+  expect_false(grepl("predictor_terms", msg_rev, fixed = TRUE))
+  # the same columns, a numeric slope, a reference model without '||' terms
+  # (projpred has no indicator columns), and correlated group-level effects
+  expect_null(check_bar(y ~ f + (1 + f || g), y ~ f + (f || g), d))
+  expect_null(check_bar(y ~ f + (0 + f || g), y ~ f + (0 + f || g), d))
+  expect_null(
+    check_bar(y ~ f + (1 || g) + (0 + f || g), y ~ f + (0 + f || g), d)
+  )
+  expect_null(check_bar(y ~ x + (1 + x || g), y ~ x + (0 + x || g), d))
+  expect_null(check_bar(y ~ f + (1 | g) + (0 + f | g), y ~ (0 + f || g), d))
+  expect_null(check_bar(y ~ f + (1 + f | g), y ~ f + (f | g), d))
+})
+
+test_that("as_brmsfit() refuses '||' terms with other factor columns", {
+  set.seed(401)
+  dat_bar <- expand.grid(species = paste0("species_", 1:5),
+                         period = paste0("period_", 1:2), rep = 1:30)
+  dat_bar$count <- rpois(nrow(dat_bar), 3)
+  # reference model fit with draws around fixed values (see ref_fit_draws())
+  ref_fit_bar <- function(formula) {
+    fit0 <- SW(brm(formula, data = dat_bar, family = poisson(), empty = TRUE))
+    nms <- brms:::projection_par_names(fit0)
+    is_sd <- grepl("^sd_", nms)
+    cf <- setNames(rep(0, sum(!is_sd)), nms[!is_sd])
+    cf[c("b_Intercept", "b_periodperiod_2")] <- c(1, 0.3)
+    is_r <- grepl("^r_species", names(cf))
+    cf[is_r] <- rep(c(-0.4, -0.2, 0, 0.2, 0.4), length.out = sum(is_r))
+    aux <- as.list(setNames(rep(0.3, sum(is_sd)), nms[is_sd]))
+    ref_fit_draws(formula, dat_bar, poisson(), cf = cf, aux = aux, seed = 402)
+  }
+  fit_one <- ref_fit_bar(count ~ period + (1 + period || species))
+  refm_one <- tryCatch(projpred::get_refmodel(fit_one), error = identity)
+  skip_if(inherits(refm_one, "error") &&
+            grepl("||", conditionMessage(refm_one), fixed = TRUE),
+          "projpred without '||' group terms")
+  fit_two <- ref_fit_bar(
+    count ~ period + (1 || species) + (0 + period || species)
+  )
+  refm_two <- SW(projpred::get_refmodel(fit_two))
+  project_bar <- function(refm, terms) {
+    SW(projpred::project(refm, predictor_terms = c("period", terms),
+                         ndraws = 20, seed = 403))
+  }
+  # the conversion gives the predictions of projpred if the columns match
+  expect_prj_epred <- function(prj) {
+    fit_prj <- SW(as_brmsfit(prj, loo = FALSE))
+    keep <- fit_prj$projpred$draw_ids_prj
+    expect_equal(unname(posterior_epred(fit_prj)),
+                 sub_rows(projpred::proj_epred(prj), keep))
+  }
+  terms_both <- c("(1 || species)", "(0 + period || species)")
+  expect_prj_epred(project_bar(refm_one, terms_both))
+  expect_prj_epred(project_bar(refm_two, "(0 + period || species)"))
+  expect_error(
+    as_brmsfit(project_bar(refm_one, "(0 + period || species)"), loo = FALSE),
+    paste("The group-level term '(0 + period || species)' of the submodel",
+          "and the term '(1 + period || species)' of the reference model",
+          "have different numbers of columns for 'period' (2 and 1)."),
+    fixed = TRUE
+  )
+  expect_error(
+    as_brmsfit(project_bar(refm_two, terms_both), loo = FALSE),
+    "columns for 'period' (1 and 2). This case is not supported.",
+    fixed = TRUE
+  )
+})

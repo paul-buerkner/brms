@@ -581,6 +581,7 @@ projection_to_brmsfit <- function(prj, loo = TRUE, vsel = NULL) {
     stop2("mo() terms are not supported with the augmented-data projection.")
   }
   fml_sub <- projection_formula(bform$formula, pred_terms, family$family)
+  check_projection_double_bar(bform$formula, fml_sub, fit$data)
   ch <- projection_chains(prj, fit)
   # the lost signal of the latent projection (see projection_lost_draws())
   lost_sd <- rep(0, length(ch$keep))
@@ -2039,6 +2040,70 @@ offset_terms <- function(formula) {
   }
   vars <- attr(tt, "variables")
   ulapply(idx, function(i) deparse0(vars[[i + 1]]))
+}
+
+# stop if a factor, character or logical variable of a '||' term of the
+# submodel has another number of columns than in the '||' term of the
+# reference model with this variable: projpred fits the columns of the
+# reference model term (without the first level if that term has the
+# group-level intercept), and brms codes the submodel term
+# @param fml_ref formula of the reference model
+# @param fml_sub formula of the submodel
+# @param data data of the reference model fit
+check_projection_double_bar <- function(fml_ref, fml_sub, data) {
+  bar_terms <- function(formula) {
+    re_terms <- get_re_terms(formula, brackets = FALSE)
+    out <- re_parts(re_terms)
+    out$term <- get_re_terms(formula)
+    out$rhs <- trimws(out$rhs)
+    out[trimws(out$mid) == "||", , drop = FALSE]
+  }
+  # number of model matrix columns of each variable of 'lhs' with levels
+  # (only a variable that is a term of its own has indicator columns in
+  # projpred)
+  level_cols <- function(lhs) {
+    fml <- str2formula(lhs)
+    labs <- attr(terms(fml), "term.labels")
+    vars <- labs[labs %in% names(data)]
+    vars <- vars[vapply(data[vars], is_like_factor, logical(1))]
+    if (!length(vars)) {
+      return(integer(0))
+    }
+    col_terms <- attr(model.matrix(fml, data = data), "assign")
+    setNames(ulapply(vars, function(v) sum(col_terms == match(v, labs))),
+             vars)
+  }
+  bars_sub <- bar_terms(fml_sub)
+  if (!nrow(bars_sub)) {
+    return(invisible(NULL))
+  }
+  bars_ref <- bar_terms(fml_ref)
+  for (i in seq_rows(bars_sub)) {
+    ncols_sub <- level_cols(bars_sub$lhs[i])
+    group <- bars_sub$rhs[i]
+    for (j in which(bars_ref$rhs == group)) {
+      ncols_ref <- level_cols(bars_ref$lhs[j])
+      vars <- intersect(names(ncols_sub), names(ncols_ref))
+      bad <- vars[ncols_sub[vars] != ncols_ref[vars]]
+      if (!length(bad)) {
+        next
+      }
+      var_bad <- bad[1]
+      term_sub <- bars_sub$term[i]
+      term_ref <- bars_ref$term[j]
+      n_sub <- ncols_sub[[var_bad]]
+      n_ref <- ncols_ref[[var_bad]]
+      add_intercept <- !has_intercept(str2formula(bars_sub$lhs[i])) &&
+        has_intercept(str2formula(bars_ref$lhs[j]))
+      stop2("The group-level term '{term_sub}' of the submodel and the term ",
+            "'{term_ref}' of the reference model have different numbers of ",
+            "columns for '{var_bad}' ({n_sub} and {n_ref}). This case is ",
+            "not supported.",
+            str_if(add_intercept,
+                   " Use 'predictor_terms' that include '(1 || {group})'."))
+    }
+  }
+  invisible(NULL)
 }
 
 # give the smooth terms of the submodel the stored bases of the reference
