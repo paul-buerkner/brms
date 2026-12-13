@@ -613,7 +613,10 @@ projection_to_brmsfit <- function(prj, loo = TRUE, vsel = NULL) {
   fit_sub <- projection_copy_sm_basis(fit_sub, fit)
   if (is_cox(family)) {
     # the submodel uses the baseline hazard basis of the reference model
-    fit_sub$basis$bhaz$basis_matrix <- projection_bhaz_basis(fit)
+    # (for fits of older brms versions, 'standata' finds the stored basis or
+    # makes the basis of the data with the defaults of the brms version)
+    fit_sub$basis$bhaz$basis_matrix <- fit$basis$bhaz$basis_matrix %||%
+      standata(fit)$Zbhaz
   }
   draws <- as.matrix(prj, nm_scheme = "brms")[ch$keep, , drop = FALSE]
   draws <- projection_mo_draws(draws, fit_sub)
@@ -2121,23 +2124,6 @@ projection_copy_sm_basis <- function(fit_sub, fit) {
   }
   fit_sub$basis$dpars$mu$sm <- setNames(sm_ref[idx], names(sm_sub))
   fit_sub
-}
-
-# the M-spline basis of the baseline hazard of the Cox reference model 'fit':
-# the stored basis (brms 2.23.0 stored it with the predictor terms), or, as in
-# data_bhaz(), the basis of the data of the fit with the defaults of its brms
-# version
-projection_bhaz_basis <- function(fit) {
-  out <- fit$basis$bhaz$basis_matrix %||%
-    fit$basis$dpars$mu$bhaz$basis_matrix
-  if (is.null(out)) {
-    old_opts <- options(.brmsfit_version = fit$version$brms)
-    on.exit(options(old_opts))
-    bterms <- brmsterms(formula(fit))
-    out <- bhaz_basis(bterms, data = fit$data,
-                      args = family_info(bterms, "bhaz")$args)
-  }
-  out
 }
 
 # stop with a clear message if the projected draws do not have the

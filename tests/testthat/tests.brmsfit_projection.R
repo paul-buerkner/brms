@@ -2270,6 +2270,20 @@ test_that("as_brmsfit() converts latent projections of cox models", {
   expect_lpd_oscale(fit_prj, prj)
   expect_s3_class(fit_prj$criteria$loo, FIXED_TERMS_LOO_CLASS, exact = TRUE)
 
+  # the basis of the submodel gives the values of the basis 'bs' at other
+  # times than those of the data (the rows of the two bases can differ)
+  expect_bhaz_basis <- function(fit_prj, bs) {
+    bs_prj <- fit_prj$basis$bhaz$basis_matrix
+    expect_s3_class(bs_prj, "MSpline")
+    bounds <- attr(bs, "Boundary.knots")
+    t_new <- seq(bounds[1], bounds[2], length.out = 7)
+    for (integrate in c(FALSE, TRUE)) {
+      expect_equal(
+        brms:::bhaz_basis_matrix(t_new, integrate = integrate, basis = bs_prj),
+        brms:::bhaz_basis_matrix(t_new, integrate = integrate, basis = bs)
+      )
+    }
+  }
   # the submodel uses the stored basis of the reference model, here with
   # other boundary knots than the basis of the data
   fit_kn <- fit_cx
@@ -2279,8 +2293,7 @@ test_that("as_brmsfit() converts latent projections of cox models", {
   )
   prj <- project_latent(fit_kn, "x1", seed = 34)
   fit_prj <- SW(as_brmsfit(prj, loo = FALSE))
-  expect_equal(fit_prj$basis$bhaz$basis_matrix,
-               fit_kn$basis$bhaz$basis_matrix)
+  expect_bhaz_basis(fit_prj, fit_kn$basis$bhaz$basis_matrix)
   eta <- unname(posterior_linpred(fit_prj))
   expect_equal(unname(log_lik(fit_prj)), cox_ll_base(fit_kn, eta, sbhaz))
   # brms 2.23.0 stored the basis with the predictor terms
@@ -2289,18 +2302,18 @@ test_that("as_brmsfit() converts latent projections of cox models", {
   fit_old$basis$bhaz <- NULL
   prj <- project_latent(fit_old, "x1", seed = 34)
   fit_prj <- SW(as_brmsfit(prj, loo = FALSE))
-  expect_equal(fit_prj$basis$bhaz$basis_matrix,
-               fit_kn$basis$bhaz$basis_matrix)
+  expect_bhaz_basis(fit_prj, fit_kn$basis$bhaz$basis_matrix)
   # without a stored basis, the basis of the data of the reference model
   fit_old$basis$dpars$mu$bhaz <- NULL
   prj <- project_latent(fit_old, "x1", seed = 34)
   fit_prj <- SW(as_brmsfit(prj, loo = FALSE))
-  expect_equal(fit_prj$basis$bhaz$basis_matrix,
-               fit_cx$basis$bhaz$basis_matrix)
+  expect_bhaz_basis(fit_prj, fit_cx$basis$bhaz$basis_matrix)
   # with the defaults of the brms version of the fit: before brms 2.23.2,
   # the knots came from all times, not only from the event times
   fit_old$version$brms <- package_version("2.23.0")
-  bs_old <- brms:::projection_bhaz_basis(fit_old)
+  prj <- project_latent(fit_old, "x1", seed = 34)
+  fit_prj <- SW(as_brmsfit(prj, loo = FALSE))
+  bs_old <- fit_prj$basis$bhaz$basis_matrix
   bs_all <- brms:::bhaz_basis_matrix(
     dat$ypos, args = list(df = 5, intercept = TRUE)
   )
@@ -2309,7 +2322,6 @@ test_that("as_brmsfit() converts latent projections of cox models", {
   }
   expect_false(isTRUE(all.equal(attr(bs_old, "knots"),
                                 attr(fit_cx$basis$bhaz$basis_matrix, "knots"))))
-  expect_null(getOption(".brmsfit_version"))
 
   # baseline hazards that vary between groups are not supported
   fit_gr <- ref_fit_cox(ypos | cens(cc) + bhaz(gr = f) ~ x1 + x2, dat,
