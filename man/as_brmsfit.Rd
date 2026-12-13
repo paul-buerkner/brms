@@ -121,24 +121,10 @@ Each projected draw comes from one draw of the reference model
 
   For LOO-CV, the print of the validated elpd also shows the search
   overfit: the elpd without validated search minus the validated elpd,
-  with its SE. For a subsample, the print also shows the subsampling SE.
-  The search overfit shows how much the selection of the predictor terms
-  overfits the data. The search overfit uses the first usable one of these
-  results, and the print names it:
-  \itemize{
-  \item Element \code{summaries_fulldata_path}: the LOO-CV results of the
-  submodels along the full-data predictor ranking, from the folds of the
-  validated search. Both elpd values then come from the same folds and
-  reference weights, and the search overfit is zero where all folds
-  select the same terms. The print label is "fold-wise projections".
-  \item Element \code{summaries_fast}: the fast PSIS-LOO results along the
-  full-data search path. The print label is "one projection".
-  \item The LOO that \code{loo(fit, validated = FALSE)} returns. The print
-  label is "no validated search".
-  }
-  With the last two, the LOO computations use different projections, so
-  the search overfit is not zero even when no selection happens. The value
-  for \code{nterms = 0} shows this difference.
+  with its SE. It shows how much the selection of the predictor terms
+  overfits the data. The print names the \pkg{projpred} results that give
+  the elpd without validated search. For a subsample, the print also
+  shows the subsampling SE.
 
   \code{as_brmsfit} cannot check two conditions of the validated elpd.
   \code{cv_varsel} must run with the option
@@ -233,61 +219,28 @@ Each projected draw comes from one draw of the reference model
   If the projection has the element \code{lost_sd}, \pkg{projpred}
   integrates the response-scale results of a submodel over the signal of
   the reference model that the submodel does not predict (the lost
-  signal), as Gaussian noise on the latent scale with the SD \eqn{d} of
-  each projected draw (element \code{lost_sd}). \code{as_brmsfit} then
-  changes the submodel so that its predictive distribution approximates
-  the integrated one:
+  signal). \code{as_brmsfit} then changes the submodel so that its
+  predictive distribution approximates the integrated one:
   \itemize{
-  \item The linear predictor \eqn{\eta} (without offsets) of each draw
-  becomes \eqn{a + b \eta}: the intercept \eqn{\alpha} becomes
-  \eqn{a + b \alpha}, and the other coefficients, the group-level effects
-  and SDs and the smooth-term parameters are multiplied by \eqn{b}. For
-  \code{cumulative}, \eqn{\eta} becomes \eqn{b \eta} and each threshold
-  \eqn{\theta_k} becomes \eqn{a + b \theta_k}. \eqn{a} and \eqn{b}
-  minimize the Kullback-Leibler (KL) divergence from the means of the
-  integrated predictive distribution (Gauss-Hermite quadrature) to the
-  means of the submodel on the data of the reference model. For the
-  probit link of binary and ordinal families (without offsets),
-  \eqn{a = 0} and \eqn{b = 1 / \sqrt{1 + d^2}}; for the log link of count
-  families, \eqn{a = d^2 / 2} and \eqn{b = 1}. These are exact. For the
-  logit link (without offsets), \eqn{a = 0} and
-  \eqn{b = 1 / \sqrt{1 + \pi d^2 / 8}} (the probit approximation of the
-  logistic function).
+  \item The linear predictor \eqn{\eta} of each draw becomes
+  \eqn{a + b \eta}. For \code{cumulative}, the thresholds change in the
+  same way.
   \item \code{poisson} becomes \code{negbinomial}, \code{binomial}
   becomes \code{beta_binomial}, and \code{zero_inflated_binomial} becomes
   \code{zero_inflated_beta_binomial}, with a message. The \code{shape} or
-  \code{phi} of each draw matches the variance that the lost signal adds
-  to the means, as a ratio of sums over the observations of the reference
-  model with the observation weights. For a \code{poisson} reference
-  model with the log link, \eqn{1 / shape = \exp(d^2) - 1}. For the
-  beta-binomial families, the weights are multiplied by \eqn{n (n - 1)}
-  with the number of trials \eqn{n}, because \code{phi} changes the
-  variance of the counts by this factor. For
-  \code{negbinomial} and the beta-binomial families of the reference
-  model, the variance of the reference draw is included.
-  \item \code{weibull} (log link only): \code{shape} and a shift of the
-  intercept minimize the KL divergence from the integrated predictive
-  distribution (the result does not depend on the observations).
-  \item \code{cox} (log link only): \eqn{b}, \eqn{a} and the coefficients
-  \code{sbhaz} of the baseline hazard minimize the KL divergence from the
-  integrated distributions of the times, summed over the observations of
-  the reference model with the observation weights. The KL divergence
-  uses 200 intervals between the boundary knots of the baseline hazard,
-  the times beyond the upper knot and 5 Gauss-Hermite nodes. Without
-  offsets, observations with the same linear predictor form one group;
-  with more than 100 distinct linear predictors, the groups are at most
-  100 quantile bins of the linear predictor.
+  \code{phi} of each draw holds the variance that the lost signal adds.
+  \item For \code{weibull}, \code{shape} changes. For \code{cox},
+  \code{sbhaz} changes.
   }
-  \eqn{a}, \eqn{b}, \code{shape}, \code{phi} and \code{sbhaz} come from the
-  data of the reference model; for new data, the predictions use the same
-  values, so the means are exact only for the probit and the log-link
-  closed forms. For the zero-inflated families, \code{phi} leaves out the
-  zero-inflation. \code{as_brmsfit} gives a message and keeps the submodel
-  without the lost signal for \code{weibull} and \code{cox} with other
-  links and for \code{binomial} with the log link. The stored validated
-  elpd and the in-sample lpd in its \code{p_loo} (or \code{p_kfold}) come
-  from \pkg{projpred}. Other results, for example \code{log_lik} and the
-  LOO without validated search, use the approximation.
+  \code{as_brmsfit} computes \eqn{a}, \eqn{b}, \code{shape}, \code{phi}
+  and \code{sbhaz} from the data of the reference model. The predictions
+  for new data use the same values. \code{as_brmsfit} gives a message and
+  keeps the submodel without the lost signal for \code{weibull} and
+  \code{cox} with other links than \code{log} and for \code{binomial}
+  with the log link. The stored validated elpd and the in-sample lpd in
+  its \code{p_loo} (or \code{p_kfold}) come from \pkg{projpred}. Other
+  results, for example \code{log_lik} and the LOO without validated
+  search, use the approximation.
 
   If \code{latent} of the \code{vsel} method differs from the projection
   approach of the search, \code{as_brmsfit} makes a new reference model
