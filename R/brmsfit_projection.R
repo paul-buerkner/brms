@@ -255,7 +255,7 @@ as_brmsfit <- function(x, ...) {
 #' @rdname as_brmsfit
 #' @export
 as_brmsfit.projection <- function(x, loo = TRUE, ...) {
-  require_package("projpred", version = "3.0.0")
+  require_package("projpred", version = "3.1.0")
   projection_to_brmsfit(x, loo = as_one_logical(loo))
 }
 
@@ -263,7 +263,7 @@ as_brmsfit.projection <- function(x, loo = TRUE, ...) {
 #' @export
 as_brmsfit.vsel <- function(x, nterms = NULL, ndraws = NULL, loo = TRUE,
                             latent = NULL, ...) {
-  require_package("projpred", version = "3.0.0")
+  require_package("projpred", version = "3.1.0")
   loo <- as_one_logical(loo)
   dots <- list(...)
   if (!is.null(dots[["nclusters"]])) {
@@ -539,7 +539,7 @@ projection_to_brmsfit <- function(prj, loo = TRUE, vsel = NULL) {
   if (any(n_mo > 0L) && isTRUE(refm$family$for_augdat)) {
     stop2("mo() terms are not supported with the augmented-data projection.")
   }
-  fml_sub <- projection_formula(bform$formula, pred_terms, family$family)
+  fml_sub <- projection_formula(prj, bform$formula, family$family)
   check_projection_double_bar(bform$formula, fml_sub, fit$data)
   ch <- projection_chains(prj, fit)
   # the lost signal of the latent projection (see projection_lost_draws())
@@ -1974,19 +1974,15 @@ lost_signal_disp <- function(family_sub, mu_nodes, w, disp_ref, wobs, d,
 }
 
 # formula of the submodel of a projection
+# @param prj a projpred projection object
 # @param fml_ref formula of the reference model
-# @param pred_terms predictor terms of the projection
 # @param family_name name of the family
-projection_formula <- function(fml_ref, pred_terms, family_name) {
+projection_formula <- function(prj, fml_ref, family_name) {
   lhs <- deparse0(fml_ref[[2]])
-  # merge the group terms of one grouping factor as projpred does, for
-  # example '(1 | g) + (x1 | g)' into '(x1 | g)'
-  # TODO: replace the projpred internals with an exported projpred function
-  rhs_flat <- projpred:::flatten_formula(
-    projpred:::make_formula(c("1", pred_terms)),
-    duplicates = FALSE
-  )
-  rhs <- deparse0(rhs_flat[[length(rhs_flat)]])
+  # the submodel formula of projpred merges the group terms of one grouping
+  # factor, for example '(1 | g) + (x1 | g)' into '(x1 | g)'
+  fml_prj <- formula(prj)
+  rhs <- deparse0(fml_prj[[length(fml_prj)]])
   if (family_name == "categorical") {
     # one ID per grouping factor, so that brms correlates the group-level
     # effects of all categories (as projpred does)

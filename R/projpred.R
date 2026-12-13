@@ -280,13 +280,6 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
     }
   }
 
-  if (family$family == "negbinomial" && !latent &&
-      !projpred_supports_negbinomial()) {
-    stop2("The traditional projection of family 'negbinomial' needs a ",
-          "version of projpred that supports it. Please update package ",
-          "'projpred' or use 'latent = TRUE'.")
-  }
-
   # only use the raw formula for selection of terms
   formula <- formula$formula
   # LHS should only contain the response variable
@@ -1082,19 +1075,4 @@ latent_oscale_funs <- function(object, family, family_name, bterms, resp,
   # projpred passes the variable of 'trials_var' to the functions
   out$latent_oscale_vars <- trials_var
   out
-}
-
-# does projpred support the traditional projection of negbinomial()?
-# check for the feature instead of a version number: projpred versions
-# without this support stop in extend_family()
-projpred_supports_negbinomial <- function() {
-  tryCatch({
-    projpred::extend_family(negbinomial())
-    TRUE
-  }, error = function(e) {
-    if (grepl("is not supported", conditionMessage(e), fixed = TRUE)) {
-      return(FALSE)
-    }
-    stop(e)
-  })
 }

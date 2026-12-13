@@ -1,14 +1,14 @@
 context("Tests for as_brmsfit() of projpred objects")
 
 skip_on_cran()
-skip_if_not_installed("projpred", "3.0.0")
+skip_if_not_installed("projpred", "3.1.0")
 
 SM <- suppressMessages
 SW <- suppressWarnings
 
 # Most latent tests compare the result with projpred's predictions without
-# the lost signal. projpred versions without the lost signal ignore the option.
-# teardown() restores the option at the end of the file, also after an error.
+# the lost signal. teardown() restores the option at the end of the file,
+# also after an error.
 old_opts_lost <- options(projpred.latent_lost = "none")
 teardown(options(old_opts_lost))
 
@@ -408,9 +408,9 @@ test_that("the search overfit uses the first usable elpd source", {
   lo <- loo(fit_prj)
   lo_nv <- SW(loo(fit_prj, validated = FALSE))
   # the search overfit with the LOO without validated search as the source
-  # (projpred versions that store 'summaries_fast' for full LOO-CV use it
-  # first, so it is removed here): elpd without validated search minus
-  # validated elpd, with the SE of the pointwise differences
+  # ('summaries_fast' of projpred's full LOO-CV comes before this source, so
+  # it is removed here): elpd without validated search minus validated elpd,
+  # with the SE of the pointwise differences
   vs_loo <- vs_val
   vs_loo$summaries_fast <- NULL
   lo_l <- SW(loo(SW(as_brmsfit(vs_loo, nterms = 2, ndraws = 100))))
@@ -1053,17 +1053,6 @@ test_that("as_brmsfit() converts latent projections of families with trials", {
     zero_inflated_beta_binomial = list(family = zero_inflated_beta_binomial(),
                                        aux = list(phi = 5, zi = 0.2))
   )
-  # projpred versions without the latent projection of these families give
-  # an error for them
-  project_trials <- function(fit) {
-    tryCatch(project_latent(fit, "x1", seed = 18), error = function(e) {
-      if (!grepl("does not support the brms family", conditionMessage(e),
-                 fixed = TRUE)) {
-        stop(e)
-      }
-      NULL
-    })
-  }
   expect_converted <- function(fit_prj, prj, info) {
     keep <- fit_prj$projpred$draw_ids_prj
     pl <- SM(projpred::proj_linpred(prj, transform = FALSE))
@@ -1080,8 +1069,7 @@ test_that("as_brmsfit() converts latent projections of families with trials", {
                          cases[[nm]]$family,
                          cf = c(b_Intercept = 0.3, b_x1 = 0.5, b_x2 = 0),
                          aux = cases[[nm]]$aux)
-    prj <- project_trials(fit)
-    skip_if(is.null(prj), "projpred has no latent projection of these families")
+    prj <- project_latent(fit, "x1", seed = 18)
     fit_prj <- SW(as_brmsfit(prj))
     aux_nms <- names(cases[[nm]]$aux)
     expect_setequal(variables(fit_prj), c("b_Intercept", "b_x1", aux_nms))
@@ -1103,7 +1091,7 @@ test_that("as_brmsfit() converts latent projections of families with trials", {
   fit_fix$fit <- brms:::stanfit_from_draws(
     b_fix, chain = rep(1:2, each = nrow(b_fix) / 2), model_name = "reference"
   )
-  prj_fix <- project_trials(fit_fix)
+  prj_fix <- project_latent(fit_fix, "x1", seed = 18)
   fit_prj_fix <- SW(as_brmsfit(prj_fix))
   expect_equal(as.vector(as.matrix(fit_prj_fix, variable = "phi")),
                rep(5, ndraws(fit_prj_fix)))
@@ -1124,9 +1112,6 @@ test_that("as_brmsfit() converts a cumulative submodel without predictors", {
   pl <- projpred::proj_linpred(prj, transform = TRUE, integrated = FALSE)
   expect_equal(unname(log_lik(fit_prj)), sub_rows(pl$lpd, keep))
 })
-
-# projpred with the lost signal of the latent projection
-projpred_has_lost <- "latent_lost" %in% names(formals(projpred::extend_family))
 
 # latent projection with the lost signal ("draws"). The other latent tests
 # of this file use "none", as set by 'old_opts_lost'.
@@ -1172,7 +1157,6 @@ check_ploo_projpred <- function(fit_prj, vs, crit, seed) {
 }
 
 test_that("as_brmsfit() holds the lost signal of Poisson models", {
-  skip_if_not(projpred_has_lost)
   # negbinomial with the mean exp(eta + d^2 / 2)
   prj <- project_lost(fit_pois, "x1", seed = 21)
   expect_message(fit_prj <- SW(as_brmsfit(prj, loo = FALSE)),
@@ -1207,7 +1191,6 @@ test_that("as_brmsfit() holds the lost signal of Poisson models", {
 })
 
 test_that("as_brmsfit() holds the lost signal of negbinomial models", {
-  skip_if_not(projpred_has_lost)
   fit_nb <- ref_fit_draws(cnt ~ x1 + x2, dat, negbinomial(),
                           cf = c(b_Intercept = 0.5, b_x1 = 0.5, b_x2 = 0.5),
                           aux = list(shape = 3))
@@ -1227,7 +1210,6 @@ test_that("as_brmsfit() holds the lost signal of negbinomial models", {
 })
 
 test_that("as_brmsfit() holds the lost signal with the probit link", {
-  skip_if_not(projpred_has_lost)
   # the coefficients and thresholds times 1 / sqrt(1 + d^2) give the
   # integrated probabilities
   fit_bp <- ref_fit_draws(yb ~ x1 + x2, dat, bernoulli("probit"),
@@ -1261,7 +1243,6 @@ test_that("as_brmsfit() holds the lost signal with the probit link", {
 })
 
 test_that("as_brmsfit() holds the lost signal of cumulative models", {
-  skip_if_not(projpred_has_lost)
   cf <- c(b_x1 = 1, b_x2 = 0.8, `b_Intercept[1]` = -0.5,
           `b_Intercept[2]` = 0.5)
   fit_cp <- ref_fit_draws(yo ~ x1 + x2, dat, cumulative("probit"), cf = cf)
@@ -1297,7 +1278,6 @@ test_that("as_brmsfit() holds the lost signal of cumulative models", {
 })
 
 test_that("as_brmsfit() holds the lost signal with the logit link", {
-  skip_if_not(projpred_has_lost)
   fit_bern <- ref_fit_glm(yb ~ x1 + x2, dat, bernoulli())
   prj <- project_lost(fit_bern, "x1", seed = 25)
   fit_prj <- SW(SM(as_brmsfit(prj, loo = FALSE)))
@@ -1342,7 +1322,6 @@ test_that("as_brmsfit() holds the lost signal with the logit link", {
 })
 
 test_that("as_brmsfit() holds the lost signal of weibull models", {
-  skip_if_not(projpred_has_lost)
   fit_wb <- ref_fit_draws(ypos ~ x1 + x2, dat, weibull(),
                           cf = c(b_Intercept = 0.3, b_x1 = 0.5, b_x2 = 0.5),
                           aux = list(shape = 2))
@@ -1369,7 +1348,6 @@ test_that("as_brmsfit() holds the lost signal of weibull models", {
 })
 
 test_that("as_brmsfit() without a lost signal gives the old submodel", {
-  skip_if_not(projpred_has_lost)
   prj <- project_lost(fit_pois, "x1", seed = 31)
   prj_none <- project_latent(fit_pois, "x1", seed = 31)
   fit_none <- SW(as_brmsfit(prj_none, loo = FALSE))
@@ -1640,7 +1618,6 @@ test_that("lost_signal_fit_ab() keeps b = 1 if only a + b * u is identified", {
 })
 
 test_that("as_brmsfit() of a latent vsel with the lost signal stores the LOO", {
-  skip_if_not(projpred_has_lost)
   vs <- with_latent_lost("draws", SW(SM(projpred::cv_varsel(
     fit_pois, latent = TRUE, validate_search = TRUE, nterms_max = 1,
     seed = 33, verbose = FALSE
@@ -1660,7 +1637,6 @@ test_that("as_brmsfit() of a latent vsel with the lost signal stores the LOO", {
 })
 
 test_that("p_loo of a validated elpd with the lost signal uses projpred", {
-  skip_if_not(projpred_has_lost)
   old_opts <- options(projpred.latent_lost = "draws")
   on.exit(options(old_opts), add = TRUE)
   vs_ss <- SW(SM(projpred::cv_varsel(
@@ -1685,7 +1661,6 @@ test_that("p_loo of a validated elpd with the lost signal uses projpred", {
 })
 
 test_that("as_brmsfit() holds the lost signal of families with trials", {
-  skip_if_not(projpred_has_lost)
   dat_tr <- dat
   dat_tr$ytr <- rbinom(n, 10, plogis(0.3 + 0.8 * dat$x1 + 0.8 * dat$x2))
   cases <- list(
@@ -1732,9 +1707,6 @@ test_that("as_brmsfit() holds the lost signal of families with trials", {
     expect_lpd_lost(fit_prj, prj, tol = if (startsWith(nm, "zero")) 1 else 0.5)
   }
 })
-
-# projpred without mo() terms gives an error for them
-projpred_has_mo <- "mo_effects" %in% getNamespaceExports("projpred")
 
 # Reference model fit without Stan for formulas with mo() terms: the draws of
 # each 'simo' parameter are on the simplex, the other draws are normal with
@@ -1783,7 +1755,6 @@ nd_mo <- dat_mo[1:7, ]
 nd_mo$x2 <- nd_mo$x2 + 1
 
 test_that("as_brmsfit() converts the projections of mo() terms", {
-  skip_if_not(projpred_has_mo, "projpred without mo() terms")
   fit_mo <- ref_fit_mo(
     y ~ mo(xo) + mo(fo) + mo(xb) + x1 + mo(xo):x2 + mo(xo):f, dat_mo,
     gaussian(), aux = list(sigma = 1)
@@ -1844,7 +1815,6 @@ test_that("as_brmsfit() converts the projections of mo() terms", {
 })
 
 test_that("as_brmsfit() matches the mo() coefficients by their levels", {
-  skip_if_not(projpred_has_mo, "projpred without mo() terms")
   # 'xo2' starts at 2, 'xo' is a prefix of 'xo2', an interaction has
   # 'mo(xo)' in the second place, 'fs' has a level with a space, and two
   # terms have spaces in their names
@@ -1886,7 +1856,6 @@ test_that("as_brmsfit() matches the mo() coefficients by their levels", {
 })
 
 test_that("projection_mo_draws() handles zero and non-monotonic draws", {
-  skip_if_not(projpred_has_mo, "projpred without mo() terms")
   fit0 <- SW(brm(y ~ mo(xo) + x1, data = dat_mo, empty = TRUE))
   draws <- cbind(
     b_Intercept = 1, `b_mo(xo)1` = c(0, 0.5, 1), `b_mo(xo)2` = c(0, -1, -1),
@@ -1909,7 +1878,6 @@ test_that("projection_mo_draws() handles zero and non-monotonic draws", {
 })
 
 test_that("as_brmsfit() converts latent projections with mo() terms", {
-  skip_if_not(projpred_has_mo, "projpred without mo() terms")
   # the case of a survival model: weibull with right censoring
   fit_wmo <- ref_fit_mo(ypos | cens(cc) ~ mo(xo) + mo(fo) + x1, dat_mo,
                         weibull(), aux = list(shape = 2), b = 0.2)
@@ -2121,22 +2089,7 @@ test_that("as_brmsfit() checks the size and family for the other approach", {
                "supports only the latent projection")
 })
 
-# does projpred support the traditional projection of negbinomial()?
-projpred_has_nb <- brms:::projpred_supports_negbinomial()
-
-test_that("get_refmodel() refuses the traditional negbinomial() projection", {
-  skip_if(projpred_has_nb,
-          "projpred with the traditional negbinomial projection")
-  fit_nb <- ref_fit_draws(cnt ~ x1 + x2, dat, negbinomial(),
-                          cf = c(b_Intercept = 0.5, b_x1 = 0.5, b_x2 = 0),
-                          aux = list(shape = 3))
-  expect_error(projpred::get_refmodel(fit_nb),
-               "needs a version of projpred that supports it")
-})
-
 test_that("as_brmsfit() converts traditional projections of negbinomial()", {
-  skip_if_not(projpred_has_nb,
-              "projpred without the traditional negbinomial projection")
   fit_nb <- ref_fit_draws(cnt ~ x1 + x2, dat, negbinomial(),
                           cf = c(b_Intercept = 0.5, b_x1 = 0.5, b_x2 = 0),
                           aux = list(shape = 3))
@@ -2367,7 +2320,6 @@ test_that("as_brmsfit() converts latent projections of cox models", {
 })
 
 test_that("as_brmsfit() holds the lost signal of cox models", {
-  skip_if_not(projpred_has_lost)
   fit_cx <- ref_fit_cox(ypos | cens(cc) ~ x1 + x2, dat,
                         cf = c(b_Intercept = -1, b_x1 = 0.5, b_x2 = 0.5))
   prj <- project_lost(fit_cx, "x1", seed = 36)
@@ -2402,7 +2354,6 @@ test_that("as_brmsfit() holds the lost signal of cox models", {
 })
 
 test_that("as_brmsfit() holds the lost signal of cox models with offsets", {
-  skip_if_not(projpred_has_lost)
   # with an offset, each observation is its own group
   fit_co <- ref_fit_cox(ypos | cens(cc) ~ x1 + x2 + offset(0.3 * x3), dat,
                         cf = c(b_Intercept = -1, b_x1 = 0.5, b_x2 = 0.5))
@@ -2713,19 +2664,16 @@ test_that("as_brmsfit() converts projections with smooth and group terms", {
     poisson = list(formula = yc ~ s(x) + v + x2 + (1 | g),
                    family = poisson(), seed = 303)
   )
-  # projpred versions without GAMM support in as.matrix() skip the GAMM
-  # submodels
-  no_gamm <- FALSE
   for (fam_nm in names(cases)) {
     cs <- cases[[fam_nm]]
     fit_sm <- ref_fit_gamm(cs$formula, cs$family, seed = cs$seed)
-    # GLMM submodel (also with projpred 3.0.0)
+    # GLMM submodel
     prj_mm <- SW(projpred::project(fit_sm, predictor_terms = c("v", "(1 | g)"),
                                    ndraws = 100, seed = 305))
     expect_prj_conversion(prj_mm, info = paste(fam_nm, "GLMM"))
-    # GAMM submodel. Some projpred versions fit the Gaussian GAMM submodels
-    # of all draws at once. Option 'projpred.mlvl_fixed_basis = FALSE' gives
-    # the gamm4 fits of each draw (other projpred versions ignore the option).
+    # GAMM submodel. projpred fits the Gaussian GAMM submodels of all draws at
+    # once. Option 'projpred.mlvl_fixed_basis = FALSE' gives the gamm4 fits of
+    # each draw.
     fixed_vals <- if (fam_nm == "gaussian") c(TRUE, FALSE) else FALSE
     for (fixed in fixed_vals) {
       info_gamm <- paste(fam_nm, "GAMM", if (fixed) "default" else "gamm4")
@@ -2739,14 +2687,6 @@ test_that("as_brmsfit() converts projections with smooth and group terms", {
       if (!fixed) {
         expect_s3_class(prj$outdmin[[1]], "gamm4")
       }
-      msg_am <- tryCatch({
-        as.matrix(prj)
-        ""
-      }, error = conditionMessage)
-      if (grepl("(GAMMs) yet", msg_am, fixed = TRUE)) {
-        no_gamm <- TRUE
-        next
-      }
       fit_prj <- expect_prj_conversion(prj, info = info_gamm)
       expect_true(all(c("sds_sx_1", "sd_g__Intercept", "r_g[g1,Intercept]") %in%
                         variables(fit_prj)), info = info_gamm)
@@ -2754,7 +2694,6 @@ test_that("as_brmsfit() converts projections with smooth and group terms", {
                    info = info_gamm)
     }
   }
-  skip_if(no_gamm, "projpred without GAMM support in as.matrix()")
 })
 
 test_that(paste(
@@ -2770,8 +2709,6 @@ test_that(paste(
   expect_equal(ndraws(fit_1), 600)
   expect_equal(nchains(fit_1), nchains(fit_small))
   expect_error(SW(as_brmsfit(vs_full, nterms = c(1, 2))), "single value")
-  skip_if(is.null(vs_full$full_ref),
-          "projpred without the reference model results for the full size")
   expect_true(vs_full$full_ref)
   msg_ref <- "returns the reference model fit"
   # (a fit with a 'file' is not saved)
