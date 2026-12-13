@@ -18,13 +18,13 @@ SW <- suppressWarnings
 SM <- suppressMessages
 
 # compare the predictions of 'as_brmsfit(prj)' with those of projpred
-expect_projection <- function(fit_prj, prj) {
+check_projection <- function(fit_prj, prj) {
   testthat::expect_s3_class(fit_prj, "brmsfit_projection")
   keep <- fit_prj$projpred$draw_ids_prj
   ep_b <- posterior_epred(fit_prj)
   ep_p <- projpred::proj_epred(prj)
   # categorical and cumulative models give draws x observations x categories
-  if (length(dim(ep_p)) == 3) {
+  if (length(dim(ep_p)) == 3L) {
     ep_p <- ep_p[keep, , , drop = FALSE]
   } else {
     ep_p <- ep_p[keep, , drop = FALSE]

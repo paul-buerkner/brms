@@ -56,10 +56,11 @@
 #'   With \code{loo = TRUE}, the result stores the LOO without validated
 #'   search: a LOO of the submodel, computed with the importance ratios of
 #'   the reference model. It does not include the selection of the predictor
-#'   terms. If \code{x} has no validated elpd (see below), this LOO is the
-#'   \code{"loo"} criterion. \code{print()} of this LOO starts with a header.
-#'   The header says that the elpd does not include the selection of the
-#'   predictor terms, and gives the reason if it is known.
+#'   terms. If \code{x} has no validated elpd from \code{cv_varsel} with
+#'   \code{validate_search = TRUE}, this LOO is the \code{"loo"} criterion.
+#'   \code{print()} of this LOO starts with a header. The header says that
+#'   the elpd does not include the selection of the predictor terms, and
+#'   gives the reason if it is known.
 #'
 #'   \code{\link[projpred:cv_varsel]{cv_varsel}} with
 #'   \code{validate_search = TRUE} computes an elpd that includes the
@@ -84,9 +85,8 @@
 #'   \code{kfold(fit_ref, fit)} needs a \code{"kfold"} criterion of
 #'   \code{fit_ref} with the folds of \code{fit} (\code{add_criterion} with
 #'   \code{folds = attr(fit$criteria$kfold, "folds")}); otherwise it refits
-#'   \code{fit_ref} with other folds. After
-#'   \code{add_criterion} with \code{"loo"}, \code{loo_compare} uses the LOO
-#'   without validated search.
+#'   \code{fit_ref} with other folds. After \code{add_criterion} with
+#'   \code{"loo"}, \code{loo_compare} uses the LOO without validated search.
 #'   If \code{as_brmsfit} finds that it cannot use the validated elpd for
 #'   the submodel, it stores only the LOO without validated search and names
 #'   the reason in a message.
@@ -166,12 +166,12 @@
 #'   For the projected coefficients \eqn{\beta_1, \ldots, \beta_D} of a
 #'   term, \code{bsp} is \eqn{\sum_k \beta_k / D} and \code{simo} is
 #'   \eqn{\beta / \sum_k \beta_k}. If all coefficients are 0, \code{simo}
-#'   is \eqn{1 / D}. If projpred projects without the monotonicity
+#'   is \eqn{1 / D}. If \pkg{projpred} projects without the monotonicity
 #'   constraint (for example with
 #'   \code{options(projpred.mo_monotone = FALSE)}), \code{simo} can be
 #'   outside the simplex; the predictions are still those of the
-#'   projection. projpred ignores the argument \code{id} of \code{mo}, so
-#'   \code{as_brmsfit} stops with an error for submodels with \code{mo}
+#'   projection. \pkg{projpred} ignores the argument \code{id} of \code{mo},
+#'   so \code{as_brmsfit} stops with an error for submodels with \code{mo}
 #'   terms that have the same \code{id}.
 #'   }
 #'   \code{as_brmsfit} stops with an error for multivariate models,
@@ -194,9 +194,10 @@
 #'   \code{shape}, \code{phi} and \code{zi}) are those of the reference
 #'   draw, or their fixed values.
 #'   \item \code{cox}: the coefficients \code{sbhaz} of the baseline hazard
-#'   are those of the reference draw, with the basis of the reference model,
-#'   if the projection has no lost signal, for links other than \code{log},
-#'   and for draws for which the fit of the lost signal fails.
+#'   are those of the reference draw, with the basis of the reference model.
+#'   With a lost signal and the \code{log} link, \code{as_brmsfit} fits new
+#'   \code{sbhaz}. Draws for which this fit fails keep the \code{sbhaz} of
+#'   the reference draw.
 #'   \item \code{cumulative}: each threshold is the threshold of the
 #'   reference draw minus the projected intercept.
 #'   }
@@ -569,8 +570,9 @@ projection_to_brmsfit <- function(prj, loo = TRUE, vsel = NULL) {
     pred_terms, gregexpr("(^|[^[:alnum:]_.])mo\\(", pred_terms)
   ))
   if (any(n_mo > 1L)) {
+    terms_str <- collapse_comma(pred_terms[n_mo > 1L])
     stop2("Terms with more than one mo() call are not supported: ",
-          collapse_comma(pred_terms[n_mo > 1L]), ".")
+          "{terms_str}.")
   }
   if (any(n_mo > 0L) && isTRUE(refm$family$for_augdat)) {
     stop2("mo() terms are not supported with the augmented-data projection.")
@@ -667,8 +669,8 @@ projection_to_brmsfit <- function(prj, loo = TRUE, vsel = NULL) {
   }
   class(fit_sub) <- c("brmsfit_projection", class(fit_sub))
   if (loo) {
-    # keep the Pareto k warnings of the LOO without validated search; give
-    # them only if the 'loo' criterion is this LOO
+    # keep the Pareto k warnings of the LOO without validated search, and
+    # give them only if the 'loo' criterion is this LOO
     warns <- list()
     loo_is <- withCallingHandlers(
       projection_loo(fit_sub, fit, ch$ref_ids, ch$chain),
@@ -710,9 +712,10 @@ projection_to_brmsfit <- function(prj, loo = TRUE, vsel = NULL) {
             fit_sub$projpred$loo["psis_object"] <- list(NULL)
           }
         } else {
-          # as a brmsfit after add_criterion() with only this criterion: no
-          # 'loo' criterion, so that loo_compare() does not use the LOO
-          # without validated search; loo() returns that LOO with a message
+          # as a brmsfit after add_criterion() with only this criterion, the
+          # result has no 'loo' criterion, so that loo_compare() does not use
+          # the LOO without validated search. loo() returns that LOO with a
+          # message
           fit_sub$criteria$loo <- NULL
           cmp <- if (val$criterion == "kfold") {
             "loo_compare(..., criterion = \"kfold\")"
@@ -1006,10 +1009,10 @@ projection_loo_validated <- function(fit_sub, fit_ref, vsel, val, loo_is,
     attr(out, "ndraws_prj") <- nrow(ll)
     attr(out, "cv_method") <- vsel$cv_method
     attr(out, "nterms") <- nterms
-    # the approximation of the pointwise difference: "folds", 0 (both elpd
-    # values have the fast LOO approximation); "psis", 0 (the elpd without
-    # validated search is the approximation); "loo", the LOO minus the
-    # approximation
+    # the approximation of the pointwise difference is 0 for the source
+    # "folds" (both elpd values have the fast LOO approximation) and for
+    # "psis" (the elpd without validated search is the approximation), and
+    # the LOO minus the approximation for "loo"
     nv <- overfit_no_validated_search_elpd(vsel, loo_is, nterms, idx, sub_lppd)
     d_approx <- if (nv$source == "folds") rep(0, n) else nv$elpd - approx
     attr(out, "search_overfit") <- search_overfit(nv$elpd, elpd, idx,
@@ -1269,13 +1272,6 @@ projection_latent_draws <- function(draws, fit, family, ref_ids) {
   draws
 }
 
-# the lost signal of the latent projection: projpred integrates the
-# response-scale results of a latent submodel over e ~ N(0, d^2) on the
-# latent scale (element 'lost_sd' of the projection, one d per projected
-# draw); the functions below change the family and the draws of the brms
-# submodel so that its predictive distribution approximates the integrated
-# one without projpred
-
 # the SDs of the lost signal of the projected draws 'keep' (zeros if the
 # projection has none, for example from projpred versions without it)
 projection_lost_sd <- function(prj, keep) {
@@ -1355,9 +1351,13 @@ gauss_hermite_normal <- function(n = 10L) {
 
 # change the draws of a latent submodel so that its predictive distribution
 # approximates the one of projpred with the lost signal
-# For each draw with lost-signal SD d, the linear predictor eta (without
-# offsets) becomes a + b * eta, and for cumulative, each threshold theta
-# becomes a + b * theta. (a, b) minimize the KL divergence from the
+# projpred integrates the response-scale results of a latent submodel over
+# e ~ N(0, d^2) on the latent scale (element 'lost_sd' of the projection,
+# one d per projected draw). The changed submodel approximates this integral
+# without projpred. lost_signal_family() gives the family of the submodel.
+# For each draw with lost-signal SD d, the linear predictor eta
+# (without offsets) becomes a + b * eta, and for cumulative, each threshold
+# theta becomes a + b * theta. (a, b) minimize the KL divergence from the
 # Gauss-Hermite means of the response (for cumulative: the category
 # probabilities) to the means of the submodel on the data of the reference
 # model. The probit link without offsets (a = 0, b = 1 / sqrt(1 + d^2)) and
@@ -1459,8 +1459,9 @@ projection_lost_draws <- function(draws, fit_sub, family_ref, lost_sd,
         b[s] <- scale_factor(d)
         next
       }
-      pbar <- Reduce(`+`, Map(function(w, x) w * cat_probs(thres, x),
-                              gh$w, nodes))
+      pbar <- Reduce(`+`, lapply(seq_along(nodes), function(j) {
+        gh$w[j] * cat_probs(thres, nodes[[j]])
+      }))
       fit_type <- "ordinal"
       wt <- wobs
     } else {
@@ -1470,7 +1471,9 @@ projection_lost_draws <- function(draws, fit_sub, family_ref, lost_sd,
         m <- inv_link(x, link)
         if (binary) pmin(pmax(m, eps), 1 - eps) else pmax(m, eps)
       })
-      pbar <- Reduce(`+`, Map(`*`, gh$w, mu_nodes))
+      pbar <- Reduce(`+`, lapply(seq_along(mu_nodes), function(j) {
+        gh$w[j] * mu_nodes[[j]]
+      }))
       if (binary && scale_closed) {
         b[s] <- scale_factor(d)
       } else if (log_exact) {
@@ -1547,7 +1550,7 @@ projection_lost_draws <- function(draws, fit_sub, family_ref, lost_sd,
     }
   }
   if (fam_sub$family == "weibull") {
-    # log(y) = log(scale) + G / k with a Gumbel variable G; if the KL fit
+    # log(y) is log(scale) + G / k with a Gumbel variable G. If the KL fit
     # fails, the shape matches the variance of log(y) with the lost signal
     # and the shift keeps E log(y) (brms parameterizes weibull by the mean
     # scale * gamma(1 + 1 / k))
@@ -1601,7 +1604,8 @@ cox_lost_draws <- function(draws, eta, offs, wobs, lost_sd, basis) {
   # almost the same fit and take longer
   gh <- gauss_hermite_normal(5L)
   # without offsets, observations with similar linear predictors share one
-  # representative; with offsets, the fit needs 200 x nobs matrices
+  # representative. With offsets, each observation is a group, and the fit
+  # needs 200 x nobs matrices
   nbin <- if (all(offs == 0)) 100L else 0L
   # observations with weight 0 do not enter the KL divergence
   keep <- wobs > 0
@@ -1638,8 +1642,8 @@ cox_lost_draws <- function(draws, eta, offs, wobs, lost_sd, basis) {
 # @return a list with the M-spline and I-spline values 'M' and 'I' at the
 #   midpoints of the intervals and the I-spline values 'I_br' at their limits
 cox_lost_grid <- function(basis, n = 200L) {
-  bounds <- attr(basis, "Boundary.knots")
-  br <- bounds[1] + diff(bounds) * seq(0, 1, length.out = n + 1L)^2
+  knots <- attr(basis, "Boundary.knots")
+  br <- knots[1] + diff(knots) * seq(0, 1, length.out = n + 1L)^2
   t <- (br[-1] + br[-length(br)]) / 2
   list(
     M = bhaz_basis_matrix(t, basis = basis),
@@ -1661,7 +1665,7 @@ cox_lost_groups <- function(eta, nbin) {
   match(out, unique(out))
 }
 
-# The loss of the lost signal of one draw of a Cox submodel and its gradient.
+# the loss of the lost signal of one draw of a Cox submodel and its gradient
 # The submodel has the hazard exp(b * (u - mean_u) + offs) * M beta. The loss
 # is the KL divergence (up to a constant) from the mixture over the lost
 # signal (the Cox models with the linear predictors u + offs + d * x at the
@@ -1696,16 +1700,16 @@ cox_lost_objective <- function(sb, u, offs, wobs, d, grid, gh, nbin = 0L) {
   uc <- u - mean_u
   H_br <- drop(grid$I_br %*% sb)
   nbr <- length(H_br)
-  I_ub <- grid$I_br[nbr, ]
-  # P: the probabilities of the intervals (intervals x groups); S_ub: the
-  # probabilities beyond the upper knot
+  I_upper <- grid$I_br[nbr, ]
+  # 'P' has the probabilities of the intervals (intervals x groups), and
+  # 'S_upper' has the probabilities beyond the upper knot
   P <- matrix(0, nbr - 1L, length(eta))
-  S_ub <- numeric(length(eta))
+  S_upper <- numeric(length(eta))
   for (g in seq_along(gh$x)) {
     lam <- exp(eta + d * gh$x[g])
     P <- P + gh$w[g] * (exp(-outer(H_br[-nbr], lam)) -
                           exp(-outer(H_br[-1], lam)))
-    S_ub <- S_ub + gh$w[g] * exp(-lam * H_br[nbr])
+    S_upper <- S_upper + gh$w[g] * exp(-lam * H_br[nbr])
   }
   W <- drop(P %*% cnt)
   mass_u <- sum(colSums(P) * uc * cnt)
@@ -1715,15 +1719,16 @@ cox_lost_objective <- function(sb, u, offs, wobs, d, grid, gh, nbin = 0L) {
     nu <- cnt * exp(par[1] * uc + offs)
     beta <- exp(par[-1])
     -par[1] * mass_u - sum(W * log(drop(M %*% beta))) +
-      sum(drop(I %*% beta) * drop(P %*% nu)) + sum(I_ub * beta) * sum(S_ub * nu)
+      sum(drop(I %*% beta) * drop(P %*% nu)) +
+      sum(I_upper * beta) * sum(S_upper * nu)
   }
   grad <- function(par) {
     nu <- cnt * exp(par[1] * uc + offs)
     beta <- exp(par[-1])
     g_b <- -mass_u + sum(drop(I %*% beta) * drop(P %*% (nu * uc))) +
-      sum(I_ub * beta) * sum(S_ub * nu * uc)
+      sum(I_upper * beta) * sum(S_upper * nu * uc)
     g_beta <- -drop(crossprod(M, W / drop(M %*% beta))) +
-      drop(crossprod(I, drop(P %*% nu))) + I_ub * sum(S_ub * nu)
+      drop(crossprod(I, drop(P %*% nu))) + I_upper * sum(S_upper * nu)
     c(g_b, g_beta * beta)
   }
   start <- c(1, log(pmax(sb, 1e-8)) + mean_u)
@@ -1943,8 +1948,8 @@ weibull_lost_kl <- function(k_ref, d, gh) {
     e_diff <- -lg_ref - euler / k_ref + lg - a
     list(a = a, loss = -(log(k) + lg - a + (k - 1) * e_diff - 1))
   }
-  # (the interval contains the shape that matches the variance of log(y);
-  # an optimum at an edge of the interval counts as a failure)
+  # (the interval contains the shape that matches the variance of log(y),
+  # and an optimum at an edge of the interval counts as a failure)
   k_mm <- pi / sqrt(6 * (pi^2 / (6 * k_ref^2) + d^2))
   lim <- c(log(k_mm) - 5, log(k_ref) + 1)
   o <- try(optimize(function(lk) fit_k(lk)$loss, lim, tol = 1e-10),
@@ -1981,9 +1986,10 @@ weibull_lost_kl <- function(k_ref, d, gh) {
 lost_signal_disp <- function(family_sub, mu_nodes, w, disp_ref, wobs, d,
                              log_link, trials = NULL) {
   eps <- 1e-12
-  pbar <- Reduce(`+`, Map(`*`, w, mu_nodes))
-  vbar <- pmax(Reduce(`+`, Map(function(wj, m) wj * m^2, w, mu_nodes)) -
-                 pbar^2, 0)
+  idx <- seq_along(mu_nodes)
+  pbar <- Reduce(`+`, lapply(idx, function(j) w[j] * mu_nodes[[j]]))
+  vbar <- Reduce(`+`, lapply(idx, function(j) w[j] * mu_nodes[[j]]^2))
+  vbar <- pmax(vbar - pbar^2, 0)
   if (family_sub == "negbinomial") {
     inv_ref <- if (is.null(disp_ref)) 0 else 1 / disp_ref
     r <- if (log_link) {
@@ -2115,8 +2121,9 @@ projection_copy_sm_basis <- function(fit_sub, fit) {
   sm_ref <- fit$basis$dpars$mu$sm
   idx <- match(rename(names(sm_sub)), rename(names(sm_ref)))
   if (anyNA(idx)) {
+    terms_str <- collapse_comma(names(sm_sub)[is.na(idx)])
     stop2("The reference model fit has no stored basis for the smooth ",
-          "term(s) ", collapse_comma(names(sm_sub)[is.na(idx)]), ".")
+          "term(s) {terms_str}.")
   }
   fit_sub$basis$dpars$mu$sm <- setNames(sm_ref[idx], names(sm_sub))
   fit_sub
@@ -2140,10 +2147,11 @@ projection_check_sm_draws <- function(nms, expected) {
   }
   missing_nms <- setdiff(sm_expected, nms)
   if (length(missing_nms)) {
+    missing_str <- collapse_comma(missing_nms)
     stop2("projpred gave no projected draws for the smooth term ",
-          "parameter(s) ", collapse_comma(missing_nms), " (see the ",
-          "warnings of projpred). For example, projpred gives no SDs for a ",
-          "smooth term that overlaps another one (t2(x, z) next to s(x)).")
+          "parameter(s) {missing_str} (see the warnings of projpred). ",
+          "For example, projpred gives no SDs for a smooth term that ",
+          "overlaps another one (t2(x, z) next to s(x)).")
   }
   invisible(NULL)
 }
@@ -2230,7 +2238,7 @@ projection_par_names <- function(fit) {
     }
   }
   # the other dpars are single parameters (the projection has no
-  # distributional terms); the categorical and ordinal families have none
+  # distributional terms). The categorical and ordinal families have none
   # ('disc' of the ordinal families is fixed)
   family <- family(fit)
   aux <- NULL
@@ -2260,16 +2268,17 @@ projection_mo_draws <- function(draws, fit_sub) {
   spf <- frame_sp(brmsterms(formula(fit_sub))$dpars$mu, fit_sub$data)
   if (!has_rows(spf)) {
     if (any(is_mo)) {
+      coef_str <- collapse_comma(nms[is_mo])
       stop2("The projected draws have coefficients of mo() terms that the ",
-            "brms submodel does not have: ", collapse_comma(nms[is_mo]), ".")
+            "brms submodel does not have: {coef_str}.")
     }
     return(draws)
   }
   # terms with the same 'id' share a simplex in brms, but not in projpred
   ids <- na.omit(unlist(spf$ids_mo))
   if (anyDuplicated(ids)) {
-    stop2("mo() terms with the same 'id' are not supported: ",
-          collapse_comma(unique(ids[duplicated(ids)])), ".")
+    ids_str <- collapse_comma(unique(ids[duplicated(ids)]))
+    stop2("mo() terms with the same 'id' are not supported: {ids_str}.")
   }
   simo_coef <- get_simo_labels(spf)
   parts <- lapply(strsplit(nms_b, ":", fixed = TRUE), sort)
@@ -2279,8 +2288,9 @@ projection_mo_draws <- function(draws, fit_sub) {
   for (i in seq_rows(spf)) {
     call <- spf$calls_mo[[i]]
     if (length(call) != 1L) {
+      term_str <- spf$term[i]
       stop2("Terms with more than one mo() call are not supported: ",
-            spf$term[i], ".")
+            "{term_str}.")
     }
     # the levels above the first, as in get_mo_values(), or the columns
     # 1, ..., D of the basis of a monotonic spline ('degree' 1 or 2)
@@ -2309,18 +2319,21 @@ projection_mo_draws <- function(draws, fit_sub) {
       }, logical(1))
       j <- which(is_mo & is_col)
       if (length(j) != 1L) {
-        stop2("The projected draws have no coefficient for the value '", l,
-              "' of the mo() term '", spf$term[i], "'. Coefficients of ",
-              "mo() terms: ", collapse_comma(nms[is_mo]), ".")
+        term_str <- spf$term[i]
+        coef_str <- collapse_comma(nms[is_mo])
+        stop2("The projected draws have no coefficient for the value ",
+              "'{l}' of the mo() term '{term_str}'. Coefficients of mo() ",
+              "terms: {coef_str}.")
       }
       j
     }, integer(1))
     used[cols] <- TRUE
     D <- length(cols)
     beta <- draws[, cols, drop = FALSE]
+    term_str <- spf$term[i]
     if (anyNA(beta)) {
-      stop2("The projected coefficients of the mo() term '", spf$term[i],
-            "' contain NA.")
+      stop2("The projected coefficients of the mo() term '{term_str}' ",
+            "contain NA.")
     }
     beta_sum <- rowSums(beta)
     all_zero <- rowSums(beta != 0) == 0
@@ -2328,9 +2341,8 @@ projection_mo_draws <- function(draws, fit_sub) {
     # all coefficients 0: the predictions do not depend on 'simo'
     simo[all_zero, ] <- 1 / D
     if (!all(is.finite(simo))) {
-      stop2("The projected coefficients of the mo() term '", spf$term[i],
-            "' sum to zero in a draw, so the term has no brms ",
-            "parametrization.")
+      stop2("The projected coefficients of the mo() term '{term_str}' sum ",
+            "to zero in a draw, so the term has no brms parametrization.")
     }
     outside <- outside || any(simo < 0)
     colnames(simo) <- paste0(
@@ -2341,9 +2353,9 @@ projection_mo_draws <- function(draws, fit_sub) {
     out[[i]] <- cbind(bsp, simo)
   }
   if (any(is_mo & !used)) {
+    coef_str <- collapse_comma(nms[is_mo & !used])
     stop2("The projected draws have coefficients of mo() terms that the ",
-          "brms submodel does not have: ",
-          collapse_comma(nms[is_mo & !used]), ".")
+          "brms submodel does not have: {coef_str}.")
   }
   if (outside) {
     message("The projection of a mo() term is not monotonic (projpred ",
@@ -2353,7 +2365,7 @@ projection_mo_draws <- function(draws, fit_sub) {
             "parameters of the submodel are outside the simplex. The ",
             "predictions are those of the projection.")
   }
-  cbind(draws[, !is_mo, drop = FALSE], do.call(cbind, out))
+  cbind(draws[, !is_mo, drop = FALSE], do_call(cbind, out))
 }
 
 # rename population-level columns from model.matrix() names to brms names
@@ -2467,7 +2479,7 @@ projection_loo <- function(fit_sub, fit_ref, ref_ids, chain) {
   ll_sub <- log_lik(fit_sub)
   ll_ref <- log_lik(fit_ref, draw_ids = ref_ids)
   r_eff <- loo::relative_eff(exp(ll_ref), chain_id = chain)
-  # relative_eff() gives NA for a constant column; use 1, as loo::psis() does
+  # relative_eff() gives NA for a constant column, so use 1, as loo::psis() does
   if (anyNA(r_eff)) {
     message("r_eff is NA for ", sum(is.na(r_eff)), " observation(s); ",
             "using r_eff = 1 for them.")
@@ -2486,7 +2498,7 @@ projection_loo <- function(fit_sub, fit_ref, ref_ids, chain) {
     is_method <- "psis"
     is_fun <- loo::psis
   }
-  # the tail length of the Pareto smoothing uses r_eff = 1 (as projpred);
+  # the tail length of the Pareto smoothing uses r_eff = 1 (as projpred), but
   # the effective sample sizes and the MCSE use the r_eff of the chains
   # TODO: replace the loo internals with an exported loo function
   psis_ref <- is_fun(-ll_ref, r_eff = 1)
@@ -2514,7 +2526,7 @@ stop_projection <- function(what, call = NULL) {
   if (is.null(call)) {
     call <- rlang::caller_call()
   }
-  stop2(what, " is not available for a 'brmsfit_projection' ",
+  stop2("{what} is not available for a 'brmsfit_projection' ",
         "(a fit with projected draws).", call = call)
 }
 

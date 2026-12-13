@@ -84,10 +84,11 @@ Each projected draw comes from one draw of the reference model
   With \code{loo = TRUE}, the result stores the LOO without validated
   search: a LOO of the submodel, computed with the importance ratios of
   the reference model. It does not include the selection of the predictor
-  terms. If \code{x} has no validated elpd (see below), this LOO is the
-  \code{"loo"} criterion. \code{print()} of this LOO starts with a header.
-  The header says that the elpd does not include the selection of the
-  predictor terms, and gives the reason if it is known.
+  terms. If \code{x} has no validated elpd from \code{cv_varsel} with
+  \code{validate_search = TRUE}, this LOO is the \code{"loo"} criterion.
+  \code{print()} of this LOO starts with a header. The header says that
+  the elpd does not include the selection of the predictor terms, and
+  gives the reason if it is known.
 
   \code{\link[projpred:cv_varsel]{cv_varsel}} with
   \code{validate_search = TRUE} computes an elpd that includes the
@@ -112,9 +113,8 @@ Each projected draw comes from one draw of the reference model
   \code{kfold(fit_ref, fit)} needs a \code{"kfold"} criterion of
   \code{fit_ref} with the folds of \code{fit} (\code{add_criterion} with
   \code{folds = attr(fit$criteria$kfold, "folds")}); otherwise it refits
-  \code{fit_ref} with other folds. After
-  \code{add_criterion} with \code{"loo"}, \code{loo_compare} uses the LOO
-  without validated search.
+  \code{fit_ref} with other folds. After \code{add_criterion} with
+  \code{"loo"}, \code{loo_compare} uses the LOO without validated search.
   If \code{as_brmsfit} finds that it cannot use the validated elpd for
   the submodel, it stores only the LOO without validated search and names
   the reason in a message.
@@ -194,12 +194,12 @@ Each projected draw comes from one draw of the reference model
   For the projected coefficients \eqn{\beta_1, \ldots, \beta_D} of a
   term, \code{bsp} is \eqn{\sum_k \beta_k / D} and \code{simo} is
   \eqn{\beta / \sum_k \beta_k}. If all coefficients are 0, \code{simo}
-  is \eqn{1 / D}. If projpred projects without the monotonicity
+  is \eqn{1 / D}. If \pkg{projpred} projects without the monotonicity
   constraint (for example with
   \code{options(projpred.mo_monotone = FALSE)}), \code{simo} can be
   outside the simplex; the predictions are still those of the
-  projection. projpred ignores the argument \code{id} of \code{mo}, so
-  \code{as_brmsfit} stops with an error for submodels with \code{mo}
+  projection. \pkg{projpred} ignores the argument \code{id} of \code{mo},
+  so \code{as_brmsfit} stops with an error for submodels with \code{mo}
   terms that have the same \code{id}.
   }
   \code{as_brmsfit} stops with an error for multivariate models,
@@ -222,9 +222,10 @@ Each projected draw comes from one draw of the reference model
   \code{shape}, \code{phi} and \code{zi}) are those of the reference
   draw, or their fixed values.
   \item \code{cox}: the coefficients \code{sbhaz} of the baseline hazard
-  are those of the reference draw, with the basis of the reference model,
-  if the projection has no lost signal, for links other than \code{log},
-  and for draws for which the fit of the lost signal fails.
+  are those of the reference draw, with the basis of the reference model.
+  With a lost signal and the \code{log} link, \code{as_brmsfit} fits new
+  \code{sbhaz}. Draws for which this fit fails keep the \code{sbhaz} of
+  the reference draw.
   \item \code{cumulative}: each threshold is the threshold of the
   reference draw minus the projected intercept.
   }

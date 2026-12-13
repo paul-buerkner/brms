@@ -150,7 +150,7 @@ test_that("Argument `incl_thres` works correctly for non-grouped thresholds",
   prj <- projpred::project(fit, predictor_terms = c("treat", "(1 | subject)"),
                            ndraws = 20)
   fit_prj <- SM(as_brmsfit(prj))
-  expect_projection(fit_prj, prj)
+  check_projection(fit_prj, prj)
   expect_true("sd_subject__Intercept" %in% variables(fit_prj))
 
   # latent projection: thresholds from the reference draws
@@ -159,7 +159,7 @@ test_that("Argument `incl_thres` works correctly for non-grouped thresholds",
     ndraws = 20
   )
   fit_lat <- SM(as_brmsfit(prj_lat))
-  expect_projection(fit_lat, prj_lat)
+  check_projection(fit_lat, prj_lat)
   expect_true(all(c("b_Intercept[1]", "sd_subject__Intercept") %in%
                     variables(fit_lat)))
 }))

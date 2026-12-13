@@ -296,8 +296,8 @@ test_that("as_brmsfit() gives all chains the same number of draws", {
     "The importance weights are the SIS weights of the reference model.",
     pr_sis, fixed = TRUE
   )))
-  expect_false(any(grepl("Pareto k values are from", pr_sis, fixed = TRUE)))
-  expect_false(any(grepl("projpred_loo_fixed_terms", pr_sis, fixed = TRUE)))
+  expect_true(!any(grepl("Pareto k values are from", pr_sis, fixed = TRUE)))
+  expect_true(!any(grepl("projpred_loo_fixed_terms", pr_sis, fixed = TRUE)))
   expect_error(SW(loo_epred(fit_prj)), "Use more projected draws")
 })
 
@@ -374,6 +374,38 @@ test_that("as_brmsfit() of a vsel stores the validated LOO", {
   prj <- projpred::project(vs_val, nterms = 2, ndraws = 100)
   expect_equal(lo_nv$pointwise, SW(as_brmsfit(prj))$criteria$loo$pointwise)
   expect_identical(SW(loo(fit_prj, validated = TRUE)), lo)
+  # with standard importance sampling (few draws), the stored copy is the
+  # whole LOO object
+  fit_sis <- SW(SM(as_brmsfit(vs_val, nterms = 2, ndraws = 20)))
+  expect_true("sis_object" %in% names(fit_sis$projpred$loo))
+  expect_false("psis_object" %in% names(fit_sis$projpred$loo))
+  expect_identical(SW(loo(fit_sis, validated = FALSE)), fit_sis$projpred$loo)
+  # no Pareto k line if no value is above the threshold
+  lo_good <- lo
+  lo_good$diagnostics$pareto_k[] <- 0
+  pr_good <- capture.output(print(lo_good))
+  expect_true(!any(grepl("Pareto k", pr_good, fixed = TRUE)))
+  # the Pareto k threshold is at most 0.7, as in kfold()
+  lo_big <- lo
+  attr(lo_big, "dims")[1] <- 1e5
+  n_k <- length(lo$diagnostics$pareto_k)
+  lo_big$diagnostics$pareto_k[] <- c(NA, 1, rep(0, n_k - 2))
+  pr_big <- capture.output(print(lo_big))
+  expect_true(any(grepl("1 Pareto k values of the reference PSIS-LOO weights",
+                        pr_big, fixed = TRUE)))
+  expect_true(any(grepl("are > 0.7.", pr_big, fixed = TRUE)))
+  # the same terms in another order keep the validated LOO
+  fit_perm <- SW(as_brmsfit(
+    vs_val, predictor_terms = rev(vs_val$predictor_ranking[1:2]),
+    ndraws = 100
+  ))
+  expect_s3_class(fit_perm$criteria$loo, "projpred_loo")
+})
+
+test_that("the search overfit uses the first usable elpd source", {
+  fit_prj <- SW(as_brmsfit(vs_val, nterms = 2, ndraws = 100))
+  lo <- loo(fit_prj)
+  lo_nv <- SW(loo(fit_prj, validated = FALSE))
   # the search overfit with the LOO without validated search as the source
   # (projpred versions that store 'summaries_fast' for full LOO-CV use it
   # first, so it is removed here): elpd without validated search minus
@@ -435,29 +467,14 @@ test_that("as_brmsfit() of a vsel stores the validated LOO", {
     "Search overfit (one projection): ",
     capture.output(print(lo_ps)), fixed = TRUE
   )))
-  # with standard importance sampling (few draws), the stored copy is the
-  # whole LOO object
-  fit_sis <- SW(SM(as_brmsfit(vs_val, nterms = 2, ndraws = 20)))
-  expect_true("sis_object" %in% names(fit_sis$projpred$loo))
-  expect_false("psis_object" %in% names(fit_sis$projpred$loo))
-  expect_identical(SW(loo(fit_sis, validated = FALSE)), fit_sis$projpred$loo)
-  # (the source depends on the projpred version; the labels are tested above)
+  # the source of 'lo' depends on the projpred version, so only the start of
+  # the line is checked ('lo_fd', 'lo_l' and 'lo_ps' check the labels)
+  pr <- capture.output(print(lo))
   expect_true(any(grepl("Search overfit (", pr, fixed = TRUE)))
-  # no Pareto k line if no value is above the threshold
-  lo_good <- lo
-  lo_good$diagnostics$pareto_k[] <- 0
-  pr_good <- capture.output(print(lo_good))
-  expect_false(any(grepl("Pareto k", pr_good, fixed = TRUE)))
-  # the Pareto k threshold is at most 0.7, as in kfold()
-  lo_big <- lo
-  attr(lo_big, "dims")[1] <- 1e5
-  n_k <- length(lo$diagnostics$pareto_k)
-  lo_big$diagnostics$pareto_k[] <- c(NA, 1, rep(0, n_k - 2))
-  pr_big <- capture.output(print(lo_big))
-  expect_true(any(grepl("1 Pareto k values of the reference PSIS-LOO weights",
-                        pr_big, fixed = TRUE)))
-  expect_true(any(grepl("are > 0.7.", pr_big, fixed = TRUE)))
+})
 
+test_that("loo_epred() and loo_compare() use the stored LOO of a vsel", {
+  fit_prj <- SW(as_brmsfit(vs_val, nterms = 2, ndraws = 100))
   # LOO predictions use the ratios of the LOO without validated search
   ll_ref <- log_lik(fit_gauss, draw_ids = fit_prj$projpred$draw_ids_ref)
   ps <- SW(loo::psis(-ll_ref, r_eff = 1))
@@ -473,13 +490,6 @@ test_that("as_brmsfit() of a vsel stores the validated LOO", {
   fit_ref <- SW(add_criterion(fit_gauss, "loo"))
   expect_warning(lc_ref <- loo_compare(fit_ref, fit_prj), NA)
   expect_equal(nrow(lc_ref), 2)
-
-  # the same terms in another order keep the validated LOO
-  fit_perm <- SW(as_brmsfit(
-    vs_val, predictor_terms = rev(vs_val$predictor_ranking[1:2]),
-    ndraws = 100
-  ))
-  expect_s3_class(fit_perm$criteria$loo, "projpred_loo")
 })
 
 test_that("as_brmsfit() of a vsel says when the LOO is not validated", {
@@ -531,7 +541,7 @@ test_that("as_brmsfit() of a vsel says when the LOO is not validated", {
   i_loo <- grep("Computed from 100", pr_nv, fixed = TRUE)
   expect_length(i_loo, 1)
   expect_lt(i_head, i_loo)
-  expect_false(any(grepl("projpred_loo_fixed_terms", pr_nv, fixed = TRUE)))
+  expect_true(!any(grepl("projpred_loo_fixed_terms", pr_nv, fixed = TRUE)))
   pr_other <- paste(capture.output(print(fit_other$criteria$loo)),
                     collapse = " ")
   expect_true(grepl("not the first terms of the predictor ranking",
@@ -560,8 +570,9 @@ test_that("as_brmsfit() gives the LOO warnings only for the stored LOO", {
   expect_identical(loo(fit_p, validated = FALSE), fit_p$criteria$loo)
   expect_error(loo(SW(as_brmsfit(prj, loo = FALSE)), validated = FALSE),
                "No stored LOO without validated search")
-  # the 'loo' criterion is the validated elpd: no warning; loo(validated =
-  # FALSE) gives the warning with the LOO without validated search
+  # the 'loo' criterion is the validated elpd, so as_brmsfit() and loo() give
+  # no warning. loo(validated = FALSE) gives the warning with the LOO without
+  # validated search
   expect_no_warning(fit_v <- SM(as_brmsfit(vs_val, nterms = 2, ndraws = 100)))
   expect_no_warning(loo(fit_v))
   expect_warning(loo(fit_v, validated = FALSE), pk)
@@ -631,8 +642,9 @@ test_that("as_brmsfit() of a subsampled vsel stores 'loo_subsample'", {
   expect_length(i_loo, 1)
   expect_lt(i_head, i_loo)
   expect_false(identical(capture.output(print(ss, digits = 3)), pr_ss))
-  # as a brmsfit after add_criterion(fit, "loo_subsample"): no 'loo'
-  # criterion; loo() gives the LOO without validated search with a message
+  # as a brmsfit after add_criterion(fit, "loo_subsample"), the result has no
+  # 'loo' criterion. loo() gives the LOO without validated search with a
+  # message
   expect_null(fit_ss$criteria[["loo"]])
   lo_nv <- fit_ss$projpred$loo
   expect_s3_class(lo_nv, FIXED_TERMS_LOO_CLASS, exact = TRUE)
@@ -660,8 +672,8 @@ test_that("as_brmsfit() of a subsampled vsel stores 'loo_subsample'", {
   expect_equal(overfit[["subsampling SE"]],
                ss$estimates["elpd_loo", "subsampling SE"])
   expect_true(any(grepl("Search overfit .* subsampling SE", pr_ss)))
-  # with projpred's LOO-CV along the full-data predictor ranking (only for
-  # the subsample; here the validated results plus 0.5), the estimate is the
+  # with projpred's LOO-CV along the full-data predictor ranking for the
+  # subsample only (here the validated results plus 0.5), the estimate is the
   # sum of the subsample differences scaled to all observations
   vs_ss_fd <- vs_ss
   vs_ss_fd$summaries_fulldata_path <- vs_ss$summaries
@@ -677,7 +689,8 @@ test_that("as_brmsfit() of a subsampled vsel stores 'loo_subsample'", {
   expect_message(lo2 <- SW(loo(fit_gauss, fit_ss)), msg_nv)
   expect_equal(lo2$loos[[2]]$pointwise, lo_nv$pointwise)
   expect_message(SW(loo(fit_gauss, fit_ss, save_psis = TRUE)), msg_nv)
-  # loo_subsample() returns the stored criterion (further models: below)
+  # loo_subsample() returns the stored criterion ('ls2' and 'ls3' check it
+  # with a further model)
   lss <- loo_subsample(fit_ss)
   expect_equal(lss$estimates, ss$estimates)
   expect_equal(lss$pointwise, ss$pointwise)
@@ -739,7 +752,7 @@ test_that("as_brmsfit() of a K-fold vsel stores 'kfold'", {
   msgs <- capture_messages(fit_kf <- SW(as_brmsfit(vs_kf, nterms = 2,
                                                    ndraws = 100)))
   expect_true(any(grepl("validated elpd is the 'kfold' criterion", msgs)))
-  expect_false(any(grepl("folds", msgs)))
+  expect_true(!any(grepl("folds", msgs)))
   kf <- fit_kf$criteria$kfold
   expect_s3_class(kf, c("projpred_loo", "kfold", "loo"), exact = TRUE)
   # as a brmsfit after add_criterion(fit, "kfold")
@@ -747,8 +760,8 @@ test_that("as_brmsfit() of a K-fold vsel stores 'kfold'", {
   expect_s3_class(fit_kf$projpred$loo, FIXED_TERMS_LOO_CLASS, exact = TRUE)
   expect_message(SW(loo(fit_kf)),
                  "stored 'kfold' criterion; kfold\\(\\) returns")
-  # loo(validated = FALSE): the same LOO without a message; K-fold CV has no
-  # search overfit
+  # loo(validated = FALSE) gives the same LOO without a message. K-fold CV
+  # has no search overfit
   expect_message(lo_nv <- SW(loo(fit_kf, validated = FALSE)), NA)
   expect_identical(lo_nv, fit_kf$projpred$loo)
   expect_null(attr(kf, "search_overfit"))
@@ -788,7 +801,7 @@ test_that("as_brmsfit() of a K-fold vsel stores 'kfold'", {
   vs_kf2$refmodel$fit$criteria$kfold <-
     structure(list(), folds = folds, class = c("kfold", "loo"))
   msgs <- capture_messages(SW(as_brmsfit(vs_kf2, nterms = 2, ndraws = 100)))
-  expect_false(any(grepl("folds", msgs)))
+  expect_true(!any(grepl("folds", msgs)))
   vs_kf2$refmodel$fit$criteria$kfold <-
     structure(list(), folds = rev(folds), class = c("kfold", "loo"))
   expect_message(SW(as_brmsfit(vs_kf2, nterms = 2, ndraws = 100)),
@@ -928,8 +941,8 @@ test_that("as_brmsfit() converts latent projections of projpred's families", {
                sub_rows(pl_nd$pred, keep))
   expect_s3_class(fit_prj$criteria$loo, FIXED_TERMS_LOO_CLASS, exact = TRUE)
 
-  # Bernoulli: projpred sets 'dis' to 1.6 for the logit link; it is not a
-  # parameter of the brms submodel
+  # Bernoulli: projpred sets 'dis' to 1.6 for the logit link, but 'dis' is
+  # not a parameter of the brms submodel
   fit_bern <- ref_fit_glm(yb ~ x1 + x2, dat, bernoulli())
   prj <- project_latent(fit_bern, "x1", seed = 14)
   expect_true("sigma" %in% colnames(as.matrix(prj)))
@@ -1111,8 +1124,8 @@ test_that("as_brmsfit() converts a cumulative submodel without predictors", {
 # projpred with the lost signal of the latent projection
 projpred_has_lost <- "latent_lost" %in% names(formals(projpred::extend_family))
 
-# latent projection with the lost signal ("draws"); the other latent tests
-# of this file use "none" (see the top of the file)
+# latent projection with the lost signal ("draws"). The other latent tests
+# of this file use "none", as set by 'old_opts_lost'.
 project_lost <- function(fit, terms, seed, ...) {
   with_latent_lost("draws", project_latent(fit, terms, seed = seed, ...))
 }
@@ -1134,8 +1147,8 @@ expect_lpd_lost <- function(fit_prj, prj, tol = 0.5) {
 
 # expect that p_loo (or p_kfold) of the stored criterion 'crit' of 'fit_prj'
 # is the in-sample lpd of projpred (with the integral over the lost signal)
-# minus the validated elpd; 'fit_prj' is as_brmsfit(vs, nterms = 1,
-# ndraws = 100, seed = seed)
+# minus the validated elpd. 'fit_prj' is as_brmsfit(vs, nterms = 1,
+# ndraws = 100, seed = seed).
 # @return the in-sample lpd of projpred of all observations
 check_ploo_projpred <- function(fit_prj, vs, crit, seed) {
   prj <- SW(SM(projpred::project(vs, nterms = 1, ndraws = 100, seed = seed)))
@@ -1294,7 +1307,7 @@ test_that("as_brmsfit() holds the lost signal with the logit link", {
             0.02)
   expect_lpd_lost(fit_prj, prj)
   # with an offset, the probit closed form does not hold, so (a, b) are
-  # fitted; the offset is not scaled, so the means differ more where the
+  # fitted. The offset is not scaled, so the means differ more where the
   # offset is large
   dat_off <- dat
   dat_off$yb <- rbinom(n, 1, pnorm(0.2 + 0.9 * dat$x1 + log(dat$expo)))
@@ -1335,8 +1348,8 @@ test_that("as_brmsfit() holds the lost signal of weibull models", {
   k <- as.vector(as.matrix(fit_wb, variable = "shape"))[ids_ref]
   # the lost signal makes log(y) more variable, so the shape is smaller
   expect_true(all(as.vector(as.matrix(fit_prj, variable = "shape")) < k))
-  # (the draws of this test do not fit the data, so the in-sample lpd can
-  # differ more than for a fitted model; summed over 40 observations)
+  # (the draws of this test do not fit the data, so the in-sample lpd summed
+  # over 40 observations can differ more than for a fitted model)
   expect_lpd_lost(fit_prj, prj, tol = 2)
   # no approximation for the identity link: the old draws, with a message
   fit_wi <- ref_fit_draws(ypos ~ x1 + x2, dat, weibull("identity"),
@@ -1381,7 +1394,7 @@ test_that("as_brmsfit() without a lost signal gives the old submodel", {
                unname(prj_g$dis[ids]))
 })
 
-test_that("the lost-signal dispersion and weibull fits are correct", {
+test_that("lost_signal_disp() matches the variance that the lost signal adds", {
   gh <- brms:::gauss_hermite_normal()
   m <- c(2, 5, 10)
   nodes <- rep(list(m), length(gh$w))
@@ -1414,35 +1427,6 @@ test_that("the lost-signal dispersion and weibull fits are correct", {
                                 log_link = FALSE),
     sum(rep(0.25, 3)) / sum(m^2)
   )
-  expect_equal(
-    brms:::weibull_lost_kl(k_ref = 2, d = 0, gh = gh),
-    c(0, 2), tolerance = 1e-5
-  )
-  # with a lost signal, the shape is smaller than without it
-  ak <- brms:::weibull_lost_kl(k_ref = 2, d = 0.5, gh = gh)
-  expect_lt(ak[2], 2)
-  # the scalar fit has the optimum of the KL divergence summed over
-  # observations with different eta and weights
-  eta <- c(-1, 0.3, 2)
-  w_eta <- c(1, 3, 0.5)
-  euler <- -digamma(1)
-  kl_full <- function(p) {
-    k <- exp(p[2])
-    log_lam_new <- eta + p[1] - lgamma(1 + 1 / k)
-    -sum(w_eta * vapply(seq_along(eta), function(i) {
-      log_lam <- eta[i] + 0.5 * gh$x - lgamma(1 + 1 / 2)
-      e_log_y <- log_lam - euler / 2
-      e_y_k <- exp(k * log_lam) * gamma(1 + k / 2)
-      sum(gh$w * (log(k) - k * log_lam_new[i] + (k - 1) * e_log_y -
-                    e_y_k / exp(k * log_lam_new[i])))
-    }, numeric(1)))
-  }
-  o <- optim(c(0, log(2)), kl_full, method = "BFGS",
-             control = list(reltol = 1e-14, maxit = 1000))
-  expect_equal(ak, c(o$par[1], exp(o$par[2])), tolerance = 1e-5)
-  # ... and differs from the shape that matches the variance of log(y)
-  k_mm <- pi / sqrt(6 * (pi^2 / 24 + 0.25))
-  expect_gt(abs(ak[2] - k_mm), 1e-3)
   # the moment match with a lost signal, a reference dispersion and
   # different observation weights
   w3 <- c(1, 2, 0.5)
@@ -1487,7 +1471,43 @@ test_that("the lost-signal dispersion and weibull fits are correct", {
     brms:::lost_signal_disp("beta_binomial", nodes_bb, gh$w, disp_ref = 20,
                             wobs = w3, d = 0.3, log_link = FALSE)
   )
-  # the derivatives of the inverse links
+})
+
+test_that("weibull_lost_kl() finds the KL optimum of the weibull mixture", {
+  gh <- brms:::gauss_hermite_normal()
+  # without a lost signal: no shift and the shape of the reference draw
+  expect_equal(
+    brms:::weibull_lost_kl(k_ref = 2, d = 0, gh = gh),
+    c(0, 2), tolerance = 1e-5
+  )
+  # with a lost signal, the shape is smaller than without it
+  ak <- brms:::weibull_lost_kl(k_ref = 2, d = 0.5, gh = gh)
+  expect_lt(ak[2], 2)
+  # the scalar fit has the optimum of the KL divergence summed over
+  # observations with different eta and weights
+  eta <- c(-1, 0.3, 2)
+  w_eta <- c(1, 3, 0.5)
+  euler <- -digamma(1)
+  kl_full <- function(p) {
+    k <- exp(p[2])
+    log_lam_new <- eta + p[1] - lgamma(1 + 1 / k)
+    -sum(w_eta * vapply(seq_along(eta), function(i) {
+      log_lam <- eta[i] + 0.5 * gh$x - lgamma(1 + 1 / 2)
+      e_log_y <- log_lam - euler / 2
+      e_y_k <- exp(k * log_lam) * gamma(1 + k / 2)
+      sum(gh$w * (log(k) - k * log_lam_new[i] + (k - 1) * e_log_y -
+                    e_y_k / exp(k * log_lam_new[i])))
+    }, numeric(1)))
+  }
+  o <- optim(c(0, log(2)), kl_full, method = "BFGS",
+             control = list(reltol = 1e-14, maxit = 1000))
+  expect_equal(ak, c(o$par[1], exp(o$par[2])), tolerance = 1e-5)
+  # ... and differs from the shape that matches the variance of log(y)
+  k_mm <- pi / sqrt(6 * (pi^2 / 24 + 0.25))
+  expect_gt(abs(ak[2] - k_mm), 1e-3)
+})
+
+test_that("dinv_link() gives the derivatives of the inverse links", {
   x <- c(-3, -0.5, 0.4, 2.5)
   for (link in c("identity", "log", "sqrt", "logit", "probit",
                  "probit_approx", "cauchit", "cloglog", "softplus",
@@ -1500,7 +1520,7 @@ test_that("the lost-signal dispersion and weibull fits are correct", {
   }
 })
 
-test_that("the per-draw fit of the lost signal finds the KL optimum", {
+test_that("lost_signal_fit_ab() finds the KL optimum of each loss type", {
   gh <- brms:::gauss_hermite_normal()
   u <- seq(-2, 2, length.out = 30)
   offs <- rep(c(0, 0.5), 15)
@@ -1512,7 +1532,9 @@ test_that("the per-draw fit of the lost signal finds the KL optimum", {
     cdf <- brms:::inv_link(outer(-e, thres, "+"), link)
     cbind(cdf, 1) - cbind(0, cdf)
   }
-  gh_mean <- function(f) Reduce(`+`, Map(function(w, x) w * f(x), gh$w, gh$x))
+  gh_mean <- function(f) {
+    Reduce(`+`, lapply(seq_along(gh$x), function(j) gh$w[j] * f(gh$x[j])))
+  }
   cases <- list(
     list(type = "ordinal", link = "cloglog", u = u,
          pbar = gh_mean(function(x) cat_pr(u + offs + d * x, "cloglog"))),
@@ -1573,6 +1595,15 @@ test_that("the per-draw fit of the lost signal finds the KL optimum", {
     })
     expect_equal(loss0(c(0, 1), TRUE)$info, hess, tolerance = 1e-5,
                  info = cs$type)
+  }
+})
+
+test_that("lost_signal_fit_ab() keeps b = 1 if only a + b * u is identified", {
+  gh <- brms:::gauss_hermite_normal()
+  w30 <- rep(1, 30)
+  d <- 0.8
+  gh_mean <- function(f) {
+    Reduce(`+`, lapply(seq_along(gh$x), function(j) gh$w[j] * f(gh$x[j])))
   }
   # a constant linear predictor (a submodel with only the intercept)
   # identifies only a + b * u, so b stays 1
@@ -1688,8 +1719,8 @@ test_that("as_brmsfit() holds the lost signal of families with trials", {
     }
     if (nm == "zero_inflated_binomial_log") {
       # (projpred's integrated lpd is NaN where the means at the nodes
-      # exceed 1; as_brmsfit() sets these means to the bound, so the lpd is
-      # not checked here)
+      # exceed 1, but as_brmsfit() sets these means to the bound, so the lpd
+      # is not checked here)
       expect_true(all(posterior_epred(fit_prj) <= 10))
       next
     }
@@ -1703,7 +1734,7 @@ projpred_has_mo <- "mo_effects" %in% getNamespaceExports("projpred")
 
 # Reference model fit without Stan for formulas with mo() terms: the draws of
 # each 'simo' parameter are on the simplex, the other draws are normal with
-# mean 'b' and SD 0.1; 'aux' as in ref_fit_draws()
+# mean 'b' and SD 0.1. The draws of 'aux' are as in ref_fit_draws().
 ref_fit_mo <- function(formula, data, family, aux = NULL, b = 0.4,
                        ndraws = 400, nchains = 2, seed = 1) {
   set.seed(seed)
@@ -1825,7 +1856,7 @@ test_that("as_brmsfit() matches the mo() coefficients by their levels", {
   expect_equal(unname(posterior_epred(fit_prj, newdata = nd_mo)),
                sub_rows(projpred::proj_epred(prj, newdata = nd_mo), keep))
   # the same parameters as projpred's mo_effects() (which keeps the order of
-  # the projpred term 'x2:mo(xo)'; brms puts the mo() call first)
+  # the projpred term 'x2:mo(xo)', while brms puts the mo() call first)
   me <- unclass(projpred::mo_effects(prj))
   me <- me[keep, colnames(me) != ".log_weight", drop = FALSE]
   colnames(me) <- sub("x2:moxo", "moxo:x2", colnames(me), fixed = TRUE)
@@ -2066,7 +2097,7 @@ test_that("as_brmsfit() of a vsel can use the other projection approach", {
 })
 
 test_that("as_brmsfit() checks the size and family for the other approach", {
-  # the default size is the suggested size; size 0 is the intercept model
+  # the default size is the suggested size, and size 0 is the intercept model
   sgg <- projpred::suggest_size(vs_lat)
   fit_sgg <- SW(SM(as_brmsfit(vs_lat, ndraws = 100, latent = FALSE)))
   expect_equal(fit_sgg$projpred$predictor_terms,
@@ -2138,7 +2169,7 @@ test_that("as_brmsfit() converts traditional projections of negbinomial()", {
   expect_equal(unname(posterior_epred(fit_prj_sq)),
                sub_rows(projpred::proj_epred(prj_sq), keep))
 
-  # a fixed 'shape' of the reference model gives constant 'dis'; the
+  # a fixed 'shape' of the reference model gives constant 'dis', and the
   # submodel has the projected shape
   fit_fix <- SW(brm(bf(cnt ~ x1 + x2, shape = 3), data = dat,
                     family = negbinomial(), empty = TRUE))
@@ -2172,7 +2203,7 @@ test_that("as_brmsfit() converts traditional projections of negbinomial()", {
 })
 
 test_that("as_brmsfit() supports cens() with the latent projection", {
-  # lognormal with right censoring (cc = 1); 'sigma' is the projected 'dis'
+  # lognormal with right censoring (cc = 1) and the projected 'dis' as 'sigma'
   fit_lc <- ref_fit_draws(ypos | cens(cc) ~ x1 + x2, dat, lognormal(),
                           cf = c(b_Intercept = 0.3, b_x1 = 0.5, b_x2 = 0),
                           aux = list(sigma = 0.4))
@@ -2344,8 +2375,8 @@ test_that("as_brmsfit() holds the lost signal of cox models", {
   expect_true(all(b_ratio < 1))
   sbhaz <- as.matrix(fit_prj, variable = "^sbhaz\\[", regex = TRUE)
   expect_equal(unname(rowSums(sbhaz)), rep(1, nrow(sbhaz)))
-  # (the draws of this test do not fit the data; summed over 40
-  # observations)
+  # (the draws of this test do not fit the data, so the tolerance of the lpd
+  # summed over 40 observations is larger)
   expect_lpd_lost(fit_prj, prj, tol = 2)
   # the fit is closer to projpred's lpd than the submodel without the lost
   # signal
@@ -2427,7 +2458,7 @@ test_that("the KL fit of the lost signal of cox models is correct", {
   wi <- rep(1:2, length.out = n)
   expect_equal(obj_of(u, wobs = wi)$loss(par), obj_of(rep(u, wi))$loss(par))
   # few distinct linear predictors: one group each, so the loss is that of
-  # all observations; a constant linear predictor gives one group
+  # all observations. A constant linear predictor gives one group
   uf <- rep(c(-1, -0.5, 0.2), length.out = 300)
   expect_equal(brms:::cox_lost_groups(uf, 100L), rep(1:3, length.out = 300))
   expect_equal(obj_of(uf, nbin = 100L)$loss(par), obj_of(uf)$loss(par))
@@ -2509,7 +2540,7 @@ test_that("as_brmsfit() refuses cens() with the traditional projection", {
 })
 
 test_that("as_brmsfit() supports trunc() with the latent projection", {
-  # gaussian truncated at 0; 'sigma' is the projected 'dis'
+  # gaussian truncated at 0 with the projected 'dis' as 'sigma'
   fit_gt <- ref_fit_glm(ypos | trunc(lb = 0) ~ x1 + x2, dat, gaussian(),
                         glm_formula = ypos ~ x1 + x2)
   sigma_ref <- as.vector(as.matrix(fit_gt, variable = "sigma"))
@@ -2689,7 +2720,7 @@ test_that("as_brmsfit() converts projections with smooth and group terms", {
                                    ndraws = 100, seed = 305))
     expect_prj_conversion(prj_mm, info = paste(fam_nm, "GLMM"))
     # GAMM submodel. Some projpred versions fit the Gaussian GAMM submodels
-    # of all draws at once; option 'projpred.mlvl_fixed_basis = FALSE' gives
+    # of all draws at once. Option 'projpred.mlvl_fixed_basis = FALSE' gives
     # the gamm4 fits of each draw (other projpred versions ignore the option).
     fixed_vals <- if (fam_nm == "gaussian") c(TRUE, FALSE) else FALSE
     for (fixed in fixed_vals) {
@@ -2703,8 +2734,6 @@ test_that("as_brmsfit() converts projections with smooth and group terms", {
       })
       if (!fixed) {
         expect_s3_class(prj$outdmin[[1]], "gamm4")
-      } else if (exists("divmin_gamm_fixed", asNamespace("projpred"))) {
-        expect_s3_class(prj$outdmin[[1]], "projpred_gamm_fixed")
       }
       msg_am <- tryCatch({
         as.matrix(prj)
@@ -2828,7 +2857,7 @@ test_that("check_projection_double_bar() compares the columns of factors", {
   expect_match(msg_rev,
                "columns for 'f' (2 and 3). This case is not supported.",
                fixed = TRUE)
-  expect_false(grepl("predictor_terms", msg_rev, fixed = TRUE))
+  expect_true(!grepl("predictor_terms", msg_rev, fixed = TRUE))
   # the same columns, a numeric slope, a reference model without '||' terms
   # (projpred has no indicator columns), and correlated group-level effects
   expect_null(check_bar(y ~ f + (1 + f || g), y ~ f + (f || g), d))

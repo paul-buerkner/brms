@@ -71,7 +71,7 @@ test_that("categorical models work correctly", suppressWarnings({
   prj <- projpred::project(fit2, predictor_terms = c("treat", "(1 | subject)"),
                            ndraws = 20)
   fit_prj <- SM(as_brmsfit(prj))
-  expect_projection(fit_prj, prj)
+  check_projection(fit_prj, prj)
   # one ID for all categories, as in projpred
   expect_true("cor_subject__mu2_Intercept__mu3_Intercept" %in%
                 variables(fit_prj))

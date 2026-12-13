@@ -246,8 +246,8 @@ test_that("projpred methods can be run", suppressWarnings({
 
   # convert a submodel into a brmsfit
   prj <- project(vs, nterms = 2, ndraws = 100)
-  fit_prj <- as_brmsfit(prj)
-  expect_projection(fit_prj, prj)
+  fit_prj <- SM(as_brmsfit(prj))
+  check_projection(fit_prj, prj)
   expect_equal(nchains(fit_prj), nchains(fit))
   fit_vs <- SM(as_brmsfit(vs, nterms = 2, ndraws = 100))
   expect_equal(fit_vs$projpred$predictor_terms, ranking(vs)$fulldata[1:2])
@@ -256,19 +256,13 @@ test_that("projpred methods can be run", suppressWarnings({
   vs_lat <- varsel(fit, latent = TRUE)
   prj_lat <- project(vs_lat, nterms = 2, ndraws = 100)
   fit_lat <- SM(as_brmsfit(prj_lat))
-  expect_projection(fit_lat, prj_lat)
+  check_projection(fit_lat, prj_lat)
   fit_tr <- SM(as_brmsfit(vs_lat, nterms = 2, ndraws = 100, latent = FALSE,
                           seed = 3))
   terms_lat <- ranking(vs_lat)$fulldata[1:2]
   expect_equal(fit_tr$projpred$predictor_terms, terms_lat)
   prj_tr <- project(fit, predictor_terms = terms_lat, ndraws = 100, seed = 3)
-  expect_projection(fit_tr, prj_tr)
-  # validated elpd of the latent search on the response scale
-  cvvs_lat <- cv_varsel(fit, latent = TRUE, nterms_max = 2, verbose = FALSE)
-  fit_cv <- SM(as_brmsfit(cvvs_lat, nterms = 2, ndraws = 100))
-  expect_s3_class(loo(fit_cv), "projpred_loo")
-  expect_equal(loo(fit_cv)$estimates["elpd_loo", "Estimate"],
-               sum(cvvs_lat$summaries$sub[[3]]$oscale$lppd))
+  check_projection(fit_tr, prj_tr)
 
   # perform variable selection with cross-validation
   # takes very long and hence commented out

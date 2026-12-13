@@ -1085,8 +1085,8 @@ latent_oscale_funs <- function(object, family, family_name, bterms, resp,
 }
 
 # does projpred support the traditional projection of negbinomial()?
-# Checks the feature instead of a version number: projpred versions without
-# this support stop in extend_family()
+# check for the feature instead of a version number: projpred versions
+# without this support stop in extend_family()
 projpred_supports_negbinomial <- function() {
   tryCatch({
     projpred::extend_family(negbinomial())
