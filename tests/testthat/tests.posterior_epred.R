@@ -317,3 +317,50 @@ test_that("truncated discrete posterior_epred keeps the lower bound", {
       (pnbinom(6, size = 2, mu = lambda) - pnbinom(1, size = 2, mu = lambda))
   )
 })
+
+test_that("truncated discrete posterior_epred works with one draw", {
+  # one draw, one observation and one support value (lb = ub) are each
+  # cases in which a dimension of the kernel array can be lost
+  epred_prep <- function(mu, family, ...) {
+    prep <- structure(list(ndraws = nrow(mu), nobs = ncol(mu)),
+                      class = "brmsprep")
+    prep$dpars <- c(list(mu = mu), list(...))
+    prep$family <- family
+    prep
+  }
+  epred_pois <- function(mu, lb, ub) {
+    suppressMessages(brms:::posterior_epred_trunc_poisson(
+      epred_prep(mu, poisson()),
+      lb = matrix(lb, nrow(mu), ncol(mu)), ub = matrix(ub, nrow(mu), ncol(mu))
+    ))
+  }
+  mu <- matrix(c(2, 4, 3, 5), nrow = 2)
+  for (ub in c(6, 2)) {
+    for (nobs in 1:2) {
+      mu_n <- mu[, seq_len(nobs), drop = FALSE]
+      two <- epred_pois(mu_n, lb = 2, ub = ub)
+      one <- epred_pois(mu_n[1, , drop = FALSE], lb = 2, ub = ub)
+      expect_equal(dim(one), c(1, nobs))
+      expect_equal(one[1, ], two[1, ])
+    }
+  }
+  # with lb = ub = 2 the truncated mean is 2
+  expect_equal(c(epred_pois(mu[1, 1, drop = FALSE], lb = 2, ub = 2)), 2)
+
+  # a constant shape is a vector of draws, not a matrix
+  epred_nb <- function(mu, shape) {
+    suppressMessages(brms:::posterior_epred_trunc_negbinomial(
+      epred_prep(mu, negbinomial(), shape = shape),
+      lb = matrix(2, nrow(mu), ncol(mu)), ub = matrix(6, nrow(mu), ncol(mu))
+    ))
+  }
+  two <- epred_nb(mu[, 1, drop = FALSE], shape = c(2, 3))
+  one <- epred_nb(mu[1, 1, drop = FALSE], shape = 2)
+  expect_equal(dim(one), c(1, 1))
+  expect_equal(one[1, ], two[1, ])
+  expect_equal(
+    c(one),
+    sum((2:6) * dnbinom(2:6, size = 2, mu = 2)) /
+      (pnbinom(6, size = 2, mu = 2) - pnbinom(1, size = 2, mu = 2))
+  )
+})

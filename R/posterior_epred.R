@@ -912,9 +912,9 @@ posterior_epred_trunc_discrete <- function(dist, args, lb, ub) {
   )
   pdf <- get(paste0("d", dist), mode = "function")
   cdf <- get(paste0("p", dist), mode = "function")
-  mean_kernel <- function(x, args) {
-    # just x * density(x)
-    x * do_call(pdf, c(x, args))
+  mean_kernel <- function(x, args, dim) {
+    # x * density(x) as an S x N array, also if S = 1 or N = 1
+    array(x * do_call(pdf, c(x, args)), dim = dim)
   }
   if (any(is.infinite(c(lb, ub)))) {
     stop("lb and ub must be finite")
@@ -931,13 +931,13 @@ posterior_epred_trunc_discrete <- function(dist, args, lb, ub) {
   # the bounds are inclusive for integer responses, as in the Stan code and
   # in log_lik; see #1923
   # array of dimension S x N x length(lb:ub)
-  mk <- lapply(min_lb:max(vec_ub), mean_kernel, args = args)
+  mk <- lapply(min_lb:max(vec_ub), mean_kernel, args = args, dim = dim(lb))
   mk <- do_call(abind, c(mk, along = 3))
   m1 <- vector("list", ncol(mk))
   for (n in seq_along(m1)) {
     # summarize only over non-truncated values for this observation
     J <- (vec_lb[n] - min_lb + 1):(vec_ub[n] - min_lb + 1)
-    m1[[n]] <- rowSums(mk[, n, ][, J, drop = FALSE])
+    m1[[n]] <- rowSums(mk[, n, J, drop = FALSE])
   }
   rm(mk)
   m1 <- do.call(cbind, m1)
