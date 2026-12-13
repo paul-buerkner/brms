@@ -497,6 +497,10 @@ fit_model <- function(model, backend, ...) {
   }
   if (silent >= 2) {
     args$refresh <- 0
+    # since stanli 0.31.0, refresh = 0 no longer hides the sampler's notices
+    if ("show_messages" %in% names(formals(fit_fun))) {
+      args$show_messages <- FALSE
+    }
   }
   dots <- list(...)
   args[names(dots)] <- dots

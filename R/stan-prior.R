@@ -52,17 +52,22 @@ stan_prior <- function(prior, class, coef = NULL, group = NULL,
       sub_upx <- lapply(upx[i, ], function(x) c(x, ""))
       sub_prior <- subset2(prior, ls = sub_upx)
       base_prior[i] <- stan_base_prior(sub_prior)
-      base_lprior_tag[i] <- stan_base_prior(sub_prior, col = "tag")
+      # select the tag from the same row as the base prior
+      has_prior <- nzchar(sub_prior$prior)
+      base_lprior_tag[i] <- stan_base_prior(
+        sub_prior[has_prior, ], col = c("prior", "tag")
+      )$tag
       base_bounds[i, ] <- stan_base_prior(sub_prior, col = c("lb", "ub"))
     }
-    if (length(unique(base_prior)) > 1L) {
+    if (length(unique(base_prior)) > 1L ||
+        length(unique(base_lprior_tag)) > 1L) {
       # define prior for single coefficients manually
-      # as there is not single base_prior anymore
+      # as there is no single base prior or tag anymore
       take_coef_prior <- nzchar(prior$coef) & !nzchar(prior$prior)
       prior_of_coefs <- prior[take_coef_prior, vars_prefix()]
       take_base_prior <- match_rows(prior_of_coefs, upx)
       prior$prior[take_coef_prior] <- base_prior[take_base_prior]
-      prior$lprior[take_coef_prior] <- base_lprior_tag[take_base_prior]
+      prior$tag[take_coef_prior] <- base_lprior_tag[take_base_prior]
     }
     base_prior <- base_prior[1]
     base_lprior_tag <- base_lprior_tag[1]
@@ -578,7 +583,8 @@ stan_rngprior <- function(tpar_prior, par_declars, gen_quantities,
   class_old <- c("^L_", "^Lrescor")
   class_new <- c("cor_", "rescor")
   D$par <- rename(D$par, class_old, class_new, fixed = FALSE)
-  dis_regex <- "(?<=lprior\\+=)[^\\(]+(?=_lpdf\\()"
+  # priors with a tag are added to 'lprior_<tag>' instead of 'lprior'
+  dis_regex <- "(?<=\\+=)[^\\(]+(?=_lpdf\\()"
   D$dist <- get_matches(dis_regex, D$prior, perl = TRUE, first = TRUE)
   D$dist <- sub("corr_cholesky$", "corr", D$dist)
   args_regex <- "(?<=\\|)[^$\\|]+(?=\\)($|-))"

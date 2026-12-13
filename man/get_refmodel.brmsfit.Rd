@@ -40,7 +40,9 @@ based on \code{\link{kfold.brmsfit}}.}
 
 \item{latent}{See argument \code{latent} of
 \code{\link[projpred:extend_family]{extend_family}}. Setting this to
-\code{TRUE} requires a \pkg{projpred} version >= 2.4.0.}
+\code{TRUE} requires a \pkg{projpred} version >= 2.10.0. For some
+families, \pkg{brms} defines the functions for response-scale analyses
+(see 'Details').}
 
 \item{brms_seed}{A seed used to infer seeds for \code{\link{kfold.brmsfit}}
 and for sampling group-level effects for new levels (in multilevel models).
@@ -84,6 +86,44 @@ The \code{extract_model_data} function used internally by
   \code{\link[projpred:proj_predict]{proj_predict}}, and
   \code{\link[projpred:predict.refmodel]{predict.refmodel}} are passed to
   \code{wrhs} and \code{orhs}, respectively.
+
+  With \code{latent = TRUE}, \pkg{brms} defines the functions for
+  response-scale analyses (see the latent-projection vignette of
+  \pkg{projpred}) for the families \code{gaussian}, \code{bernoulli},
+  \code{binomial}, \code{poisson}, \code{negbinomial}, \code{weibull},
+  \code{lognormal}, \code{cox}, \code{beta_binomial},
+  \code{zero_inflated_binomial}, and \code{zero_inflated_beta_binomial}.
+  These functions support the addition terms \code{cens} (except interval
+  censoring), \code{trunc} (with the same bounds for all observations; not
+  for the \code{cox}, beta-binomial, and zero-inflated families), and
+  \code{trials}. For \code{binomial} models with one trial per observation
+  and without \code{cens} and \code{trunc}, and for \code{poisson} and
+  \code{bernoulli} models without addition terms, \pkg{projpred} defines
+  the functions instead. For other families and addition terms, \pkg{brms}
+  gives a warning, and the response-scale results are \code{NA} or not
+  valid. For \code{binomial} models, it gives an error instead, unless the
+  user passes all of \code{latent_ilink}, \code{latent_ll_oscale}, and
+  \code{latent_ppd_oscale}.
+
+  For \code{cox} models, the baseline hazard must be the same for all
+  observations (no argument \code{gr} in \code{bhaz}). \pkg{projpred} does
+  not get the mean event times of \code{cox} models. Thus the
+  response-scale predictions (for example of
+  \code{\link[projpred:proj_linpred]{proj_linpred}}) are relative hazards.
+  The response-scale performance statistics other than the ELPD, MLPD, and
+  GMPD compare the response values with these relative hazards. The time
+  of a new observation, for example of a held-out observation in
+  \eqn{K}-fold cross-validation, can be outside the boundary knots of the
+  baseline hazard. The baseline hazard is zero before the lower boundary
+  knot, so an event there has a log-likelihood of \code{-Inf}. After the
+  upper boundary knot, the baseline hazard follows argument \code{tail} of
+  \code{bhaz}.
+
+  With \code{latent = FALSE}, \pkg{projpred} ignores the addition terms
+  \code{se}, \code{mi} (with argument \code{sdy}), \code{trunc},
+  \code{cens}, and \code{rate}, and \pkg{brms} gives a warning. Models with
+  \code{se(sigma = FALSE)} and \code{latent = FALSE} and models with missing
+  response values (\code{mi()}) give an error.
 }
 \examples{
 \dontrun{
