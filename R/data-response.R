@@ -573,7 +573,7 @@ bhaz_basis_matrix <- function(y, args = list(), integrate = FALSE,
     }
     return(predict(basis, y))
   }
-  stopifnot(is.list(args))
+  args <- as.list(args)
   args$x <- y
   if (is.null(args$Boundary.knots)) {
     # avoid 'knots' outside 'Boundary.knots' error (#1143)
