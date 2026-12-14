@@ -690,56 +690,57 @@ projection_add_loo <- function(fit_sub, prj, vsel, ch, has_lost) {
     }
   )
   fit_sub$criteria$loo <- loo_is
-  # the reason why the 'loo' criterion is the LOO without validated search
-  reason_env <- new.env()
-  val <- with_no_validated_search_reason(
-    validated_info(vsel, pred_terms), reason_env
-  )
-  loo_validated <- FALSE
-  if (!is.null(val)) {
+  val <- validated_info(vsel, pred_terms)
+  loo_val <- NULL
+  if (is.list(val)) {
     # the in-sample lpd of projpred for 'p_loo' if the projection has a
     # lost signal
     lpd_prj <- if (has_lost) projection_lpd_projpred(prj, ch$keep)
-    loo_val <- with_no_validated_search_reason(
-      projection_loo_validated(fit_sub, fit, vsel, val, loo_is,
-                               lpd_all = lpd_prj),
-      reason_env
-    )
-    if (!is.null(loo_val)) {
-      fit_sub$criteria[[val$criterion]] <- loo_val
-      loo_validated <- TRUE
-      # loo(validated = FALSE), and loo() without a 'loo' criterion, give
-      # the LOO without validated search with these Pareto k warnings
-      fit_sub$projpred$loo <- as_projpred_loo_fixed_terms(
-        loo_is, length(pred_terms)
-      )
-      fit_sub$projpred$loo_warnings <- ulapply(warns, conditionMessage)
-      if (val$criterion == "loo") {
-        if (!is.null(loo_is$psis_object)) {
-          # the 'loo' criterion holds the same importance-sampling object
-          fit_sub$projpred$loo["psis_object"] <- list(NULL)
-        }
-      } else {
-        # as a brmsfit after add_criterion() with only this criterion, the
-        # result has no 'loo' criterion, so that loo_compare() does not use
-        # the LOO without validated search. loo() returns that LOO with a
-        # message
-        fit_sub$criteria$loo <- NULL
-        cmp <- if (val$criterion == "kfold") {
-          "loo_compare(..., criterion = \"kfold\")"
-        } else {
-          paste0("loo_subsample(fit_ref, fit), where fit_ref has a ",
-                 "'loo_subsample' criterion of the same observations")
-        }
-        message("The validated elpd is the '", val$criterion,
-                "' criterion; ", val$criterion, "() returns it. Compare ",
-                "it with ", cmp, ". The result has no 'loo' criterion.")
-      }
-    }
+    loo_val <- projection_loo_validated(fit_sub, fit, vsel, val, loo_is,
+                                        lpd_all = lpd_prj)
   }
-  if (!loo_validated) {
+  # the reason why the 'loo' criterion is the LOO without validated search
+  reason <- NULL
+  if (is.character(val)) {
+    reason <- val
+  } else if (is.character(loo_val)) {
+    reason <- loo_val
+  }
+  if (!is.null(reason)) {
+    message_no_validated_search(reason)
+  }
+  if (is.list(val) && is.null(reason)) {
+    fit_sub$criteria[[val$criterion]] <- loo_val
+    # loo(validated = FALSE), and loo() without a 'loo' criterion, give
+    # the LOO without validated search with these Pareto k warnings
+    fit_sub$projpred$loo <- as_projpred_loo_fixed_terms(
+      loo_is, length(pred_terms)
+    )
+    fit_sub$projpred$loo_warnings <- ulapply(warns, conditionMessage)
+    if (val$criterion == "loo") {
+      if (!is.null(loo_is$psis_object)) {
+        # the 'loo' criterion holds the same importance-sampling object
+        fit_sub$projpred$loo["psis_object"] <- list(NULL)
+      }
+    } else {
+      # as a brmsfit after add_criterion() with only this criterion, the
+      # result has no 'loo' criterion, so that loo_compare() does not use
+      # the LOO without validated search. loo() returns that LOO with a
+      # message
+      fit_sub$criteria$loo <- NULL
+      cmp <- if (val$criterion == "kfold") {
+        "loo_compare(..., criterion = \"kfold\")"
+      } else {
+        paste0("loo_subsample(fit_ref, fit), where fit_ref has a ",
+               "'loo_subsample' criterion of the same observations")
+      }
+      message("The validated elpd is the '", val$criterion,
+              "' criterion; ", val$criterion, "() returns it. Compare ",
+              "it with ", cmp, ". The result has no 'loo' criterion.")
+    }
+  } else {
     fit_sub$criteria$loo <- as_projpred_loo_fixed_terms(
-      loo_is, length(pred_terms), reason = reason_env$reason
+      loo_is, length(pred_terms), reason = reason
     )
     for (w in warns) {
       warning(w)
@@ -748,27 +749,10 @@ projection_add_loo <- function(fit_sub, prj, vsel, ch, has_lost) {
   fit_sub
 }
 
-# message that the stored LOO is the LOO without validated search; the
-# condition has the reason as element 'reason' (see
-# with_no_validated_search_reason())
+# message that the stored LOO is the LOO without validated search
 message_no_validated_search <- function(reason) {
-  cond <- structure(
-    class = c("no_validated_search_message", "message", "condition"),
-    list(message = paste0("The stored LOO does not include the selection of ",
-                          "the predictor terms (", reason, ").\n"),
-         call = NULL, reason = reason)
-  )
-  message(cond)
-  invisible(NULL)
-}
-
-# evaluate 'expr' and record the reason of a message_no_validated_search()
-# call in 'env$reason' (the message is still shown)
-with_no_validated_search_reason <- function(expr, env) {
-  withCallingHandlers(
-    expr,
-    no_validated_search_message = function(m) env$reason <- m$reason
-  )
+  message("The stored LOO does not include the selection of the predictor ",
+          "terms (", reason, ").")
 }
 
 # the LOO without validated search with the projpred header in print()
@@ -781,51 +765,48 @@ as_projpred_loo_fixed_terms <- function(x, nterms, reason = NULL) {
 }
 
 # submodel size and criterion name if 'vsel' has validated cross-validation
-# results for the submodel, otherwise NULL (with a message that says why)
+# results for the submodel
 # @return a list with elements 'nterms' (size), 'criterion' ("loo",
 #   "loo_subsample" or "kfold") and 'idx' (observations with validated
-#   results)
+#   results), the reason as a character string if 'vsel' has no validated
+#   results for the submodel, or NULL if 'vsel' is NULL
 validated_info <- function(vsel, pred_terms) {
   if (is.null(vsel)) {
     return(NULL)
   }
   nterms <- length(pred_terms)
   if (is.null(vsel$cv_method)) {
-    return(message_no_validated_search("varsel() results"))
+    return("varsel() results")
   }
   if (!isTRUE(vsel$validate_search)) {
-    return(message_no_validated_search("no validated search results"))
+    return("no validated search results")
   }
   reason <- cens_validated_reason(vsel)
   if (is.null(reason)) {
     reason <- trunc_validated_reason(vsel)
   }
   if (!is.null(reason)) {
-    return(message_no_validated_search(reason))
+    return(reason)
   }
   if (!setequal(pred_terms, vsel$predictor_ranking[seq_len(nterms)])) {
-    return(message_no_validated_search(
+    return(
       "the predictor terms are not the first terms of the predictor ranking"
-    ))
+    )
   }
   if (any(grepl("|", pred_terms, fixed = TRUE)) &&
       isTRUE(getOption("projpred.mlvl_pred_new", FALSE))) {
-    return(message_no_validated_search(
-      "option projpred.mlvl_pred_new = TRUE with group-level terms"
-    ))
+    return("option projpred.mlvl_pred_new = TRUE with group-level terms")
   }
   if (nterms + 1 > length(vsel$summaries$sub)) {
-    return(message_no_validated_search(
-      "no cross-validation results for this submodel size"
-    ))
+    return("no cross-validation results for this submodel size")
   }
   if (isTRUE(vsel$full_ref) && nterms == length(vsel$predictor_ranking)) {
     # projpred gives the results of the reference model for this size, not
     # those of the projection
-    return(message_no_validated_search(paste(
+    return(paste(
       "the cross-validation results of the submodel with all terms are",
       "those of the reference model"
-    )))
+    ))
   }
   n <- vsel$nobs_train
   if (identical(vsel$cv_method, "kfold")) {
@@ -835,9 +816,7 @@ validated_info <- function(vsel, pred_terms) {
     criterion <- "loo_subsample"
     idx <- sort(vsel$loo_inds)
     if (length(idx) != vsel$nloo || !all(idx %in% seq_len(n))) {
-      return(message_no_validated_search(
-        "no valid indices of the subsampled LOO"
-      ))
+      return("no valid indices of the subsampled LOO")
     }
   } else {
     criterion <- "loo"
@@ -930,7 +909,8 @@ overfit_no_validated_search_elpd <- function(vsel, loo_is, nterms, idx,
 }
 
 # LOO, subsampled LOO or K-fold object with the validated pointwise elpd of
-# a submodel from a projpred vsel object, or NULL (with a message)
+# a submodel from a projpred vsel object, or the reason as a character string
+# if it cannot be computed
 # @param val output of validated_info()
 # @param loo_is the LOO object without validated search; its importance
 #   sampling object is kept for loo_predict() and the LOO-PIT
@@ -948,16 +928,16 @@ projection_loo_validated <- function(fit_sub, fit_ref, vsel, val, loo_is,
   }
   elpd_all <- sub_lppd(vsel$summaries$sub[[nterms + 1]])
   if (latent && !is.null(elpd_all) && all(is.na(elpd_all))) {
-    return(message_no_validated_search(paste0(
+    return(paste0(
       "projpred has no response-scale log likelihood of the latent ",
       "projection for family '", family(fit_sub)$family, "'"
-    )))
+    ))
   }
   if (length(elpd_all) != n || anyNA(elpd_all[idx])) {
-    return(message_no_validated_search(paste0(
+    return(paste0(
       "the projpred results do not have the validated elpd values of the ",
       length(idx), " observations"
-    )))
+    ))
   }
   elpd <- elpd_all[idx]
   ll <- log_lik(fit_sub)
@@ -970,21 +950,15 @@ projection_loo_validated <- function(fit_sub, fit_ref, vsel, val, loo_is,
   if (val$criterion == "loo_subsample") {
     approx <- sub_lppd(vsel$summaries_fast$sub[[nterms + 1]])
     if (length(approx) != n || anyNA(approx)) {
-      return(message_no_validated_search(
-        "no fast LOO results for all observations of the subsampled LOO"
-      ))
+      return("no fast LOO results for all observations of the subsampled LOO")
     }
     mcse <- loo_is$pointwise[idx, "mcse_elpd_loo"]
     if (anyNA(mcse)) {
-      return(message_no_validated_search(
-        "no MCSE values for all observations of the subsampled LOO"
-      ))
+      return("no MCSE values for all observations of the subsampled LOO")
     }
     pareto_k <- reference_pareto_k(fit_ref, idx)
     if (is.null(pareto_k)) {
-      return(message_no_validated_search(
-        "no Pareto k values for the subsampled LOO"
-      ))
+      return("no Pareto k values for the subsampled LOO")
     }
     pointwise <- cbind(
       elpd_loo = elpd, mcse_elpd_loo = mcse, p_loo = lpd - elpd,

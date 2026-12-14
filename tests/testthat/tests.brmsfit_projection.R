@@ -2009,6 +2009,8 @@ test_that("as_brmsfit() of a latent K-fold vsel stores the validated elpd", {
   )
   expect_null(fit_vna$criteria$kfold)
   expect_s3_class(fit_vna$criteria$loo, FIXED_TERMS_LOO_CLASS, exact = TRUE)
+  expect_match(attr(fit_vna$criteria$loo, "no_validated_search_reason"),
+               "no response-scale log likelihood")
 })
 
 test_that("as_brmsfit() refuses non-flexible cumulative thresholds", {
