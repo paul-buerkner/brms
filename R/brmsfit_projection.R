@@ -2144,10 +2144,10 @@ projection_check_sm_draws <- function(nms, expected) {
   }
   if (!any(grepl("^(bs|s)_", nms))) {
     stop2("projpred gave the projected draws of the smooth terms in the ",
-          "mgcv basis, not in the basis of brms (see the warnings of ",
-          "projpred). This happens with projpred versions that do not give ",
-          "the brms basis, and if projpred cannot match the basis of the ",
-          "reference model fit (for example with user-specified knots).")
+          "mgcv basis, not in the basis of brms. This happens if projpred ",
+          "cannot map a smooth term to the basis of the reference model fit ",
+          "(see the warnings of projpred), and if the submodel fits of the ",
+          "draws are not all of the same class (without a warning).")
   }
   missing_nms <- setdiff(sm_expected, nms)
   if (length(missing_nms)) {
