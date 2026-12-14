@@ -286,15 +286,9 @@ as_brmsfit.vsel <- function(x, nterms = NULL, ndraws = NULL, loo = TRUE,
       # projpred gives the results of the reference model for the submodel
       # with all terms of the reference model (projpred::project() would
       # return thinned reference model draws for it)
-      if (!is.brmsfit(x$refmodel$fit)) {
-        stop2("The reference model fit must be a 'brmsfit'.")
-      }
+      check_projection_ref_fit(x$refmodel$fit)
       if (is.null(nterms)) {
-        nterms <- projpred::suggest_size(x, warnings = FALSE)
-        if (length(nterms) != 1L || is.na(nterms)) {
-          stop2("projpred::suggest_size() gave no submodel size; ",
-                "give 'nterms'.")
-        }
+        nterms <- projection_suggest_size(x, warnings = FALSE)
       }
       if (length(nterms) == 1L &&
           isTRUE(nterms == length(x$predictor_ranking))) {
@@ -321,6 +315,24 @@ as_brmsfit.vsel <- function(x, nterms = NULL, ndraws = NULL, loo = TRUE,
     )
     message_no_validated_search(reason)
     attr(out$criteria$loo, "no_validated_search_reason") <- reason
+  }
+  out
+}
+
+# stop if the reference model fit 'fit' of a projpred object is not a brmsfit
+check_projection_ref_fit <- function(fit) {
+  if (!is.brmsfit(fit)) {
+    stop2("The reference model fit must be a 'brmsfit'.")
+  }
+  invisible(fit)
+}
+
+# the submodel size from projpred::suggest_size() for the vsel object 'vsel'
+# @param ... further arguments of projpred::suggest_size()
+projection_suggest_size <- function(vsel, ...) {
+  out <- projpred::suggest_size(vsel, ...)
+  if (length(out) != 1L || is.na(out)) {
+    stop2("projpred::suggest_size() gave no submodel size; give 'nterms'.")
   }
   out
 }
@@ -445,9 +457,7 @@ projection_approach <- function(latent, family_name) {
 # @param ... arguments of projpred::project(), possibly 'predictor_terms'
 project_other_approach <- function(vsel, latent, nterms, ndraws, ...) {
   fit <- vsel$refmodel$fit
-  if (!is.brmsfit(fit)) {
-    stop2("The reference model fit must be a 'brmsfit'.")
-  }
+  check_projection_ref_fit(fit)
   family <- family(fit)
   check_projection_family(family, latent, hint_latent = TRUE)
   check_projection_ad(formula(fit), latent)
@@ -456,11 +466,7 @@ project_other_approach <- function(vsel, latent, nterms, ndraws, ...) {
   dots[["predictor_terms"]] <- NULL
   if (is.null(terms)) {
     if (is.null(nterms)) {
-      nterms <- projpred::suggest_size(vsel)
-      if (length(nterms) != 1L || is.na(nterms)) {
-        stop2("projpred::suggest_size() gave no submodel size; ",
-              "give 'nterms'.")
-      }
+      nterms <- projection_suggest_size(vsel)
     }
     rk <- vsel$predictor_ranking
     if (length(nterms) != 1L || is.na(nterms) || nterms < 0 ||
@@ -484,9 +490,7 @@ project_other_approach <- function(vsel, latent, nterms, ndraws, ...) {
 projection_to_brmsfit <- function(prj, loo = TRUE, vsel = NULL) {
   refm <- prj$refmodel
   fit <- refm$fit
-  if (!is.brmsfit(fit)) {
-    stop2("The reference model fit must be a 'brmsfit'.")
-  }
+  check_projection_ref_fit(fit)
   if (inherits(prj$outdmin, "projpred_ref_draws")) {
     # thinned reference model draws for the submodel with all terms of the
     # reference model (see projpred::project())
@@ -980,15 +984,12 @@ projection_loo_validated <- function(fit_sub, fit_ref, vsel, val, loo_is,
     )
     class(out) <- c("psis_loo_ss", "psis_loo", "importance_sampling_loo",
                     "loo")
-    attr(out, "dims") <- c(attr(pareto_k, "ndraws"), length(idx))
-    attr(out, "yhash") <- attr(loo_is, "yhash")
     # TODO: replace the loo internals with an exported loo function
     out <- loo:::loo_subsample_estimation_diff_srs(out)
     # print() gives the projpred header, then the output of the loo package
     class(out) <- c("projpred_loo_ss", class(out))
-    attr(out, "ndraws_prj") <- nrow(ll)
-    attr(out, "cv_method") <- vsel$cv_method
-    attr(out, "nterms") <- nterms
+    out <- validated_attributes(out, attr(pareto_k, "ndraws"), nrow(ll),
+                                vsel, nterms, loo_is)
     # (the fast LOO has no NA, so a source is usable)
     nv <- overfit_no_validated_search_elpd(vsel, nterms, idx, sub_lppd, n)
     attr(out, "search_overfit") <- search_overfit(nv$elpd, elpd, idx)
@@ -1010,11 +1011,7 @@ projection_loo_validated <- function(fit_sub, fit_ref, vsel, val, loo_is,
   }
   class(out) <- c("projpred_loo", "loo")
   ndraws_k <- if (is.null(pareto_k)) nrow(ll) else attr(pareto_k, "ndraws")
-  attr(out, "dims") <- c(ndraws_k, n)
-  attr(out, "ndraws_prj") <- nrow(ll)
-  attr(out, "cv_method") <- vsel$cv_method
-  attr(out, "nterms") <- nterms
-  attr(out, "yhash") <- attr(loo_is, "yhash")
+  out <- validated_attributes(out, ndraws_k, nrow(ll), vsel, nterms, loo_is)
   nv <- overfit_no_validated_search_elpd(vsel, nterms, idx, sub_lppd, n)
   if (!is.null(nv)) {
     attr(out, "search_overfit") <- search_overfit(nv$elpd, elpd, idx)
@@ -1055,12 +1052,24 @@ projection_kfold_validated <- function(elpd, lpd, vsel, fit_ref, loo_is, nterms,
   }
   attr(out, "K") <- vsel$K
   attr(out, "folds") <- folds
-  attr(out, "dims") <- c(ndraws_prj, length(elpd))
-  attr(out, "ndraws_prj") <- ndraws_prj
-  attr(out, "cv_method") <- vsel$cv_method
-  attr(out, "nterms") <- nterms
-  attr(out, "yhash") <- attr(loo_is, "yhash")
-  out
+  validated_attributes(out, ndraws_prj, ndraws_prj, vsel, nterms, loo_is)
+}
+
+# set the attributes of the validated elpd object 'x' of a submodel
+# @param ndraws the number of draws of the importance weights (the first
+#   element of attribute 'dims')
+# @param ndraws_prj the number of projected draws
+# @param vsel the projpred vsel object
+# @param nterms the submodel size
+# @param loo_is the LOO object without validated search
+validated_attributes <- function(x, ndraws, ndraws_prj, vsel, nterms,
+                                 loo_is) {
+  attr(x, "dims") <- c(ndraws, nrow(x$pointwise))
+  attr(x, "ndraws_prj") <- ndraws_prj
+  attr(x, "cv_method") <- vsel$cv_method
+  attr(x, "nterms") <- nterms
+  attr(x, "yhash") <- attr(loo_is, "yhash")
+  x
 }
 
 # the first lines of print() for the validated elpd of projpred (the same
@@ -1224,8 +1233,7 @@ projection_latent_draws <- function(draws, fit, family, ref_ids) {
         stop2("The reference model has neither '", dp, "' draws nor a ",
               "fixed value of '", dp, "'; this is not supported.")
       }
-      draws <- cbind(draws, dp_draws)
-      colnames(draws)[ncol(draws)] <- dp
+      draws <- cbind(draws, matrix(dp_draws, dimnames = list(NULL, dp)))
     }
     if (is_cox(family)) {
       # the baseline hazard of the reference draw, as in the response-scale
@@ -1327,6 +1335,12 @@ gauss_hermite_normal <- function(n = 10L) {
   list(x = e$values, w = e$vectors[1, ]^2)
 }
 
+# Gauss-Hermite sum of the values 'x' (a list with one element per node) with
+# the weights 'w'
+gh_sum <- function(x, w) {
+  Reduce(`+`, lapply(seq_along(x), function(j) w[j] * x[[j]]))
+}
+
 # change the draws of a latent submodel so that its predictive distribution
 # approximates the one of projpred with the lost signal
 # projpred integrates the response-scale results of a latent submodel over
@@ -1381,11 +1395,9 @@ projection_lost_draws <- function(draws, fit_sub, family_ref, lost_sd,
   # the linear predictor of the submodel, with placeholders for the
   # distributional parameters of a new family
   expected <- projection_par_names(fit_sub)
-  tmp <- draws
-  for (nm in setdiff(expected, nms)) {
-    tmp <- cbind(tmp, 1)
-    colnames(tmp)[ncol(tmp)] <- nm
-  }
+  new_nms <- setdiff(expected, nms)
+  tmp <- cbind(draws, matrix(1, ndr, length(new_nms),
+                             dimnames = list(NULL, new_nms)))
   fit_tmp <- fit_sub
   fit_tmp$fit <- stanfit_from_draws(tmp[, expected, drop = FALSE],
                                     chain = chain)
@@ -1437,9 +1449,7 @@ projection_lost_draws <- function(draws, fit_sub, family_ref, lost_sd,
         b[s] <- scale_factor(d)
         next
       }
-      pbar <- Reduce(`+`, lapply(seq_along(nodes), function(j) {
-        gh$w[j] * cat_probs(thres, nodes[[j]])
-      }))
+      pbar <- gh_sum(lapply(nodes, cat_probs, th = thres), gh$w)
       fit_type <- "ordinal"
       wt <- wobs
     } else {
@@ -1449,9 +1459,7 @@ projection_lost_draws <- function(draws, fit_sub, family_ref, lost_sd,
         m <- inv_link(x, link)
         if (binary) pmin(pmax(m, eps), 1 - eps) else pmax(m, eps)
       })
-      pbar <- Reduce(`+`, lapply(seq_along(mu_nodes), function(j) {
-        gh$w[j] * mu_nodes[[j]]
-      }))
+      pbar <- gh_sum(mu_nodes, gh$w)
       if (binary && scale_closed) {
         b[s] <- scale_factor(d)
       } else if (log_exact) {
@@ -1513,8 +1521,7 @@ projection_lost_draws <- function(draws, fit_sub, family_ref, lost_sd,
     if (disp_nm %in% nms) {
       draws[, disp_nm] <- disp
     } else {
-      draws <- cbind(draws, disp)
-      colnames(draws)[ncol(draws)] <- disp_nm
+      draws <- cbind(draws, matrix(disp, dimnames = list(NULL, disp_nm)))
     }
   }
   if (fam_sub$family == "weibull") {
@@ -1988,9 +1995,8 @@ weibull_lost_kl <- function(k_ref, d, gh) {
 lost_signal_disp <- function(family_sub, mu_nodes, w, disp_ref, wobs, d,
                              log_link, trials = NULL) {
   eps <- 1e-12
-  idx <- seq_along(mu_nodes)
-  pbar <- Reduce(`+`, lapply(idx, function(j) w[j] * mu_nodes[[j]]))
-  vbar <- Reduce(`+`, lapply(idx, function(j) w[j] * mu_nodes[[j]]^2))
+  pbar <- gh_sum(mu_nodes, w)
+  vbar <- gh_sum(lapply(mu_nodes, `^`, 2), w)
   vbar <- pmax(vbar - pbar^2, 0)
   if (family_sub == "negbinomial") {
     inv_ref <- if (is.null(disp_ref)) 0 else 1 / disp_ref
