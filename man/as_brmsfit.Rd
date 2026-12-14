@@ -124,10 +124,12 @@ Each projected draw comes from one draw of the reference model
   with its SE. The print names the source of the elpd without validated
   search. With the source "fold-wise projections", both elpd values come
   from the same folds, and the search overfit is zero where all folds
-  select the same terms. With the sources "one projection" and "no
-  validated search", the search overfit also has the difference between
-  two projections, and its value for \code{nterms = 0} shows this
-  difference. For a subsample, the print also shows the subsampling SE.
+  select the same terms. With the source "one projection", the search
+  overfit also has the difference between two projections, and its value
+  for \code{nterms = 0} shows this difference. If \pkg{projpred} has no
+  elpd without validated search for all observations, the print has no
+  search overfit. For a subsample, the print also shows the subsampling
+  SE.
 
   \code{as_brmsfit} cannot check two conditions of the validated elpd.
   \code{cv_varsel} must run with the option

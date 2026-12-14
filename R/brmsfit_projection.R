@@ -96,10 +96,12 @@
 #'   with its SE. The print names the source of the elpd without validated
 #'   search. With the source "fold-wise projections", both elpd values come
 #'   from the same folds, and the search overfit is zero where all folds
-#'   select the same terms. With the sources "one projection" and "no
-#'   validated search", the search overfit also has the difference between
-#'   two projections, and its value for \code{nterms = 0} shows this
-#'   difference. For a subsample, the print also shows the subsampling SE.
+#'   select the same terms. With the source "one projection", the search
+#'   overfit also has the difference between two projections, and its value
+#'   for \code{nterms = 0} shows this difference. If \pkg{projpred} has no
+#'   elpd without validated search for all observations, the print has no
+#'   search overfit. For a subsample, the print also shows the subsampling
+#'   SE.
 #'
 #'   \code{as_brmsfit} cannot check two conditions of the validated elpd.
 #'   \code{cv_varsel} must run with the option
@@ -815,9 +817,6 @@ validated_info <- function(vsel, pred_terms) {
   } else if (!is.null(vsel$nloo) && vsel$nloo < n) {
     criterion <- "loo_subsample"
     idx <- sort(vsel$loo_inds)
-    if (length(idx) != vsel$nloo || !all(idx %in% seq_len(n))) {
-      return("no valid indices of the subsampled LOO")
-    }
   } else {
     criterion <- "loo"
     idx <- seq_len(n)
@@ -851,22 +850,24 @@ reference_pareto_k <- function(fit_ref, idx) {
 # search overfit: the elpd without validated search minus the validated elpd,
 # with its SE (for a subsample, the difference estimator of the subsampled
 # LOO, with its subsampling SE)
+# For a subsample, the approximation of the pointwise difference is 0: with
+# the source "folds", both elpd values have the same fast LOO approximation,
+# and with the source "psis", the elpd without validated search is the
+# approximation (see overfit_no_validated_search_elpd()).
 # @param elpd_nv pointwise elpd without validated search (at least for the
 #   observations 'idx')
 # @param elpd validated pointwise elpd of the observations 'idx'
 # @param idx observations of the validated elpd
-# @param d_approx approximation of the pointwise difference for all
-#   observations (only for a subsample)
 # @return a named vector with elements 'Estimate', 'SE' and, for a
 #   subsample, 'subsampling SE'
-search_overfit <- function(elpd_nv, elpd, idx, d_approx = NULL) {
+search_overfit <- function(elpd_nv, elpd, idx) {
   n <- length(elpd_nv)
   d <- elpd_nv[idx] - elpd
   if (length(idx) == n) {
     return(c(Estimate = sum(d), SE = sqrt(n) * stats::sd(d)))
   }
   # TODO: replace the loo internals with an exported loo function
-  est <- loo:::srs_diff_est(y_approx = d_approx, y = d, y_idx = idx)
+  est <- loo:::srs_diff_est(y_approx = rep(0, n), y = d, y_idx = idx)
   # (rounding can make a variance slightly negative)
   c(Estimate = est$y_hat, SE = sqrt(max(est$hat_v_y, 0)),
     "subsampling SE" = sqrt(max(est$v_y_hat, 0)))
@@ -875,19 +876,17 @@ search_overfit <- function(elpd_nv, elpd, idx, d_approx = NULL) {
 # pointwise elpd without validated search for the search overfit, from the
 # first usable one of these sources of the vsel object: "folds" (the LOO-CV of
 # projpred along the full-data predictor ranking in the folds of the validated
-# search, element 'summaries_fulldata_path'), "psis" (the fast PSIS-LOO of
-# projpred along the full-data search path, element 'summaries_fast'), "loo"
-# (the LOO of the submodel without validated search, 'loo_is')
+# search, element 'summaries_fulldata_path') and "psis" (the fast PSIS-LOO of
+# projpred along the full-data search path, element 'summaries_fast')
 # @param vsel the projpred vsel object
-# @param loo_is the LOO object without validated search
 # @param nterms submodel size
 # @param idx observations of the validated elpd
 # @param sub_lppd function that gives the response-scale lppd of a summary
+# @param n number of observations
 # @return a list with elements 'elpd' (all observations; for "folds" with a
-#   subsample, NA outside the validated observations) and 'source'
-overfit_no_validated_search_elpd <- function(vsel, loo_is, nterms, idx,
-                                             sub_lppd) {
-  n <- nrow(loo_is$pointwise)
+#   subsample, NA outside the validated observations) and 'source', or NULL
+#   if no source is usable
+overfit_no_validated_search_elpd <- function(vsel, nterms, idx, sub_lppd, n) {
   fd <- vsel$summaries_fulldata_path$sub[[nterms + 1]]
   if (!is.null(fd)) {
     elpd_fd <- sub_lppd(fd)
@@ -905,7 +904,7 @@ overfit_no_validated_search_elpd <- function(vsel, loo_is, nterms, idx,
       return(list(elpd = elpd_fast, source = "psis"))
     }
   }
-  list(elpd = loo_is$pointwise[, "elpd_loo"], source = "loo")
+  NULL
 }
 
 # LOO, subsampled LOO or K-fold object with the validated pointwise elpd of
@@ -990,14 +989,9 @@ projection_loo_validated <- function(fit_sub, fit_ref, vsel, val, loo_is,
     attr(out, "ndraws_prj") <- nrow(ll)
     attr(out, "cv_method") <- vsel$cv_method
     attr(out, "nterms") <- nterms
-    # the approximation of the pointwise difference is 0 for the source
-    # "folds" (both elpd values have the fast LOO approximation) and for
-    # "psis" (the elpd without validated search is the approximation), and
-    # the LOO minus the approximation for "loo"
-    nv <- overfit_no_validated_search_elpd(vsel, loo_is, nterms, idx, sub_lppd)
-    d_approx <- if (nv$source == "folds") rep(0, n) else nv$elpd - approx
-    attr(out, "search_overfit") <- search_overfit(nv$elpd, elpd, idx,
-                                                  d_approx = d_approx)
+    # (the fast LOO has no NA, so a source is usable)
+    nv <- overfit_no_validated_search_elpd(vsel, nterms, idx, sub_lppd, n)
+    attr(out, "search_overfit") <- search_overfit(nv$elpd, elpd, idx)
     attr(out, "search_overfit_source") <- nv$source
     return(out)
   }
@@ -1021,9 +1015,11 @@ projection_loo_validated <- function(fit_sub, fit_ref, vsel, val, loo_is,
   attr(out, "cv_method") <- vsel$cv_method
   attr(out, "nterms") <- nterms
   attr(out, "yhash") <- attr(loo_is, "yhash")
-  nv <- overfit_no_validated_search_elpd(vsel, loo_is, nterms, idx, sub_lppd)
-  attr(out, "search_overfit") <- search_overfit(nv$elpd, elpd, idx)
-  attr(out, "search_overfit_source") <- nv$source
+  nv <- overfit_no_validated_search_elpd(vsel, nterms, idx, sub_lppd, n)
+  if (!is.null(nv)) {
+    attr(out, "search_overfit") <- search_overfit(nv$elpd, elpd, idx)
+    attr(out, "search_overfit_source") <- nv$source
+  }
   out
 }
 
@@ -1088,10 +1084,9 @@ print_projpred_loo_header <- function(x, cv, obs, sfx, digits = 1) {
     fmt <- function(v) format(round(v, digits), nsmall = digits)
     ss_se <- overfit["subsampling SE"]
     nv_txt <- switch(
-      attr(x, "search_overfit_source") %||% "loo",
+      attr(x, "search_overfit_source"),
       folds = "fold-wise projections",
-      psis = "one projection",
-      "no validated search"
+      psis = "one projection"
     )
     cat(paste0(
       "Search overfit = elpd without validated search minus validated elpd.\n",
@@ -1253,15 +1248,11 @@ projection_latent_draws <- function(draws, fit, family, ref_ids) {
   draws
 }
 
-# the SDs of the lost signal of the projected draws 'keep' (zeros if the
-# projection has none, for example from projpred versions without it)
+# the SDs of the lost signal of the projected draws 'keep' (0 for a value
+# that is not finite)
 projection_lost_sd <- function(prj, keep) {
-  out <- prj$lost_sd
-  if (is.null(out)) {
-    return(rep(0, length(keep)))
-  }
-  out <- as.numeric(out[keep])
-  out[!is.finite(out) | out < 0] <- 0
+  out <- as.numeric(prj$lost_sd[keep])
+  out[!is.finite(out)] <- 0
   out
 }
 
@@ -2391,9 +2382,6 @@ rename_projection_b <- function(nms) {
 projection_chains <- function(prj, fit) {
   cl_ref <- prj$cl_ref
   n_prj <- prj$nprjdraws
-  if (is.null(cl_ref) || is.null(n_prj)) {
-    stop2("The projection has no 'cl_ref' or 'nprjdraws' element.")
-  }
   s_used <- which(!is.na(cl_ref))
   ref_of_prj <- integer(n_prj)
   ref_of_prj[cl_ref[s_used]] <- s_used

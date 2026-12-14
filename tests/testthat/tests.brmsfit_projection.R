@@ -406,25 +406,28 @@ test_that("as_brmsfit() of a vsel stores the validated LOO", {
 test_that("the search overfit uses the first usable elpd source", {
   fit_prj <- SW(as_brmsfit(vs_val, nterms = 2, ndraws = 100))
   lo <- loo(fit_prj)
-  lo_nv <- SW(loo(fit_prj, validated = FALSE))
-  # the search overfit with the LOO without validated search as the source
-  # ('summaries_fast' of projpred's full LOO-CV comes before this source, so
-  # it is removed here): elpd without validated search minus validated elpd,
-  # with the SE of the pointwise differences
-  vs_loo <- vs_val
-  vs_loo$summaries_fast <- NULL
-  lo_l <- SW(loo(SW(as_brmsfit(vs_loo, nterms = 2, ndraws = 100))))
-  expect_identical(attr(lo_l, "search_overfit_source"), "loo")
-  overfit <- attr(lo_l, "search_overfit")
-  expect_equal(overfit[["Estimate"]],
-               lo_nv$estimates["elpd_loo", "Estimate"] -
-                 lo$estimates["elpd_loo", "Estimate"])
-  d <- lo_nv$pointwise[, "elpd_loo"] - lo$pointwise[, "elpd_loo"]
-  expect_equal(overfit[["SE"]], sqrt(n) * sd(d))
-  expect_equal(names(overfit), c("Estimate", "SE"))
+  # with projpred's fast PSIS-LOO along the full-data search path (here the
+  # validated results plus 'sh'): elpd without validated search minus
+  # validated elpd, with the SE of the pointwise differences
+  sh <- 0.5 * seq_len(n) / n
+  vs_ps <- vs_val
+  vs_ps$summaries_fulldata_path <- NULL
+  vs_ps$summaries_fast <- vs_val$summaries
+  for (k in seq_along(vs_ps$summaries_fast$sub)) {
+    vs_ps$summaries_fast$sub[[k]]$lppd <-
+      vs_ps$summaries_fast$sub[[k]]$lppd + sh
+  }
+  lo_ps <- SW(loo(SW(as_brmsfit(vs_ps, nterms = 2, ndraws = 100))))
+  expect_equal(attr(lo_ps, "search_overfit"),
+               c(Estimate = sum(sh), SE = sqrt(n) * sd(sh)))
+  expect_identical(attr(lo_ps, "search_overfit_source"), "psis")
+  expect_true(any(grepl(
+    "Search overfit (one projection): ",
+    capture.output(print(lo_ps)), fixed = TRUE
+  )))
   # with projpred's LOO-CV along the full-data predictor ranking, the search
   # overfit comes from these results (here the validated results plus 0.5)
-  vs_fd <- vs_loo
+  vs_fd <- vs_ps
   vs_fd$summaries_fulldata_path <- vs_val$summaries
   for (k in seq_along(vs_fd$summaries_fulldata_path$sub)) {
     vs_fd$summaries_fulldata_path$sub[[k]]$lppd <-
@@ -443,33 +446,25 @@ test_that("the search overfit uses the first usable elpd source", {
     "Search overfit = elpd without validated search minus validated elpd.",
     pr_fd, fixed = TRUE
   )))
-  expect_true(any(grepl("Search overfit (no validated search): ",
-                        capture.output(print(lo_l)), fixed = TRUE)))
   # projpred's results with NA for a validated observation: the next source
-  # (here the LOO without validated search, because 'vs_loo' has no
-  # 'summaries_fast'), with a message
+  # (the fast PSIS-LOO of 'vs_ps'), with a message
   vs_fd$summaries_fulldata_path$sub[[3]]$lppd[1] <- NA
   expect_message(fit_fd_na <- SW(as_brmsfit(vs_fd, nterms = 2, ndraws = 100)),
                  "so the search overfit does not use them")
-  expect_equal(attr(SW(loo(fit_fd_na)), "search_overfit"), overfit)
-  expect_identical(attr(SW(loo(fit_fd_na)), "search_overfit_source"), "loo")
-  # with projpred's fast PSIS-LOO along the full-data search path (here the
-  # validated results plus 0.25)
-  vs_ps <- vs_val
-  vs_ps$summaries_fast <- vs_val$summaries
-  for (k in seq_along(vs_ps$summaries_fast$sub)) {
-    vs_ps$summaries_fast$sub[[k]]$lppd <-
-      vs_ps$summaries_fast$sub[[k]]$lppd + 0.25
-  }
-  lo_ps <- SW(loo(SW(as_brmsfit(vs_ps, nterms = 2, ndraws = 100))))
-  expect_equal(attr(lo_ps, "search_overfit"), c(Estimate = 0.25 * n, SE = 0))
-  expect_identical(attr(lo_ps, "search_overfit_source"), "psis")
-  expect_true(any(grepl(
-    "Search overfit (one projection): ",
-    capture.output(print(lo_ps)), fixed = TRUE
-  )))
-  # the source of 'lo' depends on the projpred version, so only the start of
-  # the line is checked ('lo_fd', 'lo_l' and 'lo_ps' check the labels)
+  lo_fd_na <- SW(loo(fit_fd_na))
+  expect_equal(attr(lo_fd_na, "search_overfit"),
+               attr(lo_ps, "search_overfit"))
+  expect_identical(attr(lo_fd_na, "search_overfit_source"), "psis")
+  # no usable source (NA in the fast PSIS-LOO): no search overfit
+  vs_none <- vs_ps
+  vs_none$summaries_fast$sub[[3]]$lppd[1] <- NA
+  lo_none <- SW(loo(SW(as_brmsfit(vs_none, nterms = 2, ndraws = 100))))
+  expect_s3_class(lo_none, c("projpred_loo", "loo"), exact = TRUE)
+  expect_null(attr(lo_none, "search_overfit"))
+  expect_true(!any(grepl("Search overfit", capture.output(print(lo_none)),
+                         fixed = TRUE)))
+  # the source of 'lo' depends on the vsel, so only the start of the line is
+  # checked ('lo_fd' and 'lo_ps' check the labels)
   pr <- capture.output(print(lo))
   expect_true(any(grepl("Search overfit (", pr, fixed = TRUE)))
 })
@@ -1348,17 +1343,10 @@ test_that("as_brmsfit() holds the lost signal of weibull models", {
 })
 
 test_that("as_brmsfit() without a lost signal gives the old submodel", {
-  prj <- project_lost(fit_pois, "x1", seed = 31)
   prj_none <- project_latent(fit_pois, "x1", seed = 31)
   fit_none <- SW(as_brmsfit(prj_none, loo = FALSE))
   expect_equal(family(fit_none)$family, "poisson")
   expect_null(fit_none$projpred$lost_signal)
-  # a projection of projpred versions without the lost signal
-  prj_old <- prj
-  prj_old$lost_sd <- NULL
-  fit_old <- SW(as_brmsfit(prj_old, loo = FALSE))
-  expect_equal(family(fit_old)$family, "poisson")
-  expect_equal(as.matrix(fit_old), as.matrix(fit_none))
   # trunc(): the submodel without the lost signal, with a message
   dat_tr <- dat
   dat_tr$ub <- max(dat$cnt) + 2
