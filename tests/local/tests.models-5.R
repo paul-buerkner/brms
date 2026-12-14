@@ -908,12 +908,13 @@ test_that("projpred warns about addition terms if 'latent = FALSE'",
   expect_equal(ad_warning(fit_none), character(0))
   expect_equal(ad_warning(brm(y ~ x1, dat, empty = TRUE)), character(0))
 
-  # no warning before the projpred error for an unsupported family
+  # no warning before the projpred error for a family without the
+  # traditional projection
   fit_st <- brm(y | trunc(lb = 0) ~ x1, dat, family = student(), empty = TRUE)
-  w <- capture_warnings(
-    expect_error(projpred::get_refmodel(fit_st),
-                 "not supported|only by the latent projection")
-  )
+  w <- capture_warnings(expect_error(
+    projpred::get_refmodel(fit_st),
+    "Family 'student' is (not supported|supported only by the latent)"
+  ))
   expect_false(any(grepl("Projpred ignores", w, fixed = TRUE)))
 }))
 
