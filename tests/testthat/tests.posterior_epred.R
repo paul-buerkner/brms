@@ -319,8 +319,8 @@ test_that("truncated discrete posterior_epred keeps the lower bound", {
 })
 
 test_that("truncated discrete posterior_epred works with one draw", {
-  # each of one draw, one observation and one support value (lb = ub) can
-  # drop a dimension of the kernel array
+  # one draw, one observation and one support value (lb = ub) are the cases
+  # in which an S x N result can lose a dimension
   epred_prep <- function(mu, family, ...) {
     prep <- structure(list(ndraws = nrow(mu), nobs = ncol(mu)),
                       class = "brmsprep")
@@ -331,9 +331,9 @@ test_that("truncated discrete posterior_epred works with one draw", {
   # a bound has one value or one value per observation
   bnd <- function(x, mu) matrix(x, nrow(mu), ncol(mu), byrow = TRUE)
   epred_pois <- function(mu, lb, ub) {
-    suppressMessages(brms:::posterior_epred_trunc_poisson(
+    brms:::posterior_epred_trunc_poisson(
       epred_prep(mu, poisson()), lb = bnd(lb, mu), ub = bnd(ub, mu)
-    ))
+    )
   }
   # truncated mean by direct summation, with an infinite 'ub' cut at 1e5
   trunc_mean <- function(lb, ub, dens) {
@@ -375,10 +375,10 @@ test_that("truncated discrete posterior_epred works with one draw", {
 
   # a constant shape is a vector of draws, not a matrix
   epred_nb <- function(mu, shape, ub) {
-    suppressMessages(brms:::posterior_epred_trunc_negbinomial(
+    brms:::posterior_epred_trunc_negbinomial(
       epred_prep(mu, negbinomial(), shape = shape),
       lb = bnd(2, mu), ub = bnd(ub, mu)
-    ))
+    )
   }
   two <- epred_nb(mu[, 1, drop = FALSE], shape = c(2, 3), ub = 6)
   one <- epred_nb(mu[1, 1, drop = FALSE], shape = 2, ub = 6)
@@ -392,4 +392,84 @@ test_that("truncated discrete posterior_epred works with one draw", {
     c(epred_nb(matrix(10), shape = 0.5, ub = Inf)),
     trunc_mean(2, Inf, function(x) dnbinom(x, size = 0.5, mu = 10))
   )
+})
+
+test_that("truncated discrete posterior_epred matches direct summation", {
+  epred <- function(family, mu, lb, ub, ..., trials = NULL) {
+    prep <- structure(list(ndraws = nrow(mu), nobs = ncol(mu)),
+                      class = "brmsprep")
+    prep$dpars <- c(list(mu = mu), list(...))
+    prep$family <- family
+    prep$data <- list(trials = trials)
+    fun <- paste0("posterior_epred_trunc_", family$family)
+    fun <- get(fun, asNamespace("brms"))
+    fun(prep, lb = matrix(lb, nrow(mu), ncol(mu)),
+        ub = matrix(ub, nrow(mu), ncol(mu)))
+  }
+  # truncated mean over lb:ub on the log scale, with an infinite 'ub' cut at
+  # lb + 1e5
+  trunc_mean <- function(lb, ub, log_dens) {
+    lse <- function(v) max(v) + log(sum(exp(v - max(v))))
+    x <- lb:min(ub, lb + 1e5)
+    ld <- log_dens(x)
+    exp(lse(log(x[x > 0]) + ld[x > 0]) - lse(ld))
+  }
+  # one draw and one observation, with bounds far in the upper tail
+  m <- matrix
+  expect_equal(
+    c(epred(poisson(), m(0.5), lb = 50, ub = Inf)),
+    trunc_mean(50, Inf, function(x) dpois(x, 0.5, log = TRUE)),
+    tolerance = 1e-10
+  )
+  expect_equal(c(epred(poisson(), m(0.5), lb = 200, ub = 200)), 200,
+               tolerance = 1e-10)
+  expect_equal(
+    c(epred(poisson(), m(100), lb = 300, ub = 320)),
+    trunc_mean(300, 320, function(x) dpois(x, 100, log = TRUE)),
+    tolerance = 1e-10
+  )
+  for (shape in c(0.5, 2)) {
+    expect_equal(
+      c(epred(negbinomial(), m(10), lb = 200, ub = Inf, shape = shape)),
+      trunc_mean(200, Inf, function(x) {
+        dnbinom(x, size = shape, mu = 10, log = TRUE)
+      }),
+      tolerance = 1e-10
+    )
+  }
+  # sigma is 1 / shape
+  expect_equal(
+    c(epred(negbinomial2(), m(3), lb = 100, ub = Inf, sigma = 0.4)),
+    trunc_mean(100, Inf, function(x) {
+      dnbinom(x, size = 2.5, mu = 3, log = TRUE)
+    }),
+    tolerance = 1e-10
+  )
+  expect_equal(
+    c(epred(geometric(), m(2), lb = 150, ub = Inf)),
+    trunc_mean(150, Inf, function(x) dnbinom(x, size = 1, mu = 2, log = TRUE)),
+    tolerance = 1e-10
+  )
+  expect_equal(c(epred(geometric(), m(2), lb = 3, ub = 3)), 3)
+  expect_equal(
+    c(epred(binomial(), m(0.1), lb = 80, ub = Inf, trials = 100)),
+    trunc_mean(80, 100, function(x) dbinom(x, 100, 0.1, log = TRUE)),
+    tolerance = 1e-10
+  )
+  # the data of one observation has 'trials' as a 1-d array
+  expect_equal(
+    c(epred(binomial(), m(0.9), lb = 0, ub = 20, trials = array(100))),
+    trunc_mean(0, 20, function(x) dbinom(x, 100, 0.9, log = TRUE)),
+    tolerance = 1e-10
+  )
+
+  # zero-truncated models with small means, 10 draws and one observation
+  mu <- m(seq(0.2, 0.6, length.out = 10))
+  got <- epred(poisson(), mu, lb = 1, ub = Inf)
+  expect_equal(dim(got), c(10, 1))
+  expect_equal(c(got), c(mu / (1 - exp(-mu))))
+  shape <- seq(1, 3, length.out = 10)
+  got <- epred(negbinomial(), mu, lb = 1, ub = Inf, shape = shape)
+  expect_equal(dim(got), c(10, 1))
+  expect_equal(c(got), c(mu / (1 - (shape / (shape + mu))^shape)))
 })
