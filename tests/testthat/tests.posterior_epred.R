@@ -319,8 +319,8 @@ test_that("truncated discrete posterior_epred keeps the lower bound", {
 })
 
 test_that("truncated discrete posterior_epred works with one draw", {
-  # one draw, one observation and one support value (lb = ub) are each
-  # cases in which a dimension of the kernel array can be lost
+  # each of one draw, one observation and one support value (lb = ub) can
+  # drop a dimension of the kernel array
   epred_prep <- function(mu, family, ...) {
     prep <- structure(list(ndraws = nrow(mu), nobs = ncol(mu)),
                       class = "brmsprep")
@@ -328,11 +328,17 @@ test_that("truncated discrete posterior_epred works with one draw", {
     prep$family <- family
     prep
   }
+  # a bound has one value or one value per observation
+  bnd <- function(x, mu) matrix(x, nrow(mu), ncol(mu), byrow = TRUE)
   epred_pois <- function(mu, lb, ub) {
     suppressMessages(brms:::posterior_epred_trunc_poisson(
-      epred_prep(mu, poisson()),
-      lb = matrix(lb, nrow(mu), ncol(mu)), ub = matrix(ub, nrow(mu), ncol(mu))
+      epred_prep(mu, poisson()), lb = bnd(lb, mu), ub = bnd(ub, mu)
     ))
+  }
+  # truncated mean by direct summation, with an infinite 'ub' cut at 1e5
+  trunc_mean <- function(lb, ub, dens) {
+    x <- lb:min(ub, 1e5)
+    sum(x * dens(x)) / sum(dens(x))
   }
   mu <- matrix(c(2, 4, 3, 5), nrow = 2)
   for (ub in c(6, 2)) {
@@ -347,20 +353,43 @@ test_that("truncated discrete posterior_epred works with one draw", {
   # with lb = ub = 2 the truncated mean is 2
   expect_equal(c(epred_pois(mu[1, 1, drop = FALSE], lb = 2, ub = 2)), 2)
 
+  # an infinite upper bound with a small mean
+  for (lambda in c(0.5, 1)) {
+    expect_equal(
+      c(epred_pois(matrix(lambda), lb = 2, ub = Inf)),
+      trunc_mean(2, Inf, function(x) dpois(x, lambda))
+    )
+  }
+  # the result of a draw does not depend on the other draws
+  mu_big <- matrix(c(1, 1000), nrow = 2)
+  expect_equal(
+    epred_pois(mu_big[1, , drop = FALSE], lb = 2, ub = Inf)[1, ],
+    epred_pois(mu_big, lb = 2, ub = Inf)[1, ]
+  )
+  # bounds that differ between observations
+  expect_equal(
+    c(epred_pois(matrix(c(2, 3), nrow = 1), lb = c(1, 2), ub = c(5, Inf))),
+    c(trunc_mean(1, 5, function(x) dpois(x, 2)),
+      trunc_mean(2, Inf, function(x) dpois(x, 3)))
+  )
+
   # a constant shape is a vector of draws, not a matrix
-  epred_nb <- function(mu, shape) {
+  epred_nb <- function(mu, shape, ub) {
     suppressMessages(brms:::posterior_epred_trunc_negbinomial(
       epred_prep(mu, negbinomial(), shape = shape),
-      lb = matrix(2, nrow(mu), ncol(mu)), ub = matrix(6, nrow(mu), ncol(mu))
+      lb = bnd(2, mu), ub = bnd(ub, mu)
     ))
   }
-  two <- epred_nb(mu[, 1, drop = FALSE], shape = c(2, 3))
-  one <- epred_nb(mu[1, 1, drop = FALSE], shape = 2)
+  two <- epred_nb(mu[, 1, drop = FALSE], shape = c(2, 3), ub = 6)
+  one <- epred_nb(mu[1, 1, drop = FALSE], shape = 2, ub = 6)
   expect_equal(dim(one), c(1, 1))
   expect_equal(one[1, ], two[1, ])
   expect_equal(
-    c(one),
-    sum((2:6) * dnbinom(2:6, size = 2, mu = 2)) /
-      (pnbinom(6, size = 2, mu = 2) - pnbinom(1, size = 2, mu = 2))
+    c(one), trunc_mean(2, 6, function(x) dnbinom(x, size = 2, mu = 2))
+  )
+  # a heavy tail with an infinite upper bound
+  expect_equal(
+    c(epred_nb(matrix(10), shape = 0.5, ub = Inf)),
+    trunc_mean(2, Inf, function(x) dnbinom(x, size = 0.5, mu = 10))
   )
 })

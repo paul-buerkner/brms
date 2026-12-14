@@ -867,40 +867,57 @@ posterior_epred_trunc_binomial <- function(prep, lb, ub) {
 posterior_epred_trunc_poisson <- function(prep, lb, ub) {
   lb <- ifelse(lb < -1, -1, lb)
   mu <- multiply_dpar_rate_denom(prep$dpars$mu, prep)
-  max_value <- 3 * max(mu)
-  ub <- ifelse(ub > max_value, max_value, ub)
   args <- list(lambda = mu)
+  ub <- trunc_discrete_ub(dist = "pois", args = args, lb = lb, ub = ub)
   posterior_epred_trunc_discrete(dist = "pois", args = args, lb = lb, ub = ub)
 }
 
 posterior_epred_trunc_negbinomial <- function(prep, lb, ub) {
   lb <- ifelse(lb < -1, -1, lb)
   mu <- multiply_dpar_rate_denom(prep$dpars$mu, prep)
-  max_value <- 3 * max(mu)
-  ub <- ifelse(ub > max_value, max_value, ub)
   shape <- multiply_dpar_rate_denom(prep$dpars$shape, prep)
   args <- list(mu = mu, size = shape)
+  ub <- trunc_discrete_ub(dist = "nbinom", args = args, lb = lb, ub = ub)
   posterior_epred_trunc_discrete(dist = "nbinom", args = args, lb = lb, ub = ub)
 }
 
 posterior_epred_trunc_negbinomial2 <- function(prep, lb, ub) {
   lb <- ifelse(lb < -1, -1, lb)
   mu <- multiply_dpar_rate_denom(prep$dpars$mu, prep)
-  max_value <- 3 * max(mu)
-  ub <- ifelse(ub > max_value, max_value, ub)
   shape <- multiply_dpar_rate_denom(1 / prep$dpars$sigma, prep)
   args <- list(mu = mu, size = shape)
+  ub <- trunc_discrete_ub(dist = "nbinom", args = args, lb = lb, ub = ub)
   posterior_epred_trunc_discrete(dist = "nbinom", args = args, lb = lb, ub = ub)
 }
 
 posterior_epred_trunc_geometric <- function(prep, lb, ub) {
   lb <- ifelse(lb < -1, -1, lb)
   mu <- multiply_dpar_rate_denom(prep$dpars$mu, prep)
-  max_value <- 3 * max(mu)
-  ub <- ifelse(ub > max_value, max_value, ub)
   shape <- multiply_dpar_rate_denom(1, prep)
   args <- list(mu = mu, size = shape)
+  ub <- trunc_discrete_ub(dist = "nbinom", args = args, lb = lb, ub = ub)
   posterior_epred_trunc_discrete(dist = "nbinom", args = args, lb = lb, ub = ub)
+}
+
+# finite upper bounds for the truncated mean of an unbounded discrete
+# distribution
+# @param dist name of the distribution with functions p<dist> and q<dist>
+# @param args list of the arguments of the distribution functions
+# @param lb lower truncation bound
+# @param ub upper truncation bound
+# @param eps probability of the truncated distribution above the new bound
+# @return a matrix of upper bounds, each of which depends only on the
+#   parameters of its own draw and observation
+trunc_discrete_ub <- function(dist, args, lb, ub, eps = 1e-10) {
+  cdf <- get(paste0("p", dist), mode = "function")
+  qfun <- get(paste0("q", dist), mode = "function")
+  # log probability of the values from 'lb' upwards
+  log_p_lb <- do_call(cdf, c(list(ceiling(lb) - 1), args,
+                             lower.tail = FALSE, log.p = TRUE))
+  max_value <- do_call(qfun, c(list(log(eps) + log_p_lb), args,
+                               lower.tail = FALSE, log.p = TRUE))
+  max_value <- pmax(max_value, lb)
+  ifelse(ub > max_value, max_value, ub)
 }
 
 # posterior_epred values for truncated discrete distributions
@@ -914,7 +931,9 @@ posterior_epred_trunc_discrete <- function(dist, args, lb, ub) {
   cdf <- get(paste0("p", dist), mode = "function")
   mean_kernel <- function(x, args, dim) {
     # x * density(x) as an S x N array, also if S = 1 or N = 1
-    array(x * do_call(pdf, c(x, args)), dim = dim)
+    out <- x * do_call(pdf, c(x, args))
+    stopifnot(length(out) == prod(dim))
+    array(out, dim = dim)
   }
   if (any(is.infinite(c(lb, ub)))) {
     stop("lb and ub must be finite")
@@ -924,23 +943,15 @@ posterior_epred_trunc_discrete <- function(dist, args, lb, ub) {
   # whole kernel grid fractional and zeroes every observation
   lb <- ceiling(lb)
   ub <- floor(ub)
-  # simplify lb and ub back to vector format
-  vec_lb <- lb[1, ]
-  vec_ub <- ub[1, ]
-  min_lb <- min(vec_lb)
   # the bounds are inclusive for integer responses, as in the Stan code and
   # in log_lik; see #1923
-  # array of dimension S x N x length(lb:ub)
-  mk <- lapply(min_lb:max(vec_ub), mean_kernel, args = args, dim = dim(lb))
-  mk <- do_call(abind, c(mk, along = 3))
-  m1 <- vector("list", ncol(mk))
-  for (n in seq_along(m1)) {
-    # summarize only over non-truncated values for this observation
-    J <- (vec_lb[n] - min_lb + 1):(vec_ub[n] - min_lb + 1)
-    m1[[n]] <- rowSums(mk[, n, J, drop = FALSE])
+  # the bounds can differ between draws and observations, so each support
+  # value adds its kernel only to the elements whose bounds include it
+  m1 <- array(0, dim = dim(lb))
+  for (x in seq(min(lb), max(ub))) {
+    in_bounds <- lb <= x & x <= ub
+    m1 <- m1 + in_bounds * mean_kernel(x, args, dim = dim(lb))
   }
-  rm(mk)
-  m1 <- do.call(cbind, m1)
   m1 / (do.call(cdf, c(list(ub), args)) - do.call(cdf, c(list(lb - 1), args)))
 }
 
