@@ -1359,6 +1359,17 @@ test_that("as_brmsfit() without a lost signal gives the old submodel", {
   fit_old <- SW(as_brmsfit(prj_old, loo = FALSE))
   expect_equal(family(fit_old)$family, "poisson")
   expect_equal(as.matrix(fit_old), as.matrix(fit_none))
+  # trunc(): the submodel without the lost signal, with a message
+  dat_tr <- dat
+  dat_tr$ub <- max(dat$cnt) + 2
+  fit_tr <- ref_fit_glm(cnt | trunc(ub = ub) ~ x1 + x2, dat_tr, poisson(),
+                        glm_formula = cnt ~ x1 + x2)
+  prj_tr <- project_lost(fit_tr, "x1", seed = 33)
+  expect_true(any(prj_tr$lost_sd > 0))
+  expect_message(fit_tr_prj <- SW(as_brmsfit(prj_tr, loo = FALSE)),
+                 "family 'poisson' with addition argument 'trunc'")
+  expect_equal(family(fit_tr_prj)$family, "poisson")
+  expect_null(fit_tr_prj$projpred$lost_signal)
   # gaussian: the projected 'sigma' holds the lost signal (projpred uses
   # "none" by default, so the test asks for "draws")
   sigma_ref <- as.vector(as.matrix(fit_gauss, variable = "sigma"))

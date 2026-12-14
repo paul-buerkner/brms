@@ -245,11 +245,12 @@ Each projected draw comes from one draw of the reference model
   for new data use the same values, so they approximate the integrated
   predictions of \pkg{projpred}. \code{as_brmsfit} gives a message and
   keeps the submodel without the lost signal for \code{weibull} and
-  \code{cox} with links other than \code{log} and for \code{binomial}
-  with the log link. The stored validated elpd and the in-sample lpd in
-  its \code{p_loo} (or \code{p_kfold}) come from \pkg{projpred}. Other
-  results, for example \code{log_lik} and the LOO without validated
-  search, use the approximation.
+  \code{cox} with links other than \code{log}, for \code{binomial} with
+  the log link, and for models with the addition term \code{trunc}. The
+  stored validated elpd and the in-sample lpd in its \code{p_loo} (or
+  \code{p_kfold}) come from \pkg{projpred}. Other results, for example
+  \code{log_lik} and the LOO without validated search, use the
+  approximation.
 
   If \code{latent} of the \code{vsel} method differs from the projection
   approach of the search, \code{as_brmsfit} makes a new reference model

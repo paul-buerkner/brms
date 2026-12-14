@@ -217,11 +217,12 @@
 #'   for new data use the same values, so they approximate the integrated
 #'   predictions of \pkg{projpred}. \code{as_brmsfit} gives a message and
 #'   keeps the submodel without the lost signal for \code{weibull} and
-#'   \code{cox} with links other than \code{log} and for \code{binomial}
-#'   with the log link. The stored validated elpd and the in-sample lpd in
-#'   its \code{p_loo} (or \code{p_kfold}) come from \pkg{projpred}. Other
-#'   results, for example \code{log_lik} and the LOO without validated
-#'   search, use the approximation.
+#'   \code{cox} with links other than \code{log}, for \code{binomial} with
+#'   the log link, and for models with the addition term \code{trunc}. The
+#'   stored validated elpd and the in-sample lpd in its \code{p_loo} (or
+#'   \code{p_kfold}) come from \pkg{projpred}. Other results, for example
+#'   \code{log_lik} and the LOO without validated search, use the
+#'   approximation.
 #'
 #'   If \code{latent} of the \code{vsel} method differs from the projection
 #'   approach of the search, \code{as_brmsfit} makes a new reference model
@@ -551,7 +552,9 @@ projection_to_brmsfit <- function(prj, loo = TRUE, vsel = NULL) {
   if (latent) {
     lost_sd <- projection_lost_sd(prj, ch$keep)
     has_lost <- any(lost_sd > 0)
-    lost_bad <- lost_signal_unsupported(family)
+    lost_bad <- lost_signal_unsupported(
+      family, trunc = is.formula(brmsterms(bform)$adforms$trunc)
+    )
     if (any(lost_sd > 0) && !is.null(lost_bad)) {
       message("The submodel does not include the signal of the reference ",
               "model that it does not predict (the lost signal of the ",
@@ -1262,12 +1265,18 @@ projection_lpd_projpred <- function(prj, keep) {
 
 # NULL if the brms submodel can hold the lost signal for 'family', otherwise
 # the reason as a character string
-lost_signal_unsupported <- function(family) {
+# @param trunc does the model have addition argument 'trunc'?
+lost_signal_unsupported <- function(family, trunc = FALSE) {
   fam <- family$family
   link <- family$link
   if (!is.null(latent_dis_dpar(fam, link))) {
     return(paste0("family '", fam, "': the projected 'sigma' holds it ",
                   "already"))
+  }
+  if (trunc) {
+    # projpred integrates the truncated distribution, and the approximation
+    # matches the means of the distribution without truncation
+    return(paste0("family '", fam, "' with addition argument 'trunc'"))
   }
   if (fam == "cox" && link != "log") {
     return(paste0("family 'cox' with link '", link, "'"))
