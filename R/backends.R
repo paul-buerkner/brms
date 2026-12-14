@@ -25,7 +25,9 @@ parse_model <- function(model, backend, ...) {
   require_package("cmdstanr")
   temp_file <- cmdstanr::write_stan_file(model)
   if (utils::packageVersion("cmdstanr") >= "0.9.0.9006") {
-    cmdstanr::check_syntax_stan_file(temp_file, quiet = TRUE, ...)
+    # fetched by name: a cmdstanr:: call warns in R CMD check before 1.0
+    check_syntax <- getExportedValue("cmdstanr", "check_syntax_stan_file")
+    check_syntax(temp_file, quiet = TRUE, ...)
   } else {
     out <- eval_silent(
       cmdstanr::cmdstan_model(temp_file, compile = FALSE, ...),
@@ -495,6 +497,10 @@ fit_model <- function(model, backend, ...) {
   }
   if (silent >= 2) {
     args$refresh <- 0
+    # since stanli 0.31.0, refresh = 0 no longer hides the sampler's notices
+    if ("show_messages" %in% names(formals(fit_fun))) {
+      args$show_messages <- FALSE
+    }
   }
   dots <- list(...)
   args[names(dots)] <- dots

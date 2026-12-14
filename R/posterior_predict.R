@@ -422,7 +422,7 @@ posterior_predict_shifted_lognormal <- function(i, prep, output = "random",
   mu <- get_dpar(prep, "mu", i = i)
   sigma <- get_dpar(prep, "sigma", i = i)
   ndt <- get_dpar(prep, "ndt", i = i)
-  
+
   predict_continuous_helper(i = i, prep = prep, output = output,
                             distribution = "shifted_lnorm", meanlog = mu,
                             sdlog = sigma, shift = ndt, ...)
@@ -666,7 +666,7 @@ posterior_predict_com_poisson <- function(i, prep, output = "random", ...) {
 posterior_predict_exponential <- function(i, prep, output = "random", ...) {
   mu <- get_dpar(prep, "mu", i = i)
   rate <- 1 / mu
-  
+
   predict_continuous_helper(i = i, prep = prep, output = output,
                             distribution = "exp", rate = rate, ...)
 }
@@ -769,6 +769,18 @@ posterior_predict_xbeta <- function(i, prep, output = "random", ...) {
                             nu = kappa, ...)
 }
 
+posterior_predict_ordbeta <- function(i, prep, ...) {
+  # mu is already on response scale (0-1) after brms applies link function
+  mu <- get_dpar(prep, "mu", i = i)
+  phi <- get_dpar(prep, "phi", i = i)
+  xi <- get_dpar(prep, "xi", i = i)
+  kappa <- get_dpar(prep, "kappa", i = i)
+  rordbeta(
+    n = prep$ndraws,
+    mu = mu, phi = phi, xi = xi, kappa = kappa
+  )
+}
+
 posterior_predict_von_mises <- function(i, prep, output = "random", ...) {
   mu <- get_dpar(prep, "mu", i = i)
   kappa <- get_dpar(prep, "kappa", i = i)
@@ -782,7 +794,7 @@ posterior_predict_asym_laplace <- function(i, prep, output = "random", ...) {
   mu <- get_dpar(prep, "mu", i = i)
   sigma <- get_dpar(prep, "sigma", i = i)
   quantile <- get_dpar(prep, "quantile", i = i)
-  
+
   predict_continuous_helper(i = i, prep = prep, output = output,
                             distribution = "asym_laplace", mu = mu,
                             sigma = sigma, quantile = quantile, ...)
@@ -1101,13 +1113,17 @@ posterior_predict_ordinal <- function(i, prep, output = "random", ...) {
 
 posterior_predict_custom <- function(i, prep, output = "random",
                                      p = NULL, ...) {
-  # Capture p here so it is not forwarded via ... into custom methods.
-  # Otherwise p partially matches the prep formal before positional
-  # matching runs (prep becomes NULL).
   fun <- custom_family_method(prep$family, "posterior_predict")
   args <- names(formals(fun))
+  # i and prep are passed positionally because older custom methods name
+  # the second argument 'draws'. Named arguments must therefore match
+  # exactly: a named p would partially match an argument called 'prep'.
   if ("output" %in% args) {
-    fun(i = i, prep = prep, output = output, p = p, ...)
+    if ("p" %in% args) {
+      fun(i, prep, output = output, p = p, ...)
+    } else {
+      fun(i, prep, output = output, ...)
+    }
   } else {
     # older custom methods may not accept output yet
     if (!identical(output, "random")) {
@@ -1116,7 +1132,7 @@ posterior_predict_custom <- function(i, prep, output = "random",
         "Only output = 'random' is currently supported."
       )
     }
-    fun(i = i, prep = prep, ...)
+    fun(i, prep, ...)
   }
 }
 
@@ -1184,7 +1200,7 @@ validate_pp_output_support <- function(family_fun, output) {
 # @noRd
 pp_random <- function(n, distribution, lb = NULL, ub = NULL, ntrys = 5, ...) {
   # drop args that are only relevant for CDF/density/quantile output
-  args <- validate_distribution_args(distribution, ...)
+  args <- validate_distribution_args(distribution, fun_prefix = "r", ...)
   args[c("log.p", "lower.tail", "log", "p")] <- NULL
 
   if (is.null(lb) && is.null(ub)) {
@@ -1226,7 +1242,7 @@ pp_random <- function(n, distribution, lb = NULL, ub = NULL, ntrys = 5, ...) {
 # @noRd
 pp_random_discrete <- function(n, distribution, lb = NULL, ub = NULL, ntrys = 5, ...) {
   # drop args that are only relevant for CDF/density/quantile output
-  args <- validate_distribution_args(distribution, ...)
+  args <- validate_distribution_args(distribution, fun_prefix = "r", ...)
   args[c("log.p", "lower.tail", "log", "p")] <- NULL
   rdist <- paste0("r", distribution)
   if (is.null(lb) && is.null(ub)) {
@@ -1542,7 +1558,7 @@ pp_quantile <- function(p, distribution, lb, ub, lower.tail = TRUE,
 }
 
 # ensure that only arguments that are accepted by distribution functions are passed
-validate_distribution_args <- function(distribution, fun_prefix = "p", ...) {
+validate_distribution_args <- function(distribution, fun_prefix, ...) {
   args <- list(...)
   fun_prefix <- as_one_character(fun_prefix)
   rdist <- paste0(fun_prefix, distribution)
