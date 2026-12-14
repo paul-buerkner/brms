@@ -490,11 +490,84 @@ projection_to_brmsfit <- function(prj, loo = TRUE, vsel = NULL) {
     # reference model (see projpred::project())
     return(full_ref_fit(fit, add_loo = loo))
   }
+  check_projection(prj)
   bform <- formula(fit)
+  family <- family(fit)
+  latent <- isTRUE(refm$family$for_latent)
+  pred_terms <- prj$predictor_terms
+  fml_sub <- projection_formula(prj, bform$formula, family$family)
+  check_projection_double_bar(bform$formula, fml_sub, fit$data)
+  ch <- projection_chains(prj, fit)
+  # the lost signal of the latent projection (see projection_lost_draws())
+  lost_sd <- rep(0, length(ch$keep))
+  family_sub <- family
+  # does projpred integrate over a lost signal? (also if the submodel does
+  # not hold it)
+  has_lost <- FALSE
+  if (latent) {
+    lost_sd <- projection_lost_sd(prj, ch$keep)
+    has_lost <- any(lost_sd > 0)
+    lost_bad <- lost_signal_unsupported(
+      family, trunc = is.formula(brmsterms(bform)$adforms$trunc)
+    )
+    if (any(lost_sd > 0) && !is.null(lost_bad)) {
+      message("The submodel does not include the signal of the reference ",
+              "model that it does not predict (the lost signal of the ",
+              "latent projection) for ", lost_bad, ". Its log likelihood ",
+              "and predictions differ from those of projpred.")
+      lost_sd[] <- 0
+    }
+    if (any(lost_sd > 0)) {
+      family_sub <- lost_signal_family(family)
+    }
+  }
+  fit_sub <- brm(
+    fml_sub, data = fit$data, family = family_sub, data2 = fit$data2,
+    empty = TRUE, silent = 2, refresh = 0
+  )
+  # the name of the data of the reference model, not 'fit$data'
+  attr(fit_sub$data, "data_name") <- get_data_name(fit$data)
+  fit_sub <- projection_copy_sm_basis(fit_sub, fit)
+  if (is_cox(family)) {
+    # the submodel uses the baseline hazard basis of the reference model
+    # (for fits of older brms versions, 'standata' finds the stored basis or
+    # makes the basis of the data with the defaults of the brms version)
+    fit_sub$basis$bhaz$basis_matrix <- fit$basis$bhaz$basis_matrix %||%
+      standata(fit)$Zbhaz
+  }
+  dr <- projection_draws(fit_sub, prj, lost_sd, ch)
+  fit_sub$fit <- stanfit_from_draws(dr$draws, chain = ch$chain)
+  fit_sub$algorithm <- "fixed_param"
+  fit_sub$projpred <- list(
+    approach = projection_approach(latent, family$family),
+    predictor_terms = pred_terms,
+    draw_ids_prj = ch$keep, draw_ids_ref = ch$ref_ids
+  )
+  if (!is.null(dr$lost)) {
+    # the family of the reference model and, per draw, the SD of the lost
+    # signal and the change a + b * eta of the linear predictor (cox: the
+    # lost signal also changes 'sbhaz')
+    fit_sub$projpred$family_ref <- family
+    fit_sub$projpred$lost_signal <- list(
+      sd = lost_sd, a = dr$lost$a, b = dr$lost$b
+    )
+  }
+  class(fit_sub) <- c("brmsfit_projection", class(fit_sub))
+  if (loo) {
+    fit_sub <- projection_add_loo(fit_sub, prj, vsel, ch, has_lost)
+  }
+  fit_sub
+}
+
+# stop if as_brmsfit() does not support the model, the terms or the draws of
+# the projection 'prj'
+check_projection <- function(prj) {
+  refm <- prj$refmodel
+  bform <- formula(refm$fit)
   if (is.mvbrmsformula(bform)) {
     stop2("Multivariate models are not supported.")
   }
-  family <- family(fit)
+  family <- family(refm$fit)
   latent <- isTRUE(refm$family$for_latent)
   check_projection_family(family, latent)
   if (family$family == "cumulative" &&
@@ -540,51 +613,26 @@ projection_to_brmsfit <- function(prj, loo = TRUE, vsel = NULL) {
   if (any(n_mo > 0L) && isTRUE(refm$family$for_augdat)) {
     stop2("mo() terms are not supported with the augmented-data projection.")
   }
-  fml_sub <- projection_formula(prj, bform$formula, family$family)
-  check_projection_double_bar(bform$formula, fml_sub, fit$data)
-  ch <- projection_chains(prj, fit)
-  # the lost signal of the latent projection (see projection_lost_draws())
-  lost_sd <- rep(0, length(ch$keep))
-  family_sub <- family
-  # does projpred integrate over a lost signal? (also if the submodel does
-  # not hold it)
-  has_lost <- FALSE
-  if (latent) {
-    lost_sd <- projection_lost_sd(prj, ch$keep)
-    has_lost <- any(lost_sd > 0)
-    lost_bad <- lost_signal_unsupported(
-      family, trunc = is.formula(brmsterms(bform)$adforms$trunc)
-    )
-    if (any(lost_sd > 0) && !is.null(lost_bad)) {
-      message("The submodel does not include the signal of the reference ",
-              "model that it does not predict (the lost signal of the ",
-              "latent projection) for ", lost_bad, ". Its log likelihood ",
-              "and predictions differ from those of projpred.")
-      lost_sd[] <- 0
-    }
-    if (any(lost_sd > 0)) {
-      family_sub <- lost_signal_family(family)
-    }
-  }
-  fit_sub <- brm(
-    fml_sub, data = fit$data, family = family_sub, data2 = fit$data2,
-    empty = TRUE, silent = 2, refresh = 0
-  )
-  # the name of the data of the reference model, not 'fit$data'
-  attr(fit_sub$data, "data_name") <- get_data_name(fit$data)
-  fit_sub <- projection_copy_sm_basis(fit_sub, fit)
-  if (is_cox(family)) {
-    # the submodel uses the baseline hazard basis of the reference model
-    # (for fits of older brms versions, 'standata' finds the stored basis or
-    # makes the basis of the data with the defaults of the brms version)
-    fit_sub$basis$bhaz$basis_matrix <- fit$basis$bhaz$basis_matrix %||%
-      standata(fit)$Zbhaz
-  }
+  invisible(NULL)
+}
+
+# draws of the brms submodel from the projected draws
+# @param fit_sub the empty submodel fit
+# @param prj a projpred projection object
+# @param lost_sd the SD of the lost signal of each kept projected draw
+# @param ch output of projection_chains()
+# @return a list with the matrix 'draws' (the columns are the parameters of
+#   'fit_sub') and the output 'lost' of projection_lost_draws() (NULL if the
+#   submodel does not hold a lost signal)
+projection_draws <- function(fit_sub, prj, lost_sd, ch) {
+  fit <- prj$refmodel$fit
+  family <- family(fit)
+  family_sub <- family(fit_sub)
   draws <- as.matrix(prj, nm_scheme = "brms")[ch$keep, , drop = FALSE]
   draws <- projection_mo_draws(draws, fit_sub)
   colnames(draws) <- rename_projection_b(colnames(draws))
   lost <- NULL
-  if (latent) {
+  if (isTRUE(prj$refmodel$family$for_latent)) {
     draws <- projection_latent_draws(draws, fit, family, ch$ref_ids)
     if (any(lost_sd > 0)) {
       lost <- projection_lost_draws(draws, fit_sub, family, lost_sd,
@@ -616,91 +664,85 @@ projection_to_brmsfit <- function(prj, loo = TRUE, vsel = NULL) {
   if (length(missing_nms) || length(unused_nms)) {
     stop_draws_mismatch(missing_nms, unused_nms)
   }
-  fit_sub$fit <- stanfit_from_draws(
-    draws[, expected, drop = FALSE], chain = ch$chain
-  )
-  fit_sub$algorithm <- "fixed_param"
-  fit_sub$projpred <- list(
-    approach = projection_approach(latent, family$family),
-    predictor_terms = pred_terms,
-    draw_ids_prj = ch$keep, draw_ids_ref = ch$ref_ids
-  )
-  if (!is.null(lost)) {
-    # the family of the reference model and, per draw, the SD of the lost
-    # signal and the change a + b * eta of the linear predictor (cox: the
-    # lost signal also changes 'sbhaz')
-    fit_sub$projpred$family_ref <- family
-    fit_sub$projpred$lost_signal <- list(sd = lost_sd, a = lost$a, b = lost$b)
-  }
-  class(fit_sub) <- c("brmsfit_projection", class(fit_sub))
-  if (loo) {
-    # keep the Pareto k warnings of the LOO without validated search, and
-    # give them only if the 'loo' criterion is this LOO
-    warns <- list()
-    loo_is <- withCallingHandlers(
-      projection_loo(fit_sub, fit, ch$ref_ids, ch$chain),
-      warning = function(w) {
-        if (grepl("Pareto k", conditionMessage(w), fixed = TRUE)) {
-          warns[[length(warns) + 1L]] <<- w
-          invokeRestart("muffleWarning")
-        }
-      }
-    )
-    fit_sub$criteria$loo <- loo_is
-    # the reason why the 'loo' criterion is the LOO without validated search
-    reason_env <- new.env()
-    val <- with_no_validated_search_reason(
-      validated_info(vsel, pred_terms), reason_env
-    )
-    loo_validated <- FALSE
-    if (!is.null(val)) {
-      # the in-sample lpd of projpred for 'p_loo' if the projection has a
-      # lost signal
-      lpd_prj <- if (has_lost) projection_lpd_projpred(prj, ch$keep)
-      loo_val <- with_no_validated_search_reason(
-        projection_loo_validated(fit_sub, fit, vsel, val, loo_is,
-                                 lpd_all = lpd_prj),
-        reason_env
-      )
-      if (!is.null(loo_val)) {
-        fit_sub$criteria[[val$criterion]] <- loo_val
-        loo_validated <- TRUE
-        # loo(validated = FALSE), and loo() without a 'loo' criterion, give
-        # the LOO without validated search with these Pareto k warnings
-        fit_sub$projpred$loo <- as_projpred_loo_fixed_terms(
-          loo_is, length(pred_terms)
-        )
-        fit_sub$projpred$loo_warnings <- ulapply(warns, conditionMessage)
-        if (val$criterion == "loo") {
-          if (!is.null(loo_is$psis_object)) {
-            # the 'loo' criterion holds the same importance-sampling object
-            fit_sub$projpred$loo["psis_object"] <- list(NULL)
-          }
-        } else {
-          # as a brmsfit after add_criterion() with only this criterion, the
-          # result has no 'loo' criterion, so that loo_compare() does not use
-          # the LOO without validated search. loo() returns that LOO with a
-          # message
-          fit_sub$criteria$loo <- NULL
-          cmp <- if (val$criterion == "kfold") {
-            "loo_compare(..., criterion = \"kfold\")"
-          } else {
-            paste0("loo_subsample(fit_ref, fit), where fit_ref has a ",
-                   "'loo_subsample' criterion of the same observations")
-          }
-          message("The validated elpd is the '", val$criterion,
-                  "' criterion; ", val$criterion, "() returns it. Compare ",
-                  "it with ", cmp, ". The result has no 'loo' criterion.")
-        }
+  list(draws = draws[, expected, drop = FALSE], lost = lost)
+}
+
+# add the LOO criteria of a projection to its submodel fit
+# @param fit_sub the submodel fit with the projected draws
+# @param prj a projpred projection object
+# @param vsel the vsel object of the projection or NULL
+# @param ch output of projection_chains()
+# @param has_lost does projpred integrate over a lost signal?
+# @return 'fit_sub' with the criteria
+projection_add_loo <- function(fit_sub, prj, vsel, ch, has_lost) {
+  fit <- prj$refmodel$fit
+  pred_terms <- prj$predictor_terms
+  # keep the Pareto k warnings of the LOO without validated search, and
+  # give them only if the 'loo' criterion is this LOO
+  warns <- list()
+  loo_is <- withCallingHandlers(
+    projection_loo(fit_sub, fit, ch$ref_ids, ch$chain),
+    warning = function(w) {
+      if (grepl("Pareto k", conditionMessage(w), fixed = TRUE)) {
+        warns[[length(warns) + 1L]] <<- w
+        invokeRestart("muffleWarning")
       }
     }
-    if (!loo_validated) {
-      fit_sub$criteria$loo <- as_projpred_loo_fixed_terms(
-        loo_is, length(pred_terms), reason = reason_env$reason
+  )
+  fit_sub$criteria$loo <- loo_is
+  # the reason why the 'loo' criterion is the LOO without validated search
+  reason_env <- new.env()
+  val <- with_no_validated_search_reason(
+    validated_info(vsel, pred_terms), reason_env
+  )
+  loo_validated <- FALSE
+  if (!is.null(val)) {
+    # the in-sample lpd of projpred for 'p_loo' if the projection has a
+    # lost signal
+    lpd_prj <- if (has_lost) projection_lpd_projpred(prj, ch$keep)
+    loo_val <- with_no_validated_search_reason(
+      projection_loo_validated(fit_sub, fit, vsel, val, loo_is,
+                               lpd_all = lpd_prj),
+      reason_env
+    )
+    if (!is.null(loo_val)) {
+      fit_sub$criteria[[val$criterion]] <- loo_val
+      loo_validated <- TRUE
+      # loo(validated = FALSE), and loo() without a 'loo' criterion, give
+      # the LOO without validated search with these Pareto k warnings
+      fit_sub$projpred$loo <- as_projpred_loo_fixed_terms(
+        loo_is, length(pred_terms)
       )
-      for (w in warns) {
-        warning(w)
+      fit_sub$projpred$loo_warnings <- ulapply(warns, conditionMessage)
+      if (val$criterion == "loo") {
+        if (!is.null(loo_is$psis_object)) {
+          # the 'loo' criterion holds the same importance-sampling object
+          fit_sub$projpred$loo["psis_object"] <- list(NULL)
+        }
+      } else {
+        # as a brmsfit after add_criterion() with only this criterion, the
+        # result has no 'loo' criterion, so that loo_compare() does not use
+        # the LOO without validated search. loo() returns that LOO with a
+        # message
+        fit_sub$criteria$loo <- NULL
+        cmp <- if (val$criterion == "kfold") {
+          "loo_compare(..., criterion = \"kfold\")"
+        } else {
+          paste0("loo_subsample(fit_ref, fit), where fit_ref has a ",
+                 "'loo_subsample' criterion of the same observations")
+        }
+        message("The validated elpd is the '", val$criterion,
+                "' criterion; ", val$criterion, "() returns it. Compare ",
+                "it with ", cmp, ". The result has no 'loo' criterion.")
       }
+    }
+  }
+  if (!loo_validated) {
+    fit_sub$criteria$loo <- as_projpred_loo_fixed_terms(
+      loo_is, length(pred_terms), reason = reason_env$reason
+    )
+    for (w in warns) {
+      warning(w)
     }
   }
   fit_sub
@@ -1501,17 +1543,7 @@ projection_lost_draws <- function(draws, fit_sub, family_ref, lost_sd,
     b <- cox$b
     draws[, colnames(cox$sbhaz)] <- cox$sbhaz
   }
-  # coefficients of the linear predictor (not the correlations, the simplex
-  # parameters of mo() terms and the thresholds)
-  is_coef <- grepl("^(b|bsp|bs|s|sds|sd|r)_", nms) & !nms %in% thres_nms &
-    nms != "b_Intercept"
-  draws[, is_coef] <- draws[, is_coef, drop = FALSE] * b
-  if ("b_Intercept" %in% nms) {
-    draws[, "b_Intercept"] <- draws[, "b_Intercept"] * b + a
-  }
-  if (length(thres_nms)) {
-    draws[, thres_nms] <- draws[, thres_nms, drop = FALSE] * b + a
-  }
+  draws <- scale_lost_coefs(draws, a, b)
   if (!is.null(disp_nm)) {
     if (disp_nm %in% nms) {
       draws[, disp_nm] <- disp
@@ -1521,35 +1553,67 @@ projection_lost_draws <- function(draws, fit_sub, family_ref, lost_sd,
     }
   }
   if (fam_sub$family == "weibull") {
-    # log(y) is log(scale) + G / k with a Gumbel variable G. If the KL fit
-    # fails, the shape matches the variance of log(y) with the lost signal
-    # and the shift keeps E log(y) (brms parameterizes weibull by the mean
-    # scale * gamma(1 + 1 / k))
-    k <- draws[, "shape"]
-    k_new <- pi / sqrt(6 * (pi^2 / (6 * k^2) + lost_sd^2))
-    euler <- -digamma(1)
-    a <- (lgamma(1 + 1 / k_new) + euler / k_new) -
-      (lgamma(1 + 1 / k) + euler / k)
-    n_failed <- 0L
-    for (s in which(lost_sd > 0)) {
-      ak <- weibull_lost_kl(k[s], lost_sd[s], gh)
-      if (is.null(ak)) {
-        # keep the moment-match values
-        n_failed <- n_failed + 1L
-        next
-      }
-      a[s] <- ak[1]
-      k_new[s] <- ak[2]
-    }
-    if (n_failed > 0L) {
-      warning2("The fit of the lost signal of the latent projection failed ",
-               "for ", n_failed, " draw(s). These draws use the 'shape' ",
-               "that matches the variance of log(y).")
-    }
+    wb <- weibull_lost_draws(draws[, "shape"], lost_sd, gh)
+    a <- wb$a
     draws[, "b_Intercept"] <- draws[, "b_Intercept"] + a
-    draws[, "shape"] <- k_new
+    draws[, "shape"] <- wb$shape
   }
   list(draws = draws, a = a, b = b)
+}
+
+# change each draw of the linear predictor eta to a + b * eta: multiply the
+# coefficients by 'b', and change the intercept and the thresholds to
+# a + b * value (not the correlations and the simplex parameters of mo()
+# terms)
+# @param draws draws of the submodel
+# @param a,b vectors with one value per row of 'draws'
+scale_lost_coefs <- function(draws, a, b) {
+  nms <- colnames(draws)
+  thres_nms <- grep("^b_Intercept\\[", nms, value = TRUE)
+  is_coef <- grepl("^(b|bsp|bs|s|sds|sd|r)_", nms) & !nms %in% thres_nms &
+    nms != "b_Intercept"
+  draws[, is_coef] <- draws[, is_coef, drop = FALSE] * b
+  if ("b_Intercept" %in% nms) {
+    draws[, "b_Intercept"] <- draws[, "b_Intercept"] * b + a
+  }
+  if (length(thres_nms)) {
+    draws[, thres_nms] <- draws[, thres_nms, drop = FALSE] * b + a
+  }
+  draws
+}
+
+# shift 'a' of the intercept and new 'shape' of each draw of a weibull
+# submodel with the lost signal (see weibull_lost_kl())
+# log(y) is log(scale) + G / k with a Gumbel variable G. If the KL fit
+# fails, the shape matches the variance of log(y) with the lost signal and
+# the shift keeps E log(y) (brms parameterizes weibull by the mean
+# scale * gamma(1 + 1 / k)).
+# @param k the shape of each draw
+# @param lost_sd the SD of the lost signal of each draw
+# @param gh the Gauss-Hermite nodes and weights (gauss_hermite_normal())
+# @return a list with the vectors 'a' and 'shape'
+weibull_lost_draws <- function(k, lost_sd, gh) {
+  k_new <- pi / sqrt(6 * (pi^2 / (6 * k^2) + lost_sd^2))
+  euler <- -digamma(1)
+  a <- (lgamma(1 + 1 / k_new) + euler / k_new) -
+    (lgamma(1 + 1 / k) + euler / k)
+  n_failed <- 0L
+  for (s in which(lost_sd > 0)) {
+    ak <- weibull_lost_kl(k[s], lost_sd[s], gh)
+    if (is.null(ak)) {
+      # keep the moment-match values
+      n_failed <- n_failed + 1L
+      next
+    }
+    a[s] <- ak[1]
+    k_new[s] <- ak[2]
+  }
+  if (n_failed > 0L) {
+    warning2("The fit of the lost signal of the latent projection failed ",
+             "for ", n_failed, " draw(s). These draws use the 'shape' ",
+             "that matches the variance of log(y).")
+  }
+  list(a = a, shape = k_new)
 }
 
 # the lost signal of Cox submodels with the log link: per draw, the slope 'b'
