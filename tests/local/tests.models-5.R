@@ -856,10 +856,10 @@ test_that("projpred warns about addition terms if 'latent = FALSE'",
          terms = "'rate'", latent_ok = FALSE),
     list(fit = brm(y | mi(sdy) ~ x1, dat, empty = TRUE),
          terms = "'mi'", latent_ok = FALSE),
-    # models with 'trials' get no hint
+    # the latent projection supports binomial models with 'trials'
     list(fit = brm(count | trials(n_tr) + cens(c_y) ~ x1, dat,
                    family = binomial(), empty = TRUE),
-         terms = "'cens'", latent_ok = FALSE)
+         terms = "'cens'", latent_ok = TRUE)
   )
   for (case in cases) {
     msg <- ad_warning(case$fit)
