@@ -364,6 +364,10 @@ test_that("as_brmsfit() of a vsel stores the validated LOO", {
   expect_equal(lo$diagnostics$pareto_k, as.vector(pk_ref))
   pr <- capture.output(print(lo))
   expect_true(any(grepl("with validated search, submodel size 2", pr)))
+  # brms gives the number of projected draws and the response hash
+  expect_true(any(grepl("uses the 100 projected draws", pr, fixed = TRUE)))
+  expect_equal(attr(lo, "ndraws_prj"), 100)
+  expect_identical(attr(lo, "yhash"), attr(fit_prj$projpred$loo, "yhash"))
   # loo(validated = FALSE) gives the LOO of the projection, with the
   # importance-sampling object of the 'loo' criterion
   lo_nv <- SW(loo(fit_prj, validated = FALSE))
@@ -381,92 +385,12 @@ test_that("as_brmsfit() of a vsel stores the validated LOO", {
   expect_true("sis_object" %in% names(fit_sis$projpred$loo))
   expect_false("psis_object" %in% names(fit_sis$projpred$loo))
   expect_identical(SW(loo(fit_sis, validated = FALSE)), fit_sis$projpred$loo)
-  # no Pareto k line if no value is above the threshold
-  lo_good <- lo
-  lo_good$diagnostics$pareto_k[] <- 0
-  pr_good <- capture.output(print(lo_good))
-  expect_true(!any(grepl("Pareto k", pr_good, fixed = TRUE)))
-  # the Pareto k threshold is at most 0.7, as in kfold()
-  lo_big <- lo
-  attr(lo_big, "dims")[1] <- 1e5
-  n_k <- length(lo$diagnostics$pareto_k)
-  lo_big$diagnostics$pareto_k[] <- c(NA, 1, rep(0, n_k - 2))
-  pr_big <- capture.output(print(lo_big))
-  expect_true(any(grepl("1 Pareto k values of the reference PSIS-LOO weights",
-                        pr_big, fixed = TRUE)))
-  expect_true(any(grepl("are > 0.7.", pr_big, fixed = TRUE)))
   # the same terms in another order keep the validated LOO
   fit_perm <- SW(as_brmsfit(
     vs_val, predictor_terms = rev(vs_val$predictor_ranking[1:2]),
     ndraws = 100
   ))
   expect_s3_class(fit_perm$criteria$loo, "projpred_loo")
-})
-
-test_that("the search overfit uses the first usable elpd source", {
-  fit_prj <- SW(as_brmsfit(vs_val, nterms = 2, ndraws = 100))
-  lo <- loo(fit_prj)
-  # with projpred's fast PSIS-LOO along the full-data search path (here the
-  # validated results plus 'sh'): elpd without validated search minus
-  # validated elpd, with the SE of the pointwise differences
-  sh <- 0.5 * seq_len(n) / n
-  vs_ps <- vs_val
-  vs_ps$summaries_fulldata_path <- NULL
-  vs_ps$summaries_fast <- vs_val$summaries
-  for (k in seq_along(vs_ps$summaries_fast$sub)) {
-    vs_ps$summaries_fast$sub[[k]]$lppd <-
-      vs_ps$summaries_fast$sub[[k]]$lppd + sh
-  }
-  lo_ps <- SW(loo(SW(as_brmsfit(vs_ps, nterms = 2, ndraws = 100))))
-  expect_equal(attr(lo_ps, "search_overfit"),
-               c(Estimate = sum(sh), SE = sqrt(n) * sd(sh)))
-  expect_identical(attr(lo_ps, "search_overfit_source"), "psis")
-  expect_true(any(grepl(
-    "Search overfit (one projection): ",
-    capture.output(print(lo_ps)), fixed = TRUE
-  )))
-  # with projpred's LOO-CV along the full-data predictor ranking, the search
-  # overfit comes from these results (here the validated results plus 0.5)
-  vs_fd <- vs_ps
-  vs_fd$summaries_fulldata_path <- vs_val$summaries
-  for (k in seq_along(vs_fd$summaries_fulldata_path$sub)) {
-    vs_fd$summaries_fulldata_path$sub[[k]]$lppd <-
-      vs_fd$summaries_fulldata_path$sub[[k]]$lppd + 0.5
-  }
-  fit_fd <- SW(as_brmsfit(vs_fd, nterms = 2, ndraws = 100))
-  lo_fd <- SW(loo(fit_fd))
-  expect_equal(attr(lo_fd, "search_overfit"), c(Estimate = 0.5 * n, SE = 0))
-  # the print names the source and has fixed decimals (20.0, not 20)
-  pr_fd <- capture.output(print(lo_fd))
-  expect_true(any(grepl(
-    "Search overfit (fold-wise projections): 20.0 (SE 0.0).", pr_fd,
-    fixed = TRUE
-  )))
-  expect_true(any(grepl(
-    "Search overfit = elpd without validated search minus validated elpd.",
-    pr_fd, fixed = TRUE
-  )))
-  # projpred's results with NA for a validated observation: the next source
-  # (the fast PSIS-LOO of 'vs_ps'), with a message
-  vs_fd$summaries_fulldata_path$sub[[3]]$lppd[1] <- NA
-  expect_message(fit_fd_na <- SW(as_brmsfit(vs_fd, nterms = 2, ndraws = 100)),
-                 "so the search overfit does not use them")
-  lo_fd_na <- SW(loo(fit_fd_na))
-  expect_equal(attr(lo_fd_na, "search_overfit"),
-               attr(lo_ps, "search_overfit"))
-  expect_identical(attr(lo_fd_na, "search_overfit_source"), "psis")
-  # no usable source (NA in the fast PSIS-LOO): no search overfit
-  vs_none <- vs_ps
-  vs_none$summaries_fast$sub[[3]]$lppd[1] <- NA
-  lo_none <- SW(loo(SW(as_brmsfit(vs_none, nterms = 2, ndraws = 100))))
-  expect_s3_class(lo_none, c("projpred_loo", "loo"), exact = TRUE)
-  expect_null(attr(lo_none, "search_overfit"))
-  expect_true(!any(grepl("Search overfit", capture.output(print(lo_none)),
-                         fixed = TRUE)))
-  # the source of 'lo' depends on the vsel, so only the start of the line is
-  # checked ('lo_fd' and 'lo_ps' check the labels)
-  pr <- capture.output(print(lo))
-  expect_true(any(grepl("Search overfit (", pr, fixed = TRUE)))
 })
 
 test_that("loo_epred() and loo_compare() use the stored LOO of a vsel", {
@@ -630,9 +554,6 @@ test_that("as_brmsfit() of a subsampled vsel stores 'loo_subsample'", {
     fixed = TRUE
   )))
   expect_true(any(grepl("reference PSIS-LOO weights", pr_ss, fixed = TRUE)))
-  # the lines of the projpred header have at most 80 characters
-  expect_match(pr_ss[i_head + 7], "reference PSIS-LOO weights", fixed = TRUE)
-  expect_true(all(nchar(pr_ss[i_head:(i_head + 7)]) <= 80))
   # the header of the estimates table of the loo package
   i_loo <- grep("Estimate +SE +subsampling SE", pr_ss)
   expect_length(i_loo, 1)
@@ -653,35 +574,6 @@ test_that("as_brmsfit() of a subsampled vsel stores 'loo_subsample'", {
   expect_identical(lo, lo_nv)
   expect_message(lo <- SW(loo(fit_ss, validated = FALSE)), NA)
   expect_identical(lo, lo_nv)
-  # the search overfit uses projpred's fast PSIS-LOO along the full-data
-  # search path (also the approximation of the subsampled LOO): it is the sum
-  # of these values minus the validated estimate, with the SE and the
-  # subsampling SE
-  overfit <- attr(ss, "search_overfit")
-  expect_identical(attr(ss, "search_overfit_source"), "psis")
-  lppd_fast <- vs_ss$summaries_fast$sub[[3]]$lppd
-  expect_equal(overfit[["Estimate"]],
-               sum(lppd_fast) - ss$estimates["elpd_loo", "Estimate"])
-  expect_equal(names(overfit), c("Estimate", "SE", "subsampling SE"))
-  expect_true(all(is.finite(overfit)))
-  # the approximation error of the difference is that of the validated elpd
-  expect_equal(overfit[["subsampling SE"]],
-               ss$estimates["elpd_loo", "subsampling SE"])
-  expect_true(any(grepl("Search overfit .* subsampling SE", pr_ss)))
-  # with projpred's LOO-CV along the full-data predictor ranking for the
-  # subsample only (here the validated results plus 0.5), the estimate is the
-  # sum of the subsample differences scaled to all observations
-  vs_ss_fd <- vs_ss
-  vs_ss_fd$summaries_fulldata_path <- vs_ss$summaries
-  for (k in seq_along(vs_ss_fd$summaries_fulldata_path$sub)) {
-    lppd_k <- vs_ss_fd$summaries_fulldata_path$sub[[k]]$lppd + 0.5
-    lppd_k[-vs_ss$loo_inds] <- NA
-    vs_ss_fd$summaries_fulldata_path$sub[[k]]$lppd <- lppd_k
-  }
-  fit_ss_fd <- SW(SM(as_brmsfit(vs_ss_fd, nterms = 2, ndraws = 100)))
-  overfit_fd <- attr(fit_ss_fd$criteria$loo_subsample, "search_overfit")
-  expect_equal(overfit_fd[["Estimate"]], 0.5 * n)
-  expect_equal(unname(overfit_fd[c("SE", "subsampling SE")]), c(0, 0))
   expect_message(lo2 <- SW(loo(fit_gauss, fit_ss)), msg_nv)
   expect_equal(lo2$loos[[2]]$pointwise, lo_nv$pointwise)
   expect_message(SW(loo(fit_gauss, fit_ss, save_psis = TRUE)), msg_nv)
@@ -751,6 +643,8 @@ test_that("as_brmsfit() of a K-fold vsel stores 'kfold'", {
   expect_true(!any(grepl("folds", msgs)))
   kf <- fit_kf$criteria$kfold
   expect_s3_class(kf, c("projpred_loo", "kfold", "loo"), exact = TRUE)
+  expect_equal(attr(kf, "dims"), c(100, n))
+  expect_equal(attr(kf, "ndraws_prj"), 100)
   # as a brmsfit after add_criterion(fit, "kfold")
   expect_null(fit_kf$criteria[["loo"]])
   expect_s3_class(fit_kf$projpred$loo, FIXED_TERMS_LOO_CLASS, exact = TRUE)
@@ -1922,11 +1816,6 @@ test_that("as_brmsfit() of a latent vsel stores the response-scale LOO", {
                vs_lat_ss$summaries$sub[[2]]$oscale$lppd[idx])
   expect_equal(unname(ss$pointwise[, "elpd_loo_approx"]),
                vs_lat_ss$summaries_fast$sub[[2]]$oscale$lppd[idx])
-  # the search overfit from the response-scale fast PSIS-LOO of projpred
-  expect_identical(attr(ss, "search_overfit_source"), "psis")
-  expect_equal(attr(ss, "search_overfit")[["Estimate"]],
-               sum(vs_lat_ss$summaries_fast$sub[[2]]$oscale$lppd) -
-                 ss$estimates["elpd_loo", "Estimate"])
 
   # cumulative: response scale from the latent_ilink function of brms
   fit_cum <- ref_fit_draws(

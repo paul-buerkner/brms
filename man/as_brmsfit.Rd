@@ -119,17 +119,10 @@ Each projected draw comes from one draw of the reference model
   the submodel, it stores only the LOO without validated search and names
   the reason in a message.
 
-  For LOO-CV, the print of the validated elpd also shows the search
-  overfit: the elpd without validated search minus the validated elpd,
-  with its SE. The print names the source of the elpd without validated
-  search. With the source "fold-wise projections", both elpd values come
-  from the same folds, and the search overfit is zero where all folds
-  select the same terms. With the source "one projection", the search
-  overfit also has the difference between two projections, and its value
-  for \code{nterms = 0} shows this difference. If \pkg{projpred} has no
-  elpd without validated search for all observations, the print has no
-  search overfit. For a subsample, the print also shows the subsampling
-  SE.
+  \code{\link[projpred:submodel_cv]{projpred::submodel_cv}} gives the
+  validated elpd. For LOO-CV, the print of the stored validated elpd also
+  shows the search overfit (the elpd without validated search minus the
+  validated elpd), and for a subsample the subsampling SE.
 
   \code{as_brmsfit} cannot check two conditions of the validated elpd.
   \code{cv_varsel} must run with the option
