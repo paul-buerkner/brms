@@ -18,7 +18,7 @@
 #'   \code{NULL} unless \pkg{projpred} complains about it.
 #' @param latent See argument \code{latent} of
 #'   \code{\link[projpred:extend_family]{extend_family}}. Setting this to
-#'   \code{TRUE} requires a \pkg{projpred} version >= 2.10.0. For some
+#'   \code{TRUE} requires a \pkg{projpred} version >= 3.1.0. For some
 #'   families, \pkg{brms} defines the functions for response-scale analyses
 #'   (see 'Details').
 #' @param brms_seed A seed used to infer seeds for \code{\link{kfold.brmsfit}}
@@ -211,16 +211,13 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
   # 'trials = TRUE' in latent_oscale_families(); only the response-scale
   # functions use them, so projpred gets observation weights of 1
   trials_fit <- NULL
-  # the number of trials of the response-scale functions of brms, which new
-  # data must have (NULL if the family does not use the numbers of trials, if
-  # brms does not define these functions, or if projpred passes the numbers
-  # of trials of each observation)
-  trials_oscale <- NULL
   # formula of the numbers of trials of each observation, which projpred
-  # passes to the response-scale functions (projpred versions with argument
-  # 'latent_oscale_vars' of extend_family())
+  # passes to the response-scale functions of brms
   trials_var <- NULL
   if (latent) {
+    # the response-scale functions of brms need arguments 'latent_epred' and
+    # 'latent_oscale_vars' of projpred::extend_family()
+    require_package("projpred", "3.1.0")
     # brms adds its functions only if the user passes none of these arguments
     oscale_args <- c("latent_ilink", "latent_ll_oscale", "latent_ppd_oscale",
                      "latent_epred", "latent_y_unqs", "latent_oscale_vars")
@@ -246,22 +243,16 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
         "'latent_ppd_oscale' via '...' (see ?projpred::extend_family)."
       )
       if (!user_oscale) {
+        # standata() requires a 'trials' term for these families
         trials_expr <- get_ad_expr(bterms, "trials", "trials")
-        if (!is.null(trials_expr) && projpred_has_oscale_vars()) {
-          trials_var <- str2formula(
-            paste0("I(", trials_expr, ")"),
-            env = environment(bterms$adforms$trials)
-          )
-        }
-        unsupported <- latent_oscale_unsupported(
-          family_name, bterms, data = object$data, trials = trials_fit,
-          trials_var = trials_var
+        trials_var <- str2formula(
+          paste0("I(", trials_expr, ")"),
+          env = environment(bterms$adforms$trials)
         )
-        if (is.null(unsupported)) {
-          if (is.null(trials_var)) {
-            trials_oscale <- trials_fit
-          }
-        } else if (family_name == "binomial") {
+        unsupported <- latent_oscale_unsupported(
+          family_name, bterms, data = object$data
+        )
+        if (!is.null(unsupported) && family_name == "binomial") {
           stop2("brms has no response-scale functions of the latent ",
                 "projection for family 'binomial' with ", unsupported, ". ",
                 binom_hint)
@@ -312,14 +303,8 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
   extract_model_data <- function(object, newdata = NULL, ...) {
     out <- .extract_model_data(object, newdata = newdata, resp = resp, ...)
     if (!is.null(trials_fit)) {
-      # the response-scale functions of brms use the number of trials of the
-      # full fit
-      if (!is.null(trials_oscale) && any(out$weights != trials_oscale)) {
-        stop2("The response-scale functions of brms for family '",
-              family_name, "' support only the number of trials of the ",
-              "reference model (", trials_oscale, "). The new data have other ",
-              "numbers of trials.")
-      }
+      # only the response-scale functions use the numbers of trials (see
+      # 'trials_fit' above), so projpred gets observation weights of 1
       out$weights <- rep(1, length(out$weights))
     }
     out
@@ -418,8 +403,6 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
       )
     }
   } else if (latent) {
-    # the response-scale functions need argument 'cens' (projpred 2.10.0)
-    require_package("projpred", "2.10.0")
     if (family$family == "cumulative") {
       args$latent_ilink <- latent_ilink_cumulative(
         object = object, family = family, bterms = bterms, resp = resp
@@ -430,8 +413,6 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
         bterms = bterms, resp = resp, trials = trials_fit,
         trials_var = trials_var, warn = !from_cvrefbuilder
       )
-      # the check of new data above requires the functions of brms
-      stopifnot(is.null(trials_oscale) || is.function(args$latent_ilink))
     }
     # TODO: If requested by users, add response-scale support for more families.
     # Ordinal families other than cumulative() need a `latent_ilink` function
@@ -592,12 +573,9 @@ latent_ilink_cumulative <- function(object, family, bterms, resp) {
 # tail rule of the baseline hazard (see latent_oscale_funs()).
 # Element `dis` names a dpar that is the SD of the latent Gaussian distribution
 # if the link is the identity (see latent_dis_dpar()).
-# Element `trials` is TRUE if the functions use the numbers of trials. If
-# extend_family() of projpred has argument `latent_oscale_vars`, projpred
-# passes the numbers of trials of each observation. Otherwise, the numbers of
-# trials must be the same for all observations, because the functions do not
-# get the data of new observations. For these families, `latent_ilink` gives
-# `trials * mu`, the expected counts without zero inflation.
+# Element `trials` is TRUE if the functions use the numbers of trials. projpred
+# passes the numbers of trials of each observation (argument
+# `latent_oscale_vars` of extend_family()).
 latent_oscale_families <- function() {
   list(
     gaussian = list(dis = "sigma"),
@@ -643,18 +621,10 @@ latent_uses_trials <- function(family_name) {
 # @param family_name The brms name of the family.
 # @param bterms A brmsterms object.
 # @param data The data of the model.
-# @param trials The unique numbers of trials of the model (only used for the
-#   families with `trials = TRUE` in latent_oscale_families(); NULL counts as
-#   numbers of trials that vary, so do not use NULL for binomial models with
-#   one trial per observation).
-# @param trials_var The formula of the numbers of trials of each observation
-#   that projpred passes to the functions (see get_refmodel.brmsfit()), or
-#   NULL.
 #
 # @return NULL if brms can define the functions. Otherwise, the reason for the
 #   warning of latent_oscale_funs().
-latent_oscale_unsupported <- function(family_name, bterms, data,
-                                      trials = NULL, trials_var = NULL) {
+latent_oscale_unsupported <- function(family_name, bterms, data) {
   if (!family_name %in% names(latent_oscale_families())) {
     out <- paste0("family '", family_name, "'")
     ad <- c("se", "mi", "cens", "trunc", "rate")
@@ -701,12 +671,6 @@ latent_oscale_unsupported <- function(family_name, bterms, data,
     if (is_try_error(epred_trunc_fun)) {
       return(paste0("addition argument 'trunc' in family '", family_name, "'"))
     }
-  }
-  if (latent_uses_trials(family_name) && is.null(trials_var) &&
-      length(trials) != 1L) {
-    # without 'trials_var', the functions do not get the numbers of trials of
-    # new observations
-    return("numbers of trials that vary between observations")
   }
   NULL
 }
@@ -771,32 +735,10 @@ has_latent_oscale_ad <- function(bterms) {
   any(ulapply(bterms$adforms[ad], is.formula))
 }
 
-# Does projpred pass data of each observation to the response-scale functions
-# of the latent projection (argument `latent_oscale_vars` of extend_family())?
-projpred_has_oscale_vars <- function() {
-  "latent_oscale_vars" %in% names(formals(projpred::extend_family))
-}
-
 # The name of the column of `data_oscale` that projpred gives to the variable
 # `x` of `latent_oscale_vars` (as deparse1(), which needs R >= 4.0.0).
 oscale_var_label <- function(x) {
   paste(deparse(x, width.cutoff = 500L), collapse = " ")
-}
-
-# Does projpred define the response-scale functions of the latent projection
-# for 'family'? Checks the feature instead of a version number: older projpred
-# versions give functions that return only NA for some families (bernoulli).
-projpred_has_oscale_funs <- function(family) {
-  fam <- try(suppressMessages(
-    projpred::extend_family(family, latent = TRUE)
-  ), silent = TRUE)
-  if (is_try_error(fam)) {
-    return(FALSE)
-  }
-  ll <- try(fam$latent_ll_oscale(
-    matrix(0.5), dis = NA, y_oscale = 1, wobs = 1, cens = NULL, cl_ref = 1
-  ), silent = TRUE)
-  !is_try_error(ll) && isTRUE(is.finite(ll[1]))
 }
 
 # Construct the functions required for response-scale analyses with the latent
@@ -813,28 +755,27 @@ projpred_has_oscale_funs <- function(family) {
 #
 # @return NULL if projpred defines the functions for the family or if the
 #   model is not supported. Otherwise, a named list with elements
-#   `latent_ilink`, `latent_ll_oscale`, `latent_ppd_oscale`, (if projpred
-#   supports it) `latent_epred`, and (with `trials_var`)
-#   `latent_oscale_vars` to be passed to projpred::extend_family().
+#   `latent_ilink`, `latent_ll_oscale`, `latent_ppd_oscale`, (not for Cox
+#   models) `latent_epred`, and (with `trials_var`) `latent_oscale_vars` to be
+#   passed to projpred::extend_family().
 latent_oscale_funs <- function(object, family, family_name, bterms, resp,
                                trials = NULL, trials_var = NULL,
                                warn = TRUE) {
   # binomial models with one trial per observation and without 'cens' and
   # 'trunc' (no 'trials' here, see get_refmodel.brmsfit()) use the functions
   # of projpred; so do Poisson and Bernoulli models without addition terms
-  # if projpred has the functions (they are vectorized and faster)
+  # (the functions of projpred are vectorized and faster)
   if ((family_name == "binomial" && is.null(trials)) ||
       is_categorical(family) || is_ordinal(family) ||
       (family_name %in% c("poisson", "bernoulli") &&
-       !has_latent_oscale_ad(bterms) && projpred_has_oscale_funs(family))) {
+       !has_latent_oscale_ad(bterms))) {
     # projpred defines the functions for these families
     return(NULL)
   } else {
     # use the model data instead of prepare_predictions(), so that this check
     # also works for fits without draws ('empty = TRUE')
     unsupported <- latent_oscale_unsupported(
-      family_name, bterms, data = object$data, trials = trials,
-      trials_var = trials_var
+      family_name, bterms, data = object$data
     )
   }
   if (!is.null(unsupported)) {
@@ -917,10 +858,6 @@ latent_oscale_funs <- function(object, family, family_name, bterms, resp,
     out$nobs <- ncol(ilpreds)
     out$dpars$mu <- ilpreds
     trials_obs <- trials_of(data_oscale)
-    if (!is.null(trials_obs)) {
-      # 'ilpreds' are 'trials * mu' (see latent_ilink() below)
-      out$dpars$mu <- ilpreds / rep(trials_obs, each = nrow(ilpreds))
-    }
     # cl_agg() is slow and not needed if each draw is its own cluster
     is_cl <- !identical(as.integer(cl_ref), seq_len(prep$ndraws))
     for (dp in names(aux_draws)) {
@@ -973,20 +910,12 @@ latent_oscale_funs <- function(object, family, family_name, bterms, resp,
     apply_bhaz_tail(bhaz, y = y)
   }
 
+  latent_ilink <- function(lpreds, cl_ref,
+                           wdraws_ref = rep(1, length(cl_ref))) {
+    inv_link(lpreds, family$link)
+  }
   # projpred passes 'data_oscale' to the response-scale functions only if the
   # family has 'latent_oscale_vars'
-  latent_ilink <- function(lpreds, cl_ref,
-                           wdraws_ref = rep(1, length(cl_ref)),
-                           data_oscale = NULL) {
-    out <- inv_link(lpreds, family$link)
-    trials_obs <- trials_of(data_oscale)
-    if (!is.null(trials_obs)) {
-      # projpred versions without 'latent_epred' use this output as the
-      # expected values of the response (correct without zero inflation)
-      out <- out * rep(trials_obs, each = nrow(out))
-    }
-    out
-  }
   latent_ll_oscale <- function(ilpreds, dis, y_oscale,
                                wobs = rep(1, ncol(ilpreds)), cens, cl_ref,
                                wdraws_ref = rep(1, length(cl_ref)),
@@ -1041,12 +970,9 @@ latent_oscale_funs <- function(object, family, family_name, bterms, resp,
     out
   }
   out <- nlist(latent_ilink, latent_ll_oscale, latent_ppd_oscale)
-  # check for the feature instead of a version number, so that development
-  # versions of projpred with 'latent_epred' also work
   # the functions of Cox models have no 'latent_epred', so projpred uses the
   # output of 'latent_ilink' for these models
-  if (!is_cox(family) &&
-      "latent_epred" %in% names(formals(projpred::extend_family))) {
+  if (!is_cox(family)) {
     posterior_epred_fun <- paste0("posterior_epred_", prep$family$family)
     posterior_epred_fun <- get(posterior_epred_fun, asNamespace("brms"))
     # the same as posterior_epred.brmsprep() for these families
