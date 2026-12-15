@@ -828,6 +828,9 @@ test_that("projpred warns about addition terms if 'latent = FALSE'",
   dat$lb_var <- -seq_len(N)
   dat$count <- rpois(N, 3)
   dat$n_tr <- 20
+  dat$c_int <- ifelse(dat$count > 3, "interval", "none")
+  dat$up <- dat$count + 2
+  dat$w <- rep(c(0.5, 2), length.out = N)
   dat$expo <- runif(N, 1, 2)
   dat$sdy <- 0.3
 
@@ -854,10 +857,17 @@ test_that("projpred warns about addition terms if 'latent = FALSE'",
          terms = "'rate'", latent_ok = FALSE),
     list(fit = brm(y | mi(sdy) ~ x1, dat, empty = TRUE),
          terms = "'mi'", latent_ok = FALSE),
-    # the latent projection supports binomial models with 'trials'
+    # the latent projection supports binomial models with 'trials', but not
+    # with interval censoring or 'weights'
     list(fit = brm(count | trials(n_tr) + cens(c_y) ~ x1, dat,
                    family = binomial(), empty = TRUE),
-         terms = "'cens'", latent_ok = TRUE)
+         terms = "'cens'", latent_ok = TRUE),
+    list(fit = brm(count | trials(n_tr) + cens(c_int, up) ~ x1, dat,
+                   family = binomial(), empty = TRUE),
+         terms = "'cens'", latent_ok = FALSE),
+    list(fit = brm(count | trials(n_tr) + cens(c_y) + weights(w) ~ x1, dat,
+                   family = binomial(), empty = TRUE),
+         terms = "'cens'", latent_ok = FALSE)
   )
   for (case in cases) {
     msg <- ad_warning(case$fit)
