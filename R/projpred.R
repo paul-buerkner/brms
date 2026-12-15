@@ -715,22 +715,6 @@ oscale_var_label <- function(x) {
   paste(deparse(x, width.cutoff = 500L), collapse = " ")
 }
 
-# Does projpred define the response-scale functions of the latent projection
-# for 'family'? Checks the feature instead of a version number: older projpred
-# versions give functions that return only NA for some families (bernoulli).
-projpred_has_oscale_funs <- function(family) {
-  fam <- try(suppressMessages(
-    projpred::extend_family(family, latent = TRUE)
-  ), silent = TRUE)
-  if (is_try_error(fam)) {
-    return(FALSE)
-  }
-  ll <- try(fam$latent_ll_oscale(
-    matrix(0.5), dis = NA, y_oscale = 1, wobs = 1, cens = NULL, cl_ref = 1
-  ), silent = TRUE)
-  !is_try_error(ll) && isTRUE(is.finite(ll[1]))
-}
-
 # Construct the functions required for response-scale analyses with the latent
 # projection for the families in latent_oscale_families().
 #
@@ -754,11 +738,11 @@ latent_oscale_funs <- function(object, family, family_name, bterms, resp,
   # binomial models with one trial per observation and without 'cens' and
   # 'trunc' (no 'trials' here, see get_refmodel.brmsfit()) use the functions
   # of projpred; so do Poisson and Bernoulli models without addition terms
-  # if projpred has the functions (they are vectorized and faster)
+  # (the functions of projpred are vectorized and faster)
   if ((family_name == "binomial" && is.null(trials)) ||
       is_categorical(family) || is_ordinal(family) ||
       (family_name %in% c("poisson", "bernoulli") &&
-       !has_latent_oscale_ad(bterms) && projpred_has_oscale_funs(family))) {
+       !has_latent_oscale_ad(bterms))) {
     # projpred defines the functions for these families
     return(NULL)
   } else {
