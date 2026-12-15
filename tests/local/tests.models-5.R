@@ -923,6 +923,7 @@ test_that("projpred warns about addition terms if 'latent = FALSE'",
   dat$c_none <- "none"
   dat$lb_var <- -seq_len(N)
   dat$count <- rpois(N, 3)
+  dat$n_tr <- 20
   dat$expo <- runif(N, 1, 2)
   dat$sdy <- 0.3
 
@@ -948,7 +949,11 @@ test_that("projpred warns about addition terms if 'latent = FALSE'",
                    empty = TRUE),
          terms = "'rate'", latent_ok = FALSE),
     list(fit = brm(y | mi(sdy) ~ x1, dat, empty = TRUE),
-         terms = "'mi'", latent_ok = FALSE)
+         terms = "'mi'", latent_ok = FALSE),
+    # models with 'trials' get no hint
+    list(fit = brm(count | trials(n_tr) + cens(c_y) ~ x1, dat,
+                   family = binomial(), empty = TRUE),
+         terms = "'cens'", latent_ok = FALSE)
   )
   for (case in cases) {
     msg <- ad_warning(case$fit)
