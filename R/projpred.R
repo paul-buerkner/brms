@@ -18,7 +18,7 @@
 #'   \code{NULL} unless \pkg{projpred} complains about it.
 #' @param latent See argument \code{latent} of
 #'   \code{\link[projpred:extend_family]{extend_family}}. Setting this to
-#'   \code{TRUE} requires a \pkg{projpred} version >= 2.10.0. For some
+#'   \code{TRUE} requires a \pkg{projpred} version >= 3.1.0. For some
 #'   families, \pkg{brms} defines the functions for response-scale analyses
 #'   (see 'Details').
 #' @param brms_seed A seed used to infer seeds for \code{\link{kfold.brmsfit}}
@@ -206,6 +206,9 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
   # 'latent_oscale_vars' of extend_family())
   trials_var <- NULL
   if (latent) {
+    # the response-scale functions of brms need arguments 'latent_epred' and
+    # 'latent_oscale_vars' of projpred::extend_family()
+    require_package("projpred", "3.1.0")
     # brms adds its functions only if the user passes none of these arguments
     oscale_args <- c("latent_ilink", "latent_ll_oscale", "latent_ppd_oscale",
                      "latent_epred", "latent_y_unqs", "latent_oscale_vars")
@@ -403,8 +406,6 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
       )
     }
   } else if (latent) {
-    # the response-scale functions need argument 'cens' (projpred 2.10.0)
-    require_package("projpred", "2.10.0")
     if (family$family == "cumulative") {
       args$latent_ilink <- latent_ilink_cumulative(
         object = object, family = family, bterms = bterms, resp = resp
