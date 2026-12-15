@@ -1044,9 +1044,10 @@ log_lik_censor <- function(dist, args, i, prep) {
 # @return vector of log probabilities
 log_prob_interval <- function(cdf, args, lower = NULL, upper = NULL) {
   stopifnot(!is.null(lower) || !is.null(upper))
-  lcdf <- function(q) do_call(cdf, c(q, args, log.p = TRUE))
+  # 'q' is one list element, so that a vector or matrix of bounds also works
+  lcdf <- function(q) do_call(cdf, c(list(q), args, log.p = TRUE))
   lccdf <- function(q) {
-    do_call(cdf, c(q, args, log.p = TRUE, lower.tail = FALSE))
+    do_call(cdf, c(list(q), args, log.p = TRUE, lower.tail = FALSE))
   }
   # one-sided intervals are just a CDF or CCDF evaluation
   if (is.null(lower)) {
