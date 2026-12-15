@@ -179,10 +179,8 @@
 #'   \code{shape}, \code{phi} and \code{zi}) are those of the reference
 #'   draw, or their fixed values.
 #'   \item \code{cox}: the coefficients \code{sbhaz} of the baseline hazard
-#'   are those of the reference draw, with the basis of the reference model.
-#'   With a lost signal and the \code{log} link, \code{as_brmsfit} fits new
-#'   \code{sbhaz}. Draws for which this fit fails keep the \code{sbhaz} of
-#'   the reference draw.
+#'   are those of the reference draw, with the basis of the reference model
+#'   (with a lost signal, see below).
 #'   \item \code{cumulative}: each threshold is the threshold of the
 #'   reference draw minus the projected intercept.
 #'   }
@@ -190,28 +188,24 @@
 #'   If the projection has the element \code{lost_sd}, \pkg{projpred}
 #'   integrates the response-scale results of a submodel over the signal of
 #'   the reference model that the submodel does not predict (the lost
-#'   signal). \code{as_brmsfit} then changes the submodel so that its
-#'   predictive distribution approximates the integrated one:
-#'   \itemize{
-#'   \item The linear predictor \eqn{\eta} (without offsets) of each draw
-#'   becomes \eqn{a + b \eta}. Thus the intercept \eqn{\alpha} becomes
+#'   signal). \code{as_brmsfit} then changes the draws with the result of
+#'   \code{\link[projpred:latent_lost_approx]{projpred::latent_lost_approx}},
+#'   so that the predictive distribution of the submodel approximates the
+#'   integrated one. The linear predictor \eqn{\eta} (without offsets) of
+#'   each draw becomes \eqn{a + b \eta}: the intercept \eqn{\alpha} becomes
 #'   \eqn{a + b \alpha}, and the other coefficients, the group-level effects
-#'   and SDs and the smooth-term parameters are multiplied by \eqn{b}. They
-#'   differ from the projected parameters of \pkg{projpred}. For
-#'   \code{cumulative}, the thresholds change as the intercept.
-#'   \item \code{poisson} becomes \code{negbinomial}, \code{binomial}
-#'   becomes \code{beta_binomial}, and \code{zero_inflated_binomial} becomes
+#'   and SDs and the smooth-term parameters are multiplied by \eqn{b}. For
+#'   \code{cumulative}, each threshold \eqn{\theta} becomes
+#'   \eqn{a + b \theta}. \code{poisson} becomes \code{negbinomial},
+#'   \code{binomial} becomes \code{beta_binomial}, and
+#'   \code{zero_inflated_binomial} becomes
 #'   \code{zero_inflated_beta_binomial}, with a message. The \code{shape} or
-#'   \code{phi} of each draw holds the variance that the lost signal adds.
-#'   For the zero-inflated families, \code{phi} leaves out the
-#'   zero-inflation.
-#'   \item For \code{weibull}, \code{shape} changes and the intercept
-#'   shifts. For \code{cox}, \code{sbhaz} changes.
-#'   }
-#'   \code{as_brmsfit} computes \eqn{a}, \eqn{b}, \code{shape}, \code{phi}
-#'   and \code{sbhaz} from the data of the reference model. The predictions
-#'   for new data use the same values, so they approximate the integrated
-#'   predictions of \pkg{projpred}. \code{as_brmsfit} gives a message and
+#'   \code{phi} of each draw also holds the variance that the lost signal
+#'   adds (for the zero-inflated families without the zero-inflation). For
+#'   \code{weibull}, \code{shape} changes; for \code{cox}, \code{sbhaz}
+#'   changes. The values come from the data of the reference model, and the
+#'   predictions for new data use the same values. \code{as_brmsfit} gives a
+#'   message and
 #'   keeps the submodel without the lost signal for \code{weibull} and
 #'   \code{cox} with links other than \code{log}, for \code{binomial} with
 #'   the log link, and for models with the addition term \code{trunc}. The
@@ -497,23 +491,20 @@ projection_to_brmsfit <- function(prj, loo = TRUE, vsel = NULL) {
   pred_terms <- prj$predictor_terms
   fml_sub <- projection_formula(prj, bform$formula, family$family)
   ch <- projection_chains(prj, fit)
-  # the lost signal of the latent projection (see projection_lost_draws())
-  lost_sd <- rep(0, length(ch$keep))
+  # does the submodel hold the lost signal of the latent projection (see
+  # projection_lost_draws())?
+  lost_sd <- prj$lost_sd[ch$keep]
+  lost_signal <- latent && any(is.finite(lost_sd) & lost_sd > 0)
   family_sub <- family
-  if (latent) {
-    lost_sd <- projection_lost_sd(prj, ch$keep)
+  if (lost_signal) {
     lost_bad <- lost_signal_unsupported(
       family, trunc = is.formula(brmsterms(bform)$adforms$trunc)
     )
-    if (any(lost_sd > 0) && !is.null(lost_bad)) {
-      message("The submodel does not include the signal of the reference ",
-              "model that it does not predict (the lost signal of the ",
-              "latent projection) for ", lost_bad, ". Its log likelihood ",
-              "and predictions differ from those of projpred.")
-      lost_sd[] <- 0
-    }
-    if (any(lost_sd > 0)) {
+    if (is.null(lost_bad)) {
       family_sub <- lost_signal_family(family)
+    } else {
+      message_lost_signal(lost_bad)
+      lost_signal <- FALSE
     }
   }
   fit_sub <- brm(
@@ -530,7 +521,7 @@ projection_to_brmsfit <- function(prj, loo = TRUE, vsel = NULL) {
     fit_sub$basis$bhaz$basis_matrix <- fit$basis$bhaz$basis_matrix %||%
       standata(fit)$Zbhaz
   }
-  dr <- projection_draws(fit_sub, prj, lost_sd, ch)
+  dr <- projection_draws(fit_sub, prj, lost_signal, ch)
   fit_sub$fit <- stanfit_from_draws(dr$draws, chain = ch$chain)
   fit_sub$algorithm <- "fixed_param"
   fit_sub$projpred <- list(
@@ -544,7 +535,7 @@ projection_to_brmsfit <- function(prj, loo = TRUE, vsel = NULL) {
     # lost signal also changes 'sbhaz')
     fit_sub$projpred$family_ref <- family
     fit_sub$projpred$lost_signal <- list(
-      sd = lost_sd, a = dr$lost$a, b = dr$lost$b
+      sd = dr$lost$sd, a = dr$lost$a, b = dr$lost$b
     )
   }
   class(fit_sub) <- c("brmsfit_projection", class(fit_sub))
@@ -614,12 +605,13 @@ check_projection_supported <- function(prj) {
 # draws of the brms submodel from the projected draws
 # @param fit_sub the empty submodel fit
 # @param prj a projpred projection object
-# @param lost_sd the SD of the lost signal of each kept projected draw
+# @param lost_signal does the submodel hold the lost signal of the latent
+#   projection?
 # @param ch output of projection_chains()
 # @return a list with the matrix 'draws' (the columns are the parameters of
 #   'fit_sub') and the output 'lost' of projection_lost_draws() (NULL if the
 #   submodel does not hold a lost signal)
-projection_draws <- function(fit_sub, prj, lost_sd, ch) {
+projection_draws <- function(fit_sub, prj, lost_signal, ch) {
   fit <- prj$refmodel$fit
   family <- family(fit)
   family_sub <- family(fit_sub)
@@ -630,9 +622,10 @@ projection_draws <- function(fit_sub, prj, lost_sd, ch) {
   lost <- NULL
   if (isTRUE(prj$refmodel$family$for_latent)) {
     draws <- projection_latent_draws(draws, fit, family, ch$ref_ids)
-    if (any(lost_sd > 0)) {
-      lost <- projection_lost_draws(draws, fit_sub, family, lost_sd,
-                                    ch$chain, sdata = sdata)
+    if (lost_signal) {
+      lost <- projection_lost_draws(draws, prj, fit_sub, ch, sdata = sdata)
+    }
+    if (!is.null(lost)) {
       draws <- lost$draws
       if (family_sub$family != family$family) {
         dp <- if (family_sub$family == "negbinomial") "shape" else "phi"
@@ -909,21 +902,13 @@ projection_latent_draws <- function(draws, fit, family, ref_ids) {
   draws
 }
 
-# the SDs of the lost signal of the projected draws 'keep' (0 for a value
-# that is not finite)
-projection_lost_sd <- function(prj, keep) {
-  out <- as.numeric(prj$lost_sd[keep])
-  out[!is.finite(out)] <- 0
-  out
-}
-
 # NULL if the brms submodel can hold the lost signal for 'family', otherwise
-# the reason as a character string
+# the reason as a character string (projpred::latent_lost_approx() gives the
+# reasons that do not depend on brms)
 # @param trunc does the model have addition argument 'trunc'?
 lost_signal_unsupported <- function(family, trunc = FALSE) {
   fam <- family$family
-  link <- family$link
-  if (!is.null(latent_dis_dpar(fam, link))) {
+  if (!is.null(latent_dis_dpar(fam, family$link))) {
     return(paste0("family '", fam, "': the projected 'sigma' holds it ",
                   "already"))
   }
@@ -932,244 +917,111 @@ lost_signal_unsupported <- function(family, trunc = FALSE) {
     # matches the means of the distribution without truncation
     return(paste0("family '", fam, "' with addition argument 'trunc'"))
   }
-  if (fam == "cox" && link != "log") {
-    return(paste0("family 'cox' with link '", link, "'"))
-  }
-  if (fam == "weibull" && link != "log") {
-    return(paste0("family 'weibull' with link '", link, "'"))
-  }
-  if (fam == "binomial" && link == "log") {
+  if (fam == "binomial" && family$link == "log") {
     return(paste0("family 'binomial' with link 'log' ('beta_binomial' has ",
                   "no log link)"))
   }
   NULL
 }
 
-# family of the brms submodel that holds the lost signal as overdispersion
-lost_signal_family <- function(family) {
-  new <- switch(family$family,
-    poisson = "negbinomial",
-    binomial = "beta_binomial",
-    zero_inflated_binomial = "zero_inflated_beta_binomial",
-    NULL
+# message that the submodel does not hold the lost signal for 'reason'
+message_lost_signal <- function(reason) {
+  message("The submodel does not include the signal of the reference ",
+          "model that it does not predict (the lost signal of the latent ",
+          "projection) for ", reason, ". Its log likelihood and predictions ",
+          "differ from those of projpred.")
+}
+
+# for each family of projection_families_latent() without a 'sigma' for the
+# lost signal: the 'type' of projpred::latent_lost_approx() and the family of
+# the submodel that holds the lost signal (the zero-inflated families use the
+# binary type without the zero-inflation)
+lost_signal_types <- function() {
+  list(
+    bernoulli = c("binary", "bernoulli"),
+    binomial = c("binary", "beta_binomial"),
+    beta_binomial = c("binary", "beta_binomial"),
+    zero_inflated_binomial = c("binary", "zero_inflated_beta_binomial"),
+    zero_inflated_beta_binomial = c("binary", "zero_inflated_beta_binomial"),
+    poisson = c("counts", "negbinomial"),
+    negbinomial = c("counts", "negbinomial"),
+    cumulative = c("ordinal", "cumulative"),
+    weibull = c("weibull", "weibull"),
+    cox = c("cox", "cox")
   )
-  if (is.null(new)) {
+}
+
+# family of the brms submodel that holds the lost signal
+lost_signal_family <- function(family) {
+  new <- lost_signal_types()[[family$family]][2]
+  if (new == family$family) {
     return(family)
   }
   brmsfamily(new, link = family$link)
 }
 
-# nodes 'x' and weights 'w' of the Gauss-Hermite quadrature for N(0, 1)
-# with 'n' nodes (as projpred): the eigenvalues of the Jacobi matrix are the
-# nodes, the squared first components of the eigenvectors the weights
-gauss_hermite_normal <- function(n = 10L) {
-  if (n == 1L) {
-    return(list(x = 0, w = 1))
-  }
-  i <- seq_len(n - 1L)
-  jac <- matrix(0, n, n)
-  jac[cbind(i, i + 1L)] <- sqrt(i)
-  jac[cbind(i + 1L, i)] <- sqrt(i)
-  e <- eigen(jac, symmetric = TRUE)
-  list(x = e$values, w = e$vectors[1, ]^2)
-}
-
-# Gauss-Hermite sum of the values 'x' (a list with one element per node) with
-# the weights 'w'
-gh_sum <- function(x, w) {
-  Reduce(`+`, lapply(seq_along(x), function(j) w[j] * x[[j]]))
-}
-
-# change the draws of a latent submodel so that its predictive distribution
-# approximates the one of projpred with the lost signal
-# projpred integrates the response-scale results of a latent submodel over
-# e ~ N(0, d^2) on the latent scale (element 'lost_sd' of the projection,
-# one d per projected draw). The changed submodel approximates this integral
-# without projpred. lost_signal_family() gives the family of the submodel.
-# For each draw with lost-signal SD d, the linear predictor eta
-# (without offsets) becomes a + b * eta, and for cumulative, each threshold
-# theta becomes a + b * theta. (a, b) minimize the KL divergence from the
-# Gauss-Hermite means of the response (for cumulative: the category
-# probabilities) to the means of the submodel on the data of the reference
-# model. The probit link without offsets (a = 0, b = 1 / sqrt(1 + d^2)) and
-# the log link of count families (a = d^2 / 2, b = 1) have exact closed
-# forms; the logit link without offsets uses the probit approximation of the
-# logistic function (a = 0, b = 1 / sqrt(1 + pi * d^2 / 8)). The
-# 'shape' (negbinomial) or 'phi' (beta-binomial families) matches the
-# variance of the integrated means; 'shape' and a shift of the intercept of
-# weibull minimize the KL divergence from the integrated distribution. For
-# cox, (a, b) and the coefficients of the baseline hazard minimize the KL
-# divergence from the integrated distributions of the times (see
-# cox_lost_draws()).
-# @param draws draws of the submodel from projection_latent_draws() with the
-#   distributional parameters of the reference family
+# change the draws of a latent submodel with the approximation of the lost
+# signal of projpred::latent_lost_approx(), so that the predictive
+# distribution of the submodel approximates the one of projpred
+# @param draws draws of the submodel from projection_latent_draws()
+# @param prj a projpred projection object
 # @param fit_sub the empty submodel fit (with the family of the result)
-# @param family_ref the family of the reference model
-# @param lost_sd the SD of the lost signal of each row of 'draws'
-# @param chain the chain of each row of 'draws'
+# @param ch output of projection_chains()
 # @param sdata the Stan data of 'fit_sub'
-# @return a list with the new 'draws' and the vectors 'a' and 'b'
-projection_lost_draws <- function(draws, fit_sub, family_ref, lost_sd,
-                                  chain, sdata = standata(fit_sub)) {
-  fam_ref <- family_ref$family
-  fam_sub <- family(fit_sub)
-  link <- fam_sub$link
-  binary <- fam_ref %in% c("bernoulli", "binomial", "beta_binomial",
-                           "zero_inflated_binomial",
-                           "zero_inflated_beta_binomial")
-  counts <- fam_ref %in% c("poisson", "negbinomial")
-  ordinal <- is_ordinal(fam_sub)
-  if (!(binary || counts || ordinal || fam_ref %in% c("weibull", "cox"))) {
-    stop2("as_brmsfit() has no approximation of the lost signal for ",
-          "family '", fam_ref, "'.")
-  }
-  ndr <- nrow(draws)
-  a <- rep(0, ndr)
-  b <- rep(1, ndr)
+# @return a list with the new 'draws' and the vectors 'sd', 'a' and 'b', or
+#   NULL (with a message) if projpred has no approximation for the model
+projection_lost_draws <- function(draws, prj, fit_sub, ch, sdata) {
+  fit <- prj$refmodel$fit
+  type <- lost_signal_types()[[family(fit)$family]][1]
   nms <- colnames(draws)
-  thres_nms <- grep("^b_Intercept\\[", nms, value = TRUE)
-  # (projection_formula() gives each submodel an intercept)
-  if (!ordinal && !"b_Intercept" %in% nms) {
-    stop2("The latent projection has no intercept.")
-  }
-  # the linear predictor of the submodel, with placeholders for the
-  # distributional parameters of a new family
-  expected <- projection_par_names(fit_sub, sdata = sdata)
-  new_nms <- setdiff(expected, nms)
-  tmp <- cbind(draws, matrix(1, ndr, length(new_nms),
-                             dimnames = list(NULL, new_nms)))
-  fit_tmp <- fit_sub
-  fit_tmp$fit <- stanfit_from_draws(tmp[, expected, drop = FALSE],
-                                    chain = chain)
-  eta <- posterior_linpred(fit_tmp, transform = FALSE)
-  nobs <- ncol(eta)
-  offs <- as.vector(sdata[["offsets"]] %||% rep(0, nobs))
-  wobs <- as.vector(sdata[["weights"]] %||% rep(1, nobs))
-  trials <- as.vector(sdata[["trials"]] %||% rep(1, nobs))
-  gh <- gauss_hermite_normal(getOption("projpred.latent_lost_nodes", 10L))
-  eps <- 1e-12
-  # the closed forms of the probit link (exact) and of the logit link (the
-  # probit approximation of the logistic function) scale eta including the
-  # offsets, so they hold only without offsets
-  scale_closed <- link %in% c("probit", "probit_approx", "logit") &&
-    all(offs == 0)
-  scale_factor <- function(d) {
-    if (link == "logit") 1 / sqrt(1 + pi * d^2 / 8) else 1 / sqrt(1 + d^2)
-  }
-  log_exact <- counts && link == "log"
-  # the overdispersion parameter of the reference draws (NULL if none)
-  disp_nm <- switch(fam_sub$family,
-    negbinomial = "shape", beta_binomial = "phi",
+  # the parameter that holds the overdispersion or the weibull shape
+  dp <- switch(family(fit_sub)$family,
+    negbinomial = "shape", weibull = "shape", beta_binomial = "phi",
     zero_inflated_beta_binomial = "phi", NULL
   )
-  disp_ref <- if (!is.null(disp_nm) && disp_nm %in% nms) draws[, disp_nm]
-  # without the lost signal, the new families get (almost) no overdispersion
-  disp <- disp_ref %||% rep(1e10, ndr)
-  cat_probs <- function(th, et) {
-    cdf <- inv_link(outer(-et, th, "+"), link)
-    cbind(cdf, 1) - cbind(0, cdf)
+  dis_ref <- if (!is.null(dp) && dp %in% nms) unname(draws[, dp])
+  thres <- bhaz <- NULL
+  if (type == "ordinal") {
+    # the thresholds of the reference draws (the latent predictor of projpred
+    # includes the projected intercept)
+    thres <- as.matrix(fit, variable = "^b_Intercept\\[", regex = TRUE)
+    thres <- unname(thres[ch$ref_ids, , drop = FALSE])
   }
-  # the start of the fit of (a, b): the result of the previous fitted draw
-  start <- c(0, 1)
-  n_failed <- 0L
-  for (s in seq_len(ndr)) {
-    d <- lost_sd[s]
-    if (!(d > 0) || fam_ref %in% c("weibull", "cox")) {
-      # (weibull and cox: after this loop)
-      next
-    }
-    e <- eta[s, ]
-    u <- e - offs
-    fit_type <- NULL
-    nodes <- lapply(gh$x, function(x) e + d * x)
-    if (ordinal) {
-      thres <- draws[s, thres_nms]
-      if (scale_closed) {
-        b[s] <- scale_factor(d)
-        next
-      }
-      pbar <- gh_sum(lapply(nodes, cat_probs, th = thres), gh$w)
-      fit_type <- "ordinal"
-      wt <- wobs
+  if (type == "cox") {
+    basis <- fit_sub$basis$bhaz$basis_matrix
+    bhaz <- list(
+      sbhaz = draws[, grep("^sbhaz\\[", nms), drop = FALSE],
+      basis = function(t, integrate = FALSE) {
+        bhaz_basis_matrix(t, integrate = integrate, basis = basis)
+      },
+      knots = attr(basis, "Boundary.knots")
+    )
+  }
+  trials <- if (type == "binary") as.vector(sdata[["trials"]])
+  res <- projpred::latent_lost_approx(
+    prj, type, draw_ids = ch$keep, trials = trials, dis_ref = dis_ref,
+    thres = thres, bhaz = bhaz
+  )
+  if (!is.null(res$reason)) {
+    # (projpred gives a reason only for the types "weibull" and "cox", whose
+    # submodel keeps the family of the reference model)
+    message_lost_signal(
+      paste0("family '", family(fit)$family, "' (", res$reason, ")")
+    )
+    return(NULL)
+  }
+  draws <- scale_lost_coefs(draws, res$a, res$b)
+  if (!is.null(dp)) {
+    if (dp %in% nms) {
+      draws[, dp] <- res$dis
     } else {
-      # (means outside the support, for example from the log link of a
-      # binary family, are set to its bounds)
-      mu_nodes <- lapply(nodes, function(x) {
-        m <- inv_link(x, link)
-        if (binary) pmin(pmax(m, eps), 1 - eps) else pmax(m, eps)
-      })
-      pbar <- gh_sum(mu_nodes, gh$w)
-      if (binary && scale_closed) {
-        b[s] <- scale_factor(d)
-      } else if (log_exact) {
-        # exp(eta + d^2 / 2) is the mean
-        a[s] <- d^2 / 2
-      } else {
-        fit_type <- if (binary) "binary" else "counts"
-        wt <- wobs * trials
-      }
-    }
-    if (!is.null(fit_type)) {
-      ab <- lost_signal_fit_ab(
-        fit_type, u = u, offs = offs, wt = wt, pbar = pbar, link = link,
-        start = start, thres = if (ordinal) thres
-      )
-      if (is.null(ab)) {
-        # the probit approximation of the logistic function for the logit
-        # link, otherwise no change
-        n_failed <- n_failed + 1L
-        ab <- c(0, if (link == "logit") scale_factor(d) else 1)
-      } else {
-        # (a result of the BFGS fallback can be far off, so it does not
-        # become the next start)
-        start <- if (attr(ab, "method") == "scoring") {
-          as.vector(ab)
-        } else {
-          c(0, 1)
-        }
-      }
-      a[s] <- ab[1]
-      b[s] <- ab[2]
-    }
-    if (!is.null(disp_nm)) {
-      disp[s] <- lost_signal_disp(
-        fam_sub$family, mu_nodes = mu_nodes, w = gh$w,
-        disp_ref = disp_ref[s], wobs = wobs, d = d, log_link = link == "log",
-        trials = trials
-      )
+      draws <- cbind(draws, matrix(res$dis, dimnames = list(NULL, dp)))
     }
   }
-  if (n_failed > 0L) {
-    warning2("The fit of the lost signal of the latent projection failed ",
-             "for ", n_failed, " draw(s). These draws keep the linear ",
-             "predictor of the projection (for the logit link, scaled by ",
-             "the probit approximation of the logistic function).")
+  if (type == "cox") {
+    draws[, colnames(bhaz$sbhaz)] <- res$sbhaz
   }
-  if (fam_ref == "cox") {
-    # the slope of the linear predictor, its shift (the scale of the baseline
-    # hazard) and the coefficients of the baseline hazard
-    cox <- cox_lost_draws(draws, eta = eta, offs = offs, wobs = wobs,
-                          lost_sd = lost_sd,
-                          basis = fit_sub$basis$bhaz$basis_matrix)
-    a <- cox$a
-    b <- cox$b
-    draws[, colnames(cox$sbhaz)] <- cox$sbhaz
-  }
-  draws <- scale_lost_coefs(draws, a, b)
-  if (!is.null(disp_nm)) {
-    if (disp_nm %in% nms) {
-      draws[, disp_nm] <- disp
-    } else {
-      draws <- cbind(draws, matrix(disp, dimnames = list(NULL, disp_nm)))
-    }
-  }
-  if (fam_sub$family == "weibull") {
-    wb <- weibull_lost_draws(draws[, "shape"], lost_sd, gh)
-    a <- wb$a
-    draws[, "b_Intercept"] <- draws[, "b_Intercept"] + a
-    draws[, "shape"] <- wb$shape
-  }
-  list(draws = draws, a = a, b = b)
+  list(draws = draws, sd = res$sd, a = res$a, b = res$b)
 }
 
 # change each draw of the linear predictor eta to a + b * eta: multiply the
@@ -1191,469 +1043,6 @@ scale_lost_coefs <- function(draws, a, b) {
     draws[, thres_nms] <- draws[, thres_nms, drop = FALSE] * b + a
   }
   draws
-}
-
-# shift 'a' of the intercept and new 'shape' of each draw of a weibull
-# submodel with the lost signal (see weibull_lost_kl())
-# log(y) is log(scale) + G / k with a Gumbel variable G. If the KL fit
-# fails, the shape matches the variance of log(y) with the lost signal and
-# the shift keeps E log(y) (brms parameterizes weibull by the mean
-# scale * gamma(1 + 1 / k)).
-# @param k the shape of each draw
-# @param lost_sd the SD of the lost signal of each draw
-# @param gh the Gauss-Hermite nodes and weights (gauss_hermite_normal())
-# @return a list with the vectors 'a' and 'shape'
-weibull_lost_draws <- function(k, lost_sd, gh) {
-  k_new <- pi / sqrt(6 * (pi^2 / (6 * k^2) + lost_sd^2))
-  euler <- -digamma(1)
-  a <- (lgamma(1 + 1 / k_new) + euler / k_new) -
-    (lgamma(1 + 1 / k) + euler / k)
-  n_failed <- 0L
-  for (s in which(lost_sd > 0)) {
-    ak <- weibull_lost_kl(k[s], lost_sd[s], gh)
-    if (is.null(ak)) {
-      # keep the moment-match values
-      n_failed <- n_failed + 1L
-      next
-    }
-    a[s] <- ak[1]
-    k_new[s] <- ak[2]
-  }
-  if (n_failed > 0L) {
-    warning2("The fit of the lost signal of the latent projection failed ",
-             "for ", n_failed, " draw(s). These draws use the 'shape' ",
-             "that matches the variance of log(y).")
-  }
-  list(a = a, shape = k_new)
-}
-
-# the lost signal of Cox submodels with the log link: per draw, the slope 'b'
-# of the linear predictor without the offsets, its shift 'a' (with the scale
-# of the baseline hazard) and the coefficients 'sbhaz' of the baseline hazard
-# (see cox_lost_objective())
-# @param draws the draws of the submodel with the 'sbhaz' draws of the
-#   reference draws
-# @param eta the linear predictor of the submodel (draws x observations)
-# @param offs the offsets
-# @param wobs the observation weights
-# @param lost_sd the SD of the lost signal of each row of 'draws'
-# @param basis the M-spline basis of the baseline hazard
-# @return a list with the vectors 'a' and 'b' and the matrix 'sbhaz'
-cox_lost_draws <- function(draws, eta, offs, wobs, lost_sd, basis) {
-  sb_nms <- grep("^sbhaz\\[", colnames(draws), value = TRUE)
-  sbhaz <- draws[, sb_nms, drop = FALSE]
-  ndr <- nrow(draws)
-  a <- rep(0, ndr)
-  b <- rep(1, ndr)
-  grid <- cox_lost_grid(basis, n = 200L)
-  # 5 nodes, not the option 'projpred.latent_lost_nodes': more nodes give
-  # almost the same fit and take longer
-  gh <- gauss_hermite_normal(5L)
-  # without offsets, observations with similar linear predictors share one
-  # representative. With offsets, each observation is a group, and the fit
-  # needs 200 x nobs matrices
-  nbin <- if (all(offs == 0)) 100L else 0L
-  # observations with weight 0 do not enter the KL divergence
-  keep <- wobs > 0
-  n_failed <- 0L
-  for (s in which(lost_sd > 0)) {
-    obj <- cox_lost_objective(
-      sbhaz[s, ], u = eta[s, keep] - offs[keep], offs = offs[keep],
-      wobs = wobs[keep], d = lost_sd[s], grid = grid, gh = gh, nbin = nbin
-    )
-    o <- try(optim(obj$start, obj$loss, obj$grad, method = "BFGS",
-                   control = list(reltol = 1e-12, maxit = 500L)),
-             silent = TRUE)
-    if (is_try_error(o) || o$convergence != 0L || !all(is.finite(o$par))) {
-      n_failed <- n_failed + 1L
-      next
-    }
-    # the linear predictor b * (u - mean_u) + offs + log(sum(beta))
-    beta <- exp(o$par[-1])
-    b[s] <- o$par[1]
-    a[s] <- log(sum(beta)) - b[s] * obj$mean_u
-    sbhaz[s, ] <- beta / sum(beta)
-  }
-  if (n_failed > 0L) {
-    warning2("The fit of the lost signal of the latent projection failed ",
-             "for ", n_failed, " draw(s). These draws keep the linear ",
-             "predictor of the projection and the baseline hazard of the ",
-             "reference draw.")
-  }
-  nlist(a, b, sbhaz)
-}
-
-# a grid of 'n' intervals between the boundary knots of the baseline hazard
-# 'basis' (shorter near the lower knot)
-# @return a list with the M-spline and I-spline values 'M' and 'I' at the
-#   midpoints of the intervals and the I-spline values 'I_br' at their limits
-cox_lost_grid <- function(basis, n = 200L) {
-  lower_knot <- attr(basis, "Boundary.knots")[1]
-  upper_knot <- attr(basis, "Boundary.knots")[2]
-  br <- lower_knot + (upper_knot - lower_knot) *
-    seq(0, 1, length.out = n + 1L)^2
-  t <- (br[-1] + br[-length(br)]) / 2
-  list(
-    M = bhaz_basis_matrix(t, basis = basis),
-    I = bhaz_basis_matrix(t, integrate = TRUE, basis = basis),
-    I_br = bhaz_basis_matrix(br, integrate = TRUE, basis = basis)
-  )
-}
-
-# groups of observations for cox_lost_objective(): one group per distinct
-# linear predictor if there are at most 'nbin' of them, otherwise 'nbin'
-# quantile bins
-cox_lost_groups <- function(eta, nbin) {
-  uniq <- unique(eta)
-  if (length(uniq) <= nbin) {
-    return(match(eta, uniq))
-  }
-  br <- unique(quantile(eta, seq(0, 1, length.out = nbin + 1L)))
-  out <- findInterval(eta, br, rightmost.closed = TRUE, all.inside = TRUE)
-  match(out, unique(out))
-}
-
-# the loss of the lost signal of one draw of a Cox submodel and its gradient
-# The submodel has the hazard exp(b * (u - mean_u) + offs) * M beta. The loss
-# is the KL divergence (up to a constant) from the mixture over the lost
-# signal (the Cox models with the linear predictors u + offs + d * x at the
-# Gauss-Hermite nodes x and the baseline hazard 'sb') to the submodel, summed
-# over the observations with their weights. The mixture gives the
-# probabilities of the intervals of 'grid' and of the times beyond the upper
-# knot; the submodel density is evaluated at the midpoints.
-# @param sb the coefficients of the baseline hazard of the reference draw
-# @param u the linear predictor without the offsets
-# @param offs the offsets
-# @param wobs the observation weights
-# @param d the SD of the lost signal
-# @param grid see cox_lost_grid()
-# @param gh the Gauss-Hermite nodes and weights (gauss_hermite_normal())
-# @param nbin see cox_lost_groups() (0: each observation is a group)
-# @return a list with the functions 'loss' and 'grad' of c(b, log(beta)),
-#   the start values 'start' (the reference draw) and 'mean_u'
-cox_lost_objective <- function(sb, u, offs, wobs, d, grid, gh, nbin = 0L) {
-  if (nbin > 0L) {
-    grp <- cox_lost_groups(u + offs, nbin)
-  } else {
-    grp <- seq_along(u)
-  }
-  cnt <- as.vector(rowsum(wobs, grp, reorder = FALSE))
-  wmean <- function(x) {
-    as.vector(rowsum(wobs * x, grp, reorder = FALSE)) / cnt
-  }
-  u <- wmean(u)
-  offs <- wmean(offs)
-  eta <- u + offs
-  mean_u <- sum(cnt * u) / sum(cnt)
-  uc <- u - mean_u
-  H_br <- drop(grid$I_br %*% sb)
-  nbr <- length(H_br)
-  I_upper <- grid$I_br[nbr, ]
-  # 'P' has the probabilities of the intervals (intervals x groups), and
-  # 'S_upper' has the probabilities beyond the upper knot
-  P <- matrix(0, nbr - 1L, length(eta))
-  S_upper <- numeric(length(eta))
-  for (g in seq_along(gh$x)) {
-    lam <- exp(eta + d * gh$x[g])
-    P <- P + gh$w[g] * (exp(-outer(H_br[-nbr], lam)) -
-                          exp(-outer(H_br[-1], lam)))
-    S_upper <- S_upper + gh$w[g] * exp(-lam * H_br[nbr])
-  }
-  W <- drop(P %*% cnt)
-  mass_u <- sum(colSums(P) * uc * cnt)
-  M <- grid$M
-  I <- grid$I
-  loss <- function(par) {
-    nu <- cnt * exp(par[1] * uc + offs)
-    beta <- exp(par[-1])
-    -par[1] * mass_u - sum(W * log(drop(M %*% beta))) +
-      sum(drop(I %*% beta) * drop(P %*% nu)) +
-      sum(I_upper * beta) * sum(S_upper * nu)
-  }
-  grad <- function(par) {
-    nu <- cnt * exp(par[1] * uc + offs)
-    beta <- exp(par[-1])
-    g_b <- -mass_u + sum(drop(I %*% beta) * drop(P %*% (nu * uc))) +
-      sum(I_upper * beta) * sum(S_upper * nu * uc)
-    g_beta <- -drop(crossprod(M, W / drop(M %*% beta))) +
-      drop(crossprod(I, drop(P %*% nu))) + I_upper * sum(S_upper * nu)
-    c(g_b, g_beta * beta)
-  }
-  start <- c(1, log(pmax(sb, 1e-8)) + mean_u)
-  nlist(loss, grad, start, mean_u)
-}
-
-# (a, b) of one draw that minimize the KL divergence from the Gauss-Hermite
-# means 'pbar' to the means of the submodel with the linear predictor
-# a + b * u + offs (ordinal: the thresholds a + b * thres and the linear
-# predictor b * u + offs)
-# Fisher scoring with step halving needs few iterations. If it fails, BFGS
-# on (a, log(b)) minimizes the same loss.
-# @param type "binary" (Bernoulli loss), "counts" (Poisson loss) or
-#   "ordinal" (categorical loss)
-# @param u the linear predictor of the draw without offsets
-# @param offs the offsets
-# @param wt the weights of the observations (with the trials for "binary"
-#   and "counts")
-# @param pbar the integrated means (for "ordinal" the matrix of the
-#   integrated category probabilities)
-# @param link the link function
-# @param start c(a, b) to start from
-# @param thres the thresholds of the draw (only for "ordinal")
-# @param maxit the maximum number of scoring iterations
-# @param tol the scoring stops when the Newton decrement is below
-#   tol * sum(wt)
-# @return c(a, b) with the attributes "method" ("scoring" or "bfgs") and
-#   "iter" (the scoring iterations), or NULL if both fits fail
-lost_signal_fit_ab <- function(type, u, offs, wt, pbar, link, start,
-                               thres = NULL, maxit = 50L, tol = 1e-10) {
-  type <- match.arg(type, c("binary", "counts", "ordinal"))
-  wt_sum <- sum(wt)
-  # for binary and counts (ordinal: one threshold), a constant u identifies
-  # only a + b * u, so b = 1
-  # (u = eta - offsets of a submodel with only the intercept is constant
-  # up to rounding)
-  u_const <- isTRUE(diff(range(u)) <= 1e-10 * max(1, abs(u)))
-  fix_b <- u_const && (type != "ordinal" || length(thres) == 1L)
-  if (fix_b) {
-    start[2] <- 1
-  }
-  eval_ab <- function(p, deriv = TRUE) {
-    lost_signal_loss_ab(p, type, u = u, offs = offs, wt = wt, pbar = pbar,
-                        link = link, thres = thres, deriv = deriv)
-  }
-  p <- start
-  cur <- eval_ab(p)
-  converged <- FALSE
-  it <- 0L
-  if (is.finite(cur$loss) && p[2] > 0) {
-    while (it < maxit) {
-      it <- it + 1L
-      if (fix_b) {
-        step <- c(cur$grad[1] / cur$info[1, 1], 0)
-      } else {
-        step <- try(solve(cur$info, cur$grad), silent = TRUE)
-      }
-      if (is_try_error(step) || !all(is.finite(step))) {
-        break
-      }
-      # the Newton decrement (twice the decrease of a quadratic loss)
-      # (negative only if rounding makes the information indefinite)
-      dec <- sum(step * cur$grad)
-      if (!(dec >= 0)) {
-        break
-      }
-      if (dec < tol * wt_sum) {
-        converged <- TRUE
-        break
-      }
-      step_size <- 1
-      cand <- NULL
-      while (step_size > 1e-8) {
-        p_cand <- p - step_size * step
-        if (p_cand[2] > 0) {
-          cand <- eval_ab(p_cand)
-          # (the slack allows for rounding near the optimum)
-          if (is.finite(cand$loss) &&
-              cand$loss <= cur$loss + 1e-13 * (abs(cur$loss) + wt_sum)) {
-            break
-          }
-        }
-        cand <- NULL
-        step_size <- step_size / 2
-      }
-      if (is.null(cand)) {
-        break
-      }
-      p <- p_cand
-      cur <- cand
-    }
-  }
-  if (converged && all(is.finite(p))) {
-    return(structure(p, method = "scoring", iter = it))
-  }
-  # BFGS on (a, log(b)) from the last valid point of the scoring
-  if (!(is.finite(cur$loss) && p[2] > 0)) {
-    p <- c(0, 1)
-  }
-  fn <- function(lp) eval_ab(c(lp[1], exp(lp[2])), deriv = FALSE)$loss
-  gr <- function(lp) {
-    g <- eval_ab(c(lp[1], exp(lp[2])))$grad
-    c(g[1], if (fix_b) 0 else g[2] * exp(lp[2]))
-  }
-  o <- try(optim(c(p[1], log(p[2])), fn, gr, method = "BFGS",
-                 control = list(reltol = 1e-12, maxit = 500)),
-           silent = TRUE)
-  if (is_try_error(o) || o$convergence != 0 || !all(is.finite(o$par))) {
-    return(NULL)
-  }
-  structure(c(o$par[1], exp(o$par[2])), method = "bfgs", iter = it)
-}
-
-# the loss of lost_signal_fit_ab(), its gradient and its Fisher information
-# at p = c(a, b), with derivatives 0 where the loss clamps the means
-# @param p c(a, b)
-# @param type,u,offs,wt,pbar,link,thres as in lost_signal_fit_ab()
-# @param deriv also compute the gradient and the Fisher information?
-# @return a list with 'loss' and, if 'deriv', 'grad' and 'info'
-lost_signal_loss_ab <- function(p, type, u, offs, wt, pbar, link,
-                                thres = NULL, deriv = TRUE) {
-  eps <- 1e-12
-  if (type == "ordinal") {
-    # z = theta' - eta' with dz/da = 1 and dz/db = theta - u
-    z <- outer(-(p[2] * u + offs), p[1] + p[2] * thres, "+")
-    cdf <- inv_link(z, link)
-    pr_raw <- cbind(cdf, 1) - cbind(0, cdf)
-    pr <- pmax(pr_raw, eps)
-    loss <- -sum(wt * pbar * log(pr))
-    if (!deriv) {
-      return(list(loss = loss))
-    }
-    dens <- dinv_link(z, link)
-    dens_b <- dens * outer(-u, thres, "+")
-    da <- cbind(dens, 0) - cbind(0, dens)
-    db <- cbind(dens_b, 0) - cbind(0, dens_b)
-    q <- wt / pr * (pr_raw > eps)
-    r <- q * pbar
-    grad <- -c(sum(r * da), sum(r * db))
-    iab <- sum(q * da * db)
-    info <- matrix(c(sum(q * da^2), iab, iab, sum(q * db^2)), 2)
-  } else {
-    eta <- p[1] + p[2] * u + offs
-    m_raw <- inv_link(eta, link)
-    if (type == "binary") {
-      m <- pmin(pmax(m_raw, eps), 1 - eps)
-      loss <- -sum(wt * (pbar * log(m) + (1 - pbar) * log1p(-m)))
-      v <- m * (1 - m)
-    } else {
-      m <- pmax(m_raw, eps)
-      loss <- sum(wt * (m - pbar * log(m)))
-      v <- m
-    }
-    if (!deriv) {
-      return(list(loss = loss))
-    }
-    dens <- dinv_link(eta, link) * (m == m_raw)
-    r <- wt * (m - pbar) / v * dens
-    q <- wt * dens^2 / v
-    grad <- c(sum(r), sum(r * u))
-    iab <- sum(q * u)
-    info <- matrix(c(sum(q), iab, iab, sum(q * u^2)), 2)
-  }
-  list(loss = loss, grad = grad, info = info)
-}
-
-# derivative of the inverse link function
-# @param x an array of arbitrary dimension
-# @param link a character string defining the link
-dinv_link <- function(x, link) {
-  switch(link,
-    identity = x * 0 + 1,
-    log = exp(x),
-    sqrt = 2 * x,
-    logit = {
-      m <- inv_logit(x)
-      m * (1 - m)
-    },
-    probit = dnorm(x),
-    probit_approx = dnorm(x),
-    cauchit = dcauchy(x),
-    cloglog = exp(x - exp(x)),
-    softplus = inv_logit(x),
-    squareplus = (1 + x / sqrt(x^2 + 4)) / 2,
-    softit = inv_logit(x) / (1 + log1p_exp(x))^2,
-    stop2("Link '", link, "' is not supported.")
-  )
-}
-
-# shift 'a' of the log mean and shape 'k' of the weibull distribution that
-# minimize the KL divergence from the mixture over the Gauss-Hermite nodes of
-# weibull distributions with the log means eta + d * x and shape 'k_ref'
-# The KL divergence needs only E log(y) and E y^k of the components:
-# log(lambda) - euler / k_ref and lambda^k * gamma(1 + k / k_ref), with the
-# scale lambda = exp(eta + d * x) / gamma(1 + 1 / k_ref). The lost signal
-# shifts log(y) by the same amount for each observation, so the optimum
-# depends only on 'k_ref' and 'd', not on eta: for a given k, the optimal
-# shift is a = log(T) / k with T = E (y / lambda_0)^k and
-# lambda_0 = exp(eta) / gamma(1 + 1 / k), and k needs a one-dimensional
-# search.
-# @param k_ref the shape of the reference draw
-# @param d the SD of the lost signal
-# @param gh the Gauss-Hermite nodes and weights (gauss_hermite_normal())
-# @return c(a, k), or NULL if the optimization fails
-weibull_lost_kl <- function(k_ref, d, gh) {
-  euler <- -digamma(1)
-  lg_ref <- lgamma(1 + 1 / k_ref)
-  # the shift and the KL divergence (up to a constant) for log(k)
-  fit_k <- function(lk) {
-    k <- exp(lk)
-    lg <- lgamma(1 + 1 / k)
-    # log(T): log-sum-exp over the nodes of log(y / lambda_0) * k
-    z <- k * (d * gh$x - lg_ref + lg) + log(gh$w)
-    log_t <- max(z) + log(sum(exp(z - max(z)))) + lgamma(1 + k / k_ref)
-    a <- log_t / k
-    # E log(y) - log(lambda_new) and -log(lambda_new) without eta
-    e_diff <- -lg_ref - euler / k_ref + lg - a
-    list(a = a, loss = -(log(k) + lg - a + (k - 1) * e_diff - 1))
-  }
-  # (the interval contains the shape that matches the variance of log(y),
-  # and an optimum at an edge of the interval counts as a failure)
-  k_mm <- pi / sqrt(6 * (pi^2 / (6 * k_ref^2) + d^2))
-  lim <- c(log(k_mm) - 5, log(k_ref) + 1)
-  o <- try(optimize(function(lk) fit_k(lk)$loss, lim, tol = 1e-10),
-           silent = TRUE)
-  if (is_try_error(o) || !is.finite(o$objective) ||
-      min(abs(o$minimum - lim)) < 1e-6) {
-    return(NULL)
-  }
-  c(fit_k(o$minimum)$a, exp(o$minimum))
-}
-
-# overdispersion parameter of one draw of the submodel: 'shape' of
-# negbinomial or 'phi' of the beta-binomial families that matches the
-# variance V of the means at the Gauss-Hermite nodes (the variance that the
-# lost signal adds), as a ratio of sums over the observations
-# For negbinomial, 1 / shape = 1 / shape_ref + (1 + 1 / shape_ref) * r with
-# r = sum(V) / sum(pbar^2) (exactly exp(d^2) - 1 for the log link; for
-# other links an approximation, because the submodel mean is not exactly
-# pbar). For the beta-binomial families, rho = 1 / (1 + phi) is
-# rho_ref + (1 - rho_ref) * r with r = sum(V) / sum(pbar * (1 - pbar)).
-# The sums have the observation weights; for the beta-binomial families
-# also n * (n - 1) with the trials n, because 'phi' changes the variance of
-# the counts by this factor (observations with one trial have no weight).
-# @param family_sub the family name of the submodel
-# @param mu_nodes list of the means at the Gauss-Hermite nodes (inside the
-#   support of the family)
-# @param w the Gauss-Hermite weights
-# @param disp_ref the parameter of the reference draw (NULL for poisson and
-#   binomial)
-# @param wobs the observation weights
-# @param d the SD of the lost signal
-# @param log_link does the family have the log link?
-# @param trials the numbers of trials (beta-binomial families only)
-lost_signal_disp <- function(family_sub, mu_nodes, w, disp_ref, wobs, d,
-                             log_link, trials = NULL) {
-  eps <- 1e-12
-  pbar <- gh_sum(mu_nodes, w)
-  vbar <- gh_sum(lapply(mu_nodes, `^`, 2), w)
-  vbar <- pmax(vbar - pbar^2, 0)
-  if (family_sub == "negbinomial") {
-    inv_ref <- if (is.null(disp_ref)) 0 else 1 / disp_ref
-    r <- if (log_link) {
-      expm1(d^2)
-    } else {
-      sum(wobs * vbar) / sum(wobs * pmax(pbar, eps)^2)
-    }
-    return(1 / max(inv_ref + (1 + inv_ref) * r, 1e-10))
-  }
-  rho_ref <- if (is.null(disp_ref)) 0 else 1 / (1 + disp_ref)
-  wt <- wobs
-  if (!is.null(trials) && any(trials > 1)) {
-    wt <- wobs * trials * (trials - 1)
-  }
-  r <- sum(wt * vbar) / sum(wt * pmax(pbar * (1 - pbar), eps))
-  rho <- min(max(rho_ref + (1 - rho_ref) * r, 1e-10), 1 - 1e-10)
-  1 / rho - 1
 }
 
 # formula of the submodel of a projection

@@ -207,10 +207,8 @@ Each projected draw comes from one draw of the reference model
   \code{shape}, \code{phi} and \code{zi}) are those of the reference
   draw, or their fixed values.
   \item \code{cox}: the coefficients \code{sbhaz} of the baseline hazard
-  are those of the reference draw, with the basis of the reference model.
-  With a lost signal and the \code{log} link, \code{as_brmsfit} fits new
-  \code{sbhaz}. Draws for which this fit fails keep the \code{sbhaz} of
-  the reference draw.
+  are those of the reference draw, with the basis of the reference model
+  (with a lost signal, see below).
   \item \code{cumulative}: each threshold is the threshold of the
   reference draw minus the projected intercept.
   }
@@ -218,28 +216,24 @@ Each projected draw comes from one draw of the reference model
   If the projection has the element \code{lost_sd}, \pkg{projpred}
   integrates the response-scale results of a submodel over the signal of
   the reference model that the submodel does not predict (the lost
-  signal). \code{as_brmsfit} then changes the submodel so that its
-  predictive distribution approximates the integrated one:
-  \itemize{
-  \item The linear predictor \eqn{\eta} (without offsets) of each draw
-  becomes \eqn{a + b \eta}. Thus the intercept \eqn{\alpha} becomes
+  signal). \code{as_brmsfit} then changes the draws with the result of
+  \code{\link[projpred:latent_lost_approx]{projpred::latent_lost_approx}},
+  so that the predictive distribution of the submodel approximates the
+  integrated one. The linear predictor \eqn{\eta} (without offsets) of
+  each draw becomes \eqn{a + b \eta}: the intercept \eqn{\alpha} becomes
   \eqn{a + b \alpha}, and the other coefficients, the group-level effects
-  and SDs and the smooth-term parameters are multiplied by \eqn{b}. They
-  differ from the projected parameters of \pkg{projpred}. For
-  \code{cumulative}, the thresholds change as the intercept.
-  \item \code{poisson} becomes \code{negbinomial}, \code{binomial}
-  becomes \code{beta_binomial}, and \code{zero_inflated_binomial} becomes
+  and SDs and the smooth-term parameters are multiplied by \eqn{b}. For
+  \code{cumulative}, each threshold \eqn{\theta} becomes
+  \eqn{a + b \theta}. \code{poisson} becomes \code{negbinomial},
+  \code{binomial} becomes \code{beta_binomial}, and
+  \code{zero_inflated_binomial} becomes
   \code{zero_inflated_beta_binomial}, with a message. The \code{shape} or
-  \code{phi} of each draw holds the variance that the lost signal adds.
-  For the zero-inflated families, \code{phi} leaves out the
-  zero-inflation.
-  \item For \code{weibull}, \code{shape} changes and the intercept
-  shifts. For \code{cox}, \code{sbhaz} changes.
-  }
-  \code{as_brmsfit} computes \eqn{a}, \eqn{b}, \code{shape}, \code{phi}
-  and \code{sbhaz} from the data of the reference model. The predictions
-  for new data use the same values, so they approximate the integrated
-  predictions of \pkg{projpred}. \code{as_brmsfit} gives a message and
+  \code{phi} of each draw also holds the variance that the lost signal
+  adds (for the zero-inflated families without the zero-inflation). For
+  \code{weibull}, \code{shape} changes; for \code{cox}, \code{sbhaz}
+  changes. The values come from the data of the reference model, and the
+  predictions for new data use the same values. \code{as_brmsfit} gives a
+  message and
   keeps the submodel without the lost signal for \code{weibull} and
   \code{cox} with links other than \code{log}, for \code{binomial} with
   the log link, and for models with the addition term \code{trunc}. The

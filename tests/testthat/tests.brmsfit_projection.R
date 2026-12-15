@@ -1143,6 +1143,21 @@ test_that("as_brmsfit() holds the lost signal with the probit link", {
   pl <- projpred::proj_linpred(prj, transform = TRUE, integrated = FALSE)
   expect_equal(unname(posterior_epred(fit_prj)), sub_rows(pl$pred, keep),
                tolerance = 1e-5)
+  # with an offset, (a, b) are fitted, and the offset is not scaled: the
+  # linear predictor is a + b * (eta - offset) + offset
+  fit_po <- ref_fit_draws(
+    yb ~ x1 + x2 + offset(log(expo)), dat, bernoulli("probit"),
+    cf = c(b_Intercept = 0.2, b_x1 = 0.9, b_x2 = 0.5)
+  )
+  prj <- project_lost(fit_po, "x1", seed = 26)
+  fit_prj <- SW(SM(as_brmsfit(prj, loo = FALSE)))
+  keep <- fit_prj$projpred$draw_ids_prj
+  lost <- fit_prj$projpred$lost_signal
+  expect_true(any(lost$a != 0))
+  offs <- matrix(log(dat$expo), length(keep), n, byrow = TRUE)
+  eta <- sub_rows(projpred::proj_linpred(prj, transform = FALSE)$pred, keep)
+  expect_equal(unname(posterior_linpred(fit_prj)),
+               lost$a + lost$b * (eta - offs) + offs)
 })
 
 test_that("as_brmsfit() holds the lost signal of cumulative models", {
@@ -1165,62 +1180,35 @@ test_that("as_brmsfit() holds the lost signal of cumulative models", {
   ep <- unclass(projpred::proj_epred(prj))[keep, , , drop = FALSE]
   expect_lt(max(abs(posterior_epred(fit_prj) - ep)), 0.02)
   expect_lpd_lost(fit_prj, prj)
-  # cloglog: no closed form, so (a, b) are fitted for each draw
-  fit_cc <- ref_fit_draws(yo ~ x1 + x2, dat, cumulative("cloglog"), cf = cf)
+  # cloglog: no closed form, so (a, b) are fitted for each draw. 'x2s' has
+  # the mean 2, so the projected intercept is far from 0. projpred fits
+  # (a, b) with the thresholds of the reference draws, and the submodel has
+  # a + b * (reference threshold - projected intercept)
+  dat_c <- dat
+  dat_c$x2s <- dat$x2 + 2
+  fit_cc <- ref_fit_draws(
+    yo ~ x1 + x2s, dat_c, cumulative("cloglog"),
+    cf = c(b_x1 = 1, b_x2s = 0.8, `b_Intercept[1]` = 1.1,
+           `b_Intercept[2]` = 2.1)
+  )
   prj <- project_lost(fit_cc, "x1", seed = 24)
   fit_prj <- SW(SM(as_brmsfit(prj, loo = FALSE)))
   keep <- fit_prj$projpred$draw_ids_prj
-  expect_true(all(fit_prj$projpred$lost_signal$b < 1))
+  lost <- fit_prj$projpred$lost_signal
+  expect_true(all(lost$b < 1))
+  thres_nms <- c("b_Intercept[1]", "b_Intercept[2]")
+  icpt <- as.matrix(prj)[keep, "b_Intercept"]
+  expect_gt(min(abs(icpt)), 1)
+  thres_ref <- as.matrix(fit_cc, variable = thres_nms)
+  thres_ref <- thres_ref[fit_prj$projpred$draw_ids_ref, ]
+  expect_equal(as.vector(as.matrix(fit_prj, variable = thres_nms)),
+               as.vector(lost$a + lost$b * (thres_ref - icpt)))
   # (a and b of an asymmetric link fit the integrated probabilities less
   # well than for the logit link)
   ep <- unclass(projpred::proj_epred(prj))[keep, , , drop = FALSE]
   err <- abs(posterior_epred(fit_prj) - ep)
   expect_lt(mean(err), 0.01)
   expect_lt(max(err), 0.05)
-  expect_lpd_lost(fit_prj, prj)
-})
-
-test_that("as_brmsfit() holds the lost signal with the logit link", {
-  fit_bern <- ref_fit_glm(yb ~ x1 + x2, dat, bernoulli())
-  prj <- project_lost(fit_bern, "x1", seed = 25)
-  fit_prj <- SW(SM(as_brmsfit(prj, loo = FALSE)))
-  keep <- fit_prj$projpred$draw_ids_prj
-  # b is the probit approximation of the logistic function
-  d <- unname(prj$lost_sd[keep])
-  expect_equal(fit_prj$projpred$lost_signal$b, 1 / sqrt(1 + pi * d^2 / 8))
-  expect_equal(fit_prj$projpred$lost_signal$a, rep(0, length(d)))
-  pl <- projpred::proj_linpred(prj, transform = TRUE, integrated = FALSE)
-  expect_lt(max(abs(posterior_epred(fit_prj) - sub_rows(pl$pred, keep))),
-            0.02)
-  expect_lpd_lost(fit_prj, prj)
-  # with an offset, the probit closed form does not hold, so (a, b) are
-  # fitted. The offset is not scaled, so the means differ more where the
-  # offset is large
-  dat_off <- dat
-  dat_off$yb <- rbinom(n, 1, pnorm(0.2 + 0.9 * dat$x1 + log(dat$expo)))
-  fit_po <- ref_fit_draws(
-    yb ~ x1 + x2 + offset(log(expo)), dat_off, bernoulli("probit"),
-    cf = c(b_Intercept = 0.2, b_x1 = 0.9, b_x2 = 0.5)
-  )
-  prj <- project_lost(fit_po, "x1", seed = 26)
-  fit_prj <- SW(SM(as_brmsfit(prj, loo = FALSE)))
-  keep <- fit_prj$projpred$draw_ids_prj
-  pl <- projpred::proj_linpred(prj, transform = TRUE, integrated = FALSE)
-  expect_lt(mean(abs(posterior_epred(fit_prj) - sub_rows(pl$pred, keep))),
-            0.03)
-  expect_lpd_lost(fit_prj, prj)
-  # logit with an offset: (a, b) are fitted, not the probit approximation
-  fit_lo <- ref_fit_draws(
-    yb ~ x1 + x2 + offset(log(expo)), dat_off, bernoulli(),
-    cf = c(b_Intercept = 0.3, b_x1 = 1.5, b_x2 = 0.8)
-  )
-  prj <- project_lost(fit_lo, "x1", seed = 26)
-  fit_prj <- SW(SM(as_brmsfit(prj, loo = FALSE)))
-  keep <- fit_prj$projpred$draw_ids_prj
-  d <- unname(prj$lost_sd[keep])
-  b_approx <- 1 / sqrt(1 + pi * d^2 / 8)
-  expect_gt(max(abs(fit_prj$projpred$lost_signal$b - b_approx)), 1e-4)
-  expect_true(any(fit_prj$projpred$lost_signal$a != 0))
   expect_lpd_lost(fit_prj, prj)
 })
 
@@ -1234,6 +1222,12 @@ test_that("as_brmsfit() holds the lost signal of weibull models", {
   k <- as.vector(as.matrix(fit_wb, variable = "shape"))[ids_ref]
   # the lost signal makes log(y) more variable, so the shape is smaller
   expect_true(all(as.vector(as.matrix(fit_prj, variable = "shape")) < k))
+  # the intercept shifts by 'a', and b = 1
+  lost <- fit_prj$projpred$lost_signal
+  keep <- fit_prj$projpred$draw_ids_prj
+  expect_equal(lost$b, rep(1, length(keep)))
+  expect_equal(as.vector(as.matrix(fit_prj, variable = "b_Intercept")),
+               unname(as.matrix(prj)[keep, "b_Intercept"] + lost$a))
   # (the draws of this test do not fit the data, so the in-sample lpd summed
   # over 40 observations can differ more than for a fitted model)
   expect_lpd_lost(fit_prj, prj, tol = 2)
@@ -1243,7 +1237,7 @@ test_that("as_brmsfit() holds the lost signal of weibull models", {
                           aux = list(shape = 2))
   prj <- project_lost(fit_wi, "x1", seed = 28)
   expect_message(fit_prj <- SW(as_brmsfit(prj, loo = FALSE)),
-                 "family 'weibull' with link 'identity'")
+                 "\"weibull\" with link 'identity'")
   expect_null(fit_prj$projpred$lost_signal)
   ids_ref <- fit_prj$projpred$draw_ids_ref
   expect_equal(as.vector(as.matrix(fit_prj, variable = "shape")),
@@ -1281,247 +1275,6 @@ test_that("as_brmsfit() without a lost signal gives the old submodel", {
   ids <- fit_g$projpred$draw_ids_prj
   expect_equal(as.vector(as.matrix(fit_g, variable = "sigma")),
                unname(prj_g$dis[ids]))
-})
-
-test_that("lost_signal_disp() matches the variance that the lost signal adds", {
-  gh <- brms:::gauss_hermite_normal()
-  m <- c(2, 5, 10)
-  nodes <- rep(list(m), length(gh$w))
-  w1 <- rep(1, 3)
-  # all nodes equal (no lost signal): the overdispersion of the reference
-  expect_equal(
-    brms:::lost_signal_disp("negbinomial", nodes, gh$w, disp_ref = 5,
-                            wobs = w1, d = 0, log_link = FALSE),
-    5
-  )
-  # a Poisson reference: (almost) no overdispersion
-  expect_gt(
-    brms:::lost_signal_disp("negbinomial", nodes, gh$w, disp_ref = NULL,
-                            wobs = w1, d = 0, log_link = FALSE),
-    1e6
-  )
-  pr <- c(0.2, 0.5, 0.7)
-  expect_equal(
-    brms:::lost_signal_disp("beta_binomial", rep(list(pr), length(gh$w)),
-                            gh$w, disp_ref = 20, wobs = w1, d = 0,
-                            log_link = FALSE),
-    20
-  )
-  # the identity link of a count family: the variance of the means at the
-  # nodes of a Gaussian lost signal is d^2
-  nodes_id <- lapply(gh$x, function(x) m + 0.5 * x)
-  expect_equal(
-    1 / brms:::lost_signal_disp("negbinomial", nodes_id, gh$w,
-                                disp_ref = NULL, wobs = w1, d = 0.5,
-                                log_link = FALSE),
-    sum(rep(0.25, 3)) / sum(m^2)
-  )
-  # the moment match with a lost signal, a reference dispersion and
-  # different observation weights
-  w3 <- c(1, 2, 0.5)
-  c_id <- 0.7
-  nodes_id <- lapply(gh$x, function(x) m + c_id * x)
-  r <- sum(w3 * c_id^2) / sum(w3 * m^2)
-  expect_equal(
-    brms:::lost_signal_disp("negbinomial", nodes_id, gh$w, disp_ref = 5,
-                            wobs = w3, d = 0.7, log_link = FALSE),
-    1 / (1 / 5 + (1 + 1 / 5) * r)
-  )
-  expect_equal(
-    brms:::lost_signal_disp("negbinomial", nodes_id, gh$w, disp_ref = 5,
-                            wobs = w3, d = 0.7, log_link = TRUE),
-    1 / (1 / 5 + (1 + 1 / 5) * expm1(0.7^2))
-  )
-  nodes_bb <- lapply(gh$x, function(x) pr + 0.05 * x)
-  r <- sum(w3 * 0.05^2) / sum(w3 * pr * (1 - pr))
-  rho <- 1 / 21 + (1 - 1 / 21) * r
-  expect_equal(
-    brms:::lost_signal_disp("beta_binomial", nodes_bb, gh$w, disp_ref = 20,
-                            wobs = w3, d = 0.3, log_link = FALSE),
-    1 / rho - 1
-  )
-  # unequal trials: the weights also have n * (n - 1), so the observation
-  # with one trial has no weight
-  tr3 <- c(1, 5, 30)
-  wt3 <- w3 * tr3 * (tr3 - 1)
-  r <- sum(wt3 * 0.05^2) / sum(wt3 * pr * (1 - pr))
-  rho <- 1 / 21 + (1 - 1 / 21) * r
-  expect_equal(
-    brms:::lost_signal_disp("beta_binomial", nodes_bb, gh$w, disp_ref = 20,
-                            wobs = w3, d = 0.3, log_link = FALSE,
-                            trials = tr3),
-    1 / rho - 1
-  )
-  # one trial for all observations: the observation weights alone
-  expect_equal(
-    brms:::lost_signal_disp("beta_binomial", nodes_bb, gh$w, disp_ref = 20,
-                            wobs = w3, d = 0.3, log_link = FALSE,
-                            trials = rep(1, 3)),
-    brms:::lost_signal_disp("beta_binomial", nodes_bb, gh$w, disp_ref = 20,
-                            wobs = w3, d = 0.3, log_link = FALSE)
-  )
-})
-
-test_that("weibull_lost_kl() finds the KL optimum of the weibull mixture", {
-  gh <- brms:::gauss_hermite_normal()
-  # without a lost signal: no shift and the shape of the reference draw
-  expect_equal(
-    brms:::weibull_lost_kl(k_ref = 2, d = 0, gh = gh),
-    c(0, 2), tolerance = 1e-5
-  )
-  # with a lost signal, the shape is smaller than without it
-  ak <- brms:::weibull_lost_kl(k_ref = 2, d = 0.5, gh = gh)
-  expect_lt(ak[2], 2)
-  # the scalar fit has the optimum of the KL divergence summed over
-  # observations with different eta and weights
-  eta <- c(-1, 0.3, 2)
-  w_eta <- c(1, 3, 0.5)
-  euler <- -digamma(1)
-  kl_full <- function(p) {
-    k <- exp(p[2])
-    log_lam_new <- eta + p[1] - lgamma(1 + 1 / k)
-    -sum(w_eta * vapply(seq_along(eta), function(i) {
-      log_lam <- eta[i] + 0.5 * gh$x - lgamma(1 + 1 / 2)
-      e_log_y <- log_lam - euler / 2
-      e_y_k <- exp(k * log_lam) * gamma(1 + k / 2)
-      sum(gh$w * (log(k) - k * log_lam_new[i] + (k - 1) * e_log_y -
-                    e_y_k / exp(k * log_lam_new[i])))
-    }, numeric(1)))
-  }
-  o <- optim(c(0, log(2)), kl_full, method = "BFGS",
-             control = list(reltol = 1e-14, maxit = 1000))
-  expect_equal(ak, c(o$par[1], exp(o$par[2])), tolerance = 1e-5)
-  # ... and differs from the shape that matches the variance of log(y)
-  k_mm <- pi / sqrt(6 * (pi^2 / 24 + 0.25))
-  expect_gt(abs(ak[2] - k_mm), 1e-3)
-})
-
-test_that("dinv_link() gives the derivatives of the inverse links", {
-  x <- c(-3, -0.5, 0.4, 2.5)
-  for (link in c("identity", "log", "sqrt", "logit", "probit",
-                 "probit_approx", "cauchit", "cloglog", "softplus",
-                 "squareplus", "softit")) {
-    h <- 1e-6
-    num <- (brms:::inv_link(x + h, link) - brms:::inv_link(x - h, link)) /
-      (2 * h)
-    expect_equal(brms:::dinv_link(x, link), num, tolerance = 1e-6,
-                 info = link)
-  }
-})
-
-test_that("lost_signal_fit_ab() finds the KL optimum of each loss type", {
-  gh <- brms:::gauss_hermite_normal()
-  u <- seq(-2, 2, length.out = 30)
-  offs <- rep(c(0, 0.5), 15)
-  w30 <- rep(1, 30)
-  thres <- c(-1, 0.2, 1.1)
-  d <- 0.8
-  # the integrated means of the draw with the lost signal
-  cat_pr <- function(e, link) {
-    cdf <- brms:::inv_link(outer(-e, thres, "+"), link)
-    cbind(cdf, 1) - cbind(0, cdf)
-  }
-  gh_mean <- function(f) {
-    Reduce(`+`, lapply(seq_along(gh$x), function(j) gh$w[j] * f(gh$x[j])))
-  }
-  cases <- list(
-    list(type = "ordinal", link = "cloglog", u = u,
-         pbar = gh_mean(function(x) cat_pr(u + offs + d * x, "cloglog"))),
-    list(type = "binary", link = "cauchit", u = u,
-         pbar = gh_mean(function(x)
-           brms:::inv_link(u + offs + d * x, "cauchit"))),
-    list(type = "counts", link = "sqrt", u = u + 3,
-         pbar = gh_mean(function(x)
-           brms:::inv_link(u + 3 + offs + d * x, "sqrt")))
-  )
-  for (cs in cases) {
-    loss_ab <- function(p, deriv = FALSE) {
-      brms:::lost_signal_loss_ab(p, cs$type, u = cs$u, offs = offs,
-                                 wt = w30, pbar = cs$pbar, link = cs$link,
-                                 thres = thres, deriv = deriv)
-    }
-    # the gradient against finite differences of the loss
-    p0 <- c(0.1, 0.8)
-    h <- 1e-5
-    num <- vapply(1:2, function(j) {
-      e <- replace(c(0, 0), j, h)
-      (loss_ab(p0 + e)$loss - loss_ab(p0 - e)$loss) / (2 * h)
-    }, numeric(1))
-    expect_equal(loss_ab(p0, deriv = TRUE)$grad, num, tolerance = 1e-6,
-                 info = cs$type)
-    # the scoring converges to the optimum of a tight BFGS fit
-    ab <- brms:::lost_signal_fit_ab(cs$type, cs$u, offs, w30, cs$pbar,
-                                    cs$link, start = c(0, 1), thres = thres)
-    expect_equal(attr(ab, "method"), "scoring", info = cs$type)
-    # (a wrong Fisher information makes the scoring slow)
-    expect_lte(attr(ab, "iter"), 10)
-    o <- optim(c(0, 0), function(lp) loss_ab(c(lp[1], exp(lp[2])))$loss,
-               method = "BFGS", control = list(reltol = 1e-14, maxit = 1000))
-    expect_equal(as.vector(ab), c(o$par[1], exp(o$par[2])),
-                 tolerance = 1e-4, info = cs$type)
-    expect_lte(loss_ab(ab)$loss, o$value + 1e-8)
-    # the lost signal makes the slope smaller
-    expect_lt(ab[2], 1)
-    # without the lost signal (pbar are the means of the draw): c(0, 1)
-    pbar0 <- switch(cs$type,
-      ordinal = cat_pr(u + offs, cs$link),
-      brms:::inv_link(cs$u + offs, cs$link)
-    )
-    ab0 <- brms:::lost_signal_fit_ab(cs$type, cs$u, offs, w30, pbar0,
-                                     cs$link, start = c(0.5, 2),
-                                     thres = thres)
-    expect_equal(as.vector(ab0), c(0, 1), tolerance = 1e-6, info = cs$type)
-    # there, the Fisher information is the Hessian of the loss
-    loss0 <- function(p, deriv = FALSE) {
-      brms:::lost_signal_loss_ab(p, cs$type, u = cs$u, offs = offs,
-                                 wt = w30, pbar = pbar0, link = cs$link,
-                                 thres = thres, deriv = deriv)
-    }
-    hess <- sapply(1:2, function(j) {
-      e <- replace(c(0, 0), j, h)
-      (loss0(c(0, 1) + e, TRUE)$grad - loss0(c(0, 1) - e, TRUE)$grad) /
-        (2 * h)
-    })
-    expect_equal(loss0(c(0, 1), TRUE)$info, hess, tolerance = 1e-5,
-                 info = cs$type)
-  }
-})
-
-test_that("lost_signal_fit_ab() keeps b = 1 if only a + b * u is identified", {
-  gh <- brms:::gauss_hermite_normal()
-  w30 <- rep(1, 30)
-  d <- 0.8
-  gh_mean <- function(f) {
-    Reduce(`+`, lapply(seq_along(gh$x), function(j) gh$w[j] * f(gh$x[j])))
-  }
-  # a constant linear predictor (a submodel with only the intercept)
-  # identifies only a + b * u, so b stays 1
-  # (u = eta - offsets is constant only up to rounding)
-  offs_r <- log(seq(0.5, 2, length.out = 30))
-  u_c <- (0.3 + offs_r) - offs_r
-  pbar_c <- gh_mean(function(x)
-    brms:::inv_link(0.3 + offs_r + d * x, "cloglog"))
-  ab <- brms:::lost_signal_fit_ab("binary", u_c, offs_r, w30, pbar_c,
-                                  "cloglog", start = c(0.2, 0.7))
-  expect_equal(attr(ab, "method"), "scoring")
-  expect_equal(ab[2], 1)
-  a_opt <- optimize(function(a) {
-    brms:::lost_signal_loss_ab(c(a, 1), "binary", u = u_c, offs = offs_r,
-                               wt = w30, pbar = pbar_c, link = "cloglog",
-                               deriv = FALSE)$loss
-  }, c(-3, 3), tol = 1e-10)$minimum
-  expect_equal(ab[1], a_opt, tolerance = 1e-5)
-  # ordinal with one threshold: only a + b * theta is identified
-  cdf1 <- function(e) brms:::inv_link(-e + 0.4, "cloglog")
-  pbar1 <- gh_mean(function(x) cbind(cdf1(d * x), 1 - cdf1(d * x)))
-  ab <- brms:::lost_signal_fit_ab("ordinal", rep(0, 30), rep(0, 30), w30,
-                                  matrix(pbar1, 30, 2, byrow = TRUE),
-                                  "cloglog", start = c(0.2, 0.7),
-                                  thres = 0.4)
-  expect_equal(attr(ab, "method"), "scoring")
-  expect_equal(ab[2], 1)
-  expect_equal(brms:::inv_link(ab[1] + 0.4, "cloglog"), pbar1[1],
-               tolerance = 1e-6)
 })
 
 # latent vsel objects of 'fit_pois' (LOO, subsampled LOO, K-fold) with the
@@ -1599,6 +1352,13 @@ test_that("as_brmsfit() holds the lost signal of families with trials", {
     expect_equal(family(fit_prj)$family, cs$new, info = nm)
     phi <- as.vector(as.matrix(fit_prj, variable = "phi"))
     expect_true(all(is.finite(phi) & phi > 0), info = nm)
+    if (nm == "binomial") {
+      # brms passes the trials
+      keep <- fit_prj$projpred$draw_ids_prj
+      res <- projpred::latent_lost_approx(prj, "binary", draw_ids = keep,
+                                          trials = rep(10, n))
+      expect_equal(phi, res$dis)
+    }
     if (nm == "beta_binomial") {
       # the lost signal adds overdispersion
       ids_ref <- fit_prj$projpred$draw_ids_ref
@@ -2238,91 +1998,8 @@ test_that("as_brmsfit() holds the lost signal of cox models", {
                         cf = c(b_Intercept = 3, b_x1 = 0.5, b_x2 = 0.5))
   prj <- project_lost(fit_ci, "x1", seed = 37)
   expect_message(fit_prj <- SW(as_brmsfit(prj, loo = FALSE)),
-                 "family 'cox' with link 'identity'")
+                 "\"cox\" with link 'identity'")
   expect_null(fit_prj$projpred$lost_signal)
-})
-
-test_that("as_brmsfit() holds the lost signal of cox models with offsets", {
-  # with an offset, each observation is its own group
-  fit_co <- ref_fit_cox(ypos | cens(cc) ~ x1 + x2 + offset(0.3 * x3), dat,
-                        cf = c(b_Intercept = -1, b_x1 = 0.5, b_x2 = 0.5))
-  prj <- project_lost(fit_co, "x1", seed = 38)
-  fit_prj <- SM(as_brmsfit(prj, loo = FALSE))
-  keep <- fit_prj$projpred$draw_ids_prj
-  b_ratio <- as.vector(as.matrix(fit_prj, variable = "b_x1")) /
-    as.matrix(prj, nm_scheme = "brms")[keep, "b_x1"]
-  expect_true(all(b_ratio < 1))
-  sbhaz <- as.matrix(fit_prj, variable = "^sbhaz\\[", regex = TRUE)
-  expect_equal(unname(rowSums(sbhaz)), rep(1, nrow(sbhaz)))
-  expect_true(all(is.finite(log_lik(fit_prj))))
-  expect_lpd_lost(fit_prj, prj, tol = 2)
-})
-
-test_that("the KL fit of the lost signal of cox models is correct", {
-  fit_cx <- ref_fit_cox(ypos | cens(cc) ~ x1 + x2, dat,
-                        cf = c(b_Intercept = -1, b_x1 = 0.5, b_x2 = 0.5))
-  grid <- brms:::cox_lost_grid(fit_cx$basis$bhaz$basis_matrix)
-  gh <- brms:::gauss_hermite_normal(5L)
-  sb <- as.vector(as.matrix(fit_cx, variable = "^sbhaz\\[", regex = TRUE)[1, ])
-  u <- -1 + 0.5 * dat$x1
-  obj_of <- function(u, offs = rep(0, length(u)), wobs = rep(1, length(u)),
-                     d = 0.5, nbin = 0L) {
-    brms:::cox_lost_objective(sb, u = u, offs = offs, wobs = wobs, d = d,
-                              grid = grid, gh = gh, nbin = nbin)
-  }
-  fit_of <- function(obj) {
-    o <- optim(obj$start, obj$loss, obj$grad, method = "BFGS",
-               control = list(reltol = 1e-12, maxit = 500L))
-    expect_equal(o$convergence, 0L)
-    o$par
-  }
-  # the gradient, with offsets and with groups
-  num_grad <- function(f, x, h = 1e-6) {
-    vapply(seq_along(x), function(j) {
-      e <- replace(numeric(length(x)), j, h)
-      (f(x + e) - f(x - e)) / (2 * h)
-    }, numeric(1))
-  }
-  par <- c(0.9, log(sb) + 0.3)
-  for (obj in list(obj_of(u, offs = 0.3 * dat$x2), obj_of(u, nbin = 10L))) {
-    expect_equal(unname(obj$grad(par)), num_grad(obj$loss, par),
-                 tolerance = 1e-5)
-  }
-  # without a lost signal, the optimum is the reference draw itself (up to
-  # the error of the grid)
-  obj0 <- obj_of(u, d = 1e-4)
-  par0 <- fit_of(obj0)
-  expect_equal(par0[1], 1, tolerance = 1e-3)
-  beta0 <- exp(par0[-1])
-  expect_equal(beta0 / sum(beta0), sb, tolerance = 1e-2)
-  expect_equal(log(sum(beta0)) - par0[1] * obj0$mean_u, 0, tolerance = 1e-2)
-  # the lost signal shrinks the slope
-  expect_lt(fit_of(obj_of(u))[1], 1)
-  # integer weights give the loss of the duplicated observations
-  wi <- rep(1:2, length.out = n)
-  expect_equal(obj_of(u, wobs = wi)$loss(par), obj_of(rep(u, wi))$loss(par))
-  # few distinct linear predictors: one group each, so the loss is that of
-  # all observations. A constant linear predictor gives one group
-  uf <- rep(c(-1, -0.5, 0.2), length.out = 300)
-  expect_equal(brms:::cox_lost_groups(uf, 100L), rep(1:3, length.out = 300))
-  expect_equal(obj_of(uf, nbin = 100L)$loss(par), obj_of(uf)$loss(par))
-  expect_equal(brms:::cox_lost_groups(rep(-1, 300), 100L), rep(1L, 300))
-  expect_true(is.finite(obj_of(rep(-1, 300), nbin = 100L)$loss(par)))
-  # more distinct values than bins: 100 groups
-  expect_equal(max(brms:::cox_lost_groups(rnorm(300), 100L)), 100L)
-  # an observation with weight 0 is left out
-  draws <- rbind(sb, sb)
-  colnames(draws) <- paste0("sbhaz[", seq_along(sb), "]")
-  eta <- rbind(u, 0.8 * u)
-  basis <- fit_cx$basis$bhaz$basis_matrix
-  w0 <- replace(rep(1, n), 1, 0)
-  out_w0 <- brms:::cox_lost_draws(draws, eta = eta, offs = rep(0, n),
-                                  wobs = w0, lost_sd = c(0.5, 0.3),
-                                  basis = basis)
-  out_drop <- brms:::cox_lost_draws(draws, eta = eta[, -1],
-                                    offs = rep(0, n - 1), wobs = rep(1, n - 1),
-                                    lost_sd = c(0.5, 0.3), basis = basis)
-  expect_equal(out_w0, out_drop)
 })
 
 test_that("as_brmsfit() handles left and interval censoring", {
