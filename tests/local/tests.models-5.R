@@ -338,6 +338,27 @@ check_latent_oscale <- function(fit, cens = NULL, info = NULL) {
   list(ref = ref, ppd = ppd)
 }
 
+# the response-scale functions that brms defines for a fit (NULL if projpred
+# defines them or if the model is not supported)
+latent_oscale_funs_of <- function(fit) {
+  brms:::latent_oscale_funs(
+    fit, family = family(fit), family_name = family(fit)$family,
+    bterms = brmsterms(formula(fit)), resp = NULL
+  )
+}
+
+# compare the log likelihood of the reference model 'ref' with all draws of
+# 'fit' with the density 'dfun(y, mu)' of base R
+expect_latent_ll <- function(ref, fit, dfun, info = NULL) {
+  mu <- posterior_linpred(fit, transform = TRUE)
+  ll <- ref$family$latent_ll_oscale(
+    mu, dis = ref$dis, y_oscale = ref$y_oscale, cens = NULL,
+    cl_ref = seq_len(ndraws(fit))
+  )
+  y <- matrix(ref$y_oscale, nrow(mu), ncol(mu), byrow = TRUE)
+  expect_equivalent(ll, dfun(y, mu), info = info)
+}
+
 test_that("projpred latent projection has response-scale functions",
           suppressWarnings({
   set.seed(1234)
@@ -375,15 +396,15 @@ test_that("projpred latent projection has response-scale functions",
   fit_pois <- brm(y_pois ~ x1 + x2 + x3, data = dat, family = poisson(),
                   refresh = 0)
   out <- check_latent_oscale(fit_pois, info = "poisson without cens")
-  expect_identical(out$ref$family$latent_ll_oscale,
-                   projpred:::latent_ll_oscale_poiss)
+  expect_null(latent_oscale_funs_of(fit_pois))
+  expect_latent_ll(out$ref, fit_pois,
+                   function(y, mu) dpois(y, mu, log = TRUE))
+  expect_null(latent_oscale_funs_of(fits$bernoulli))
   ref_bern <- projpred::get_refmodel(fits$bernoulli, latent = TRUE)
-  expect_identical(ref_bern$family$latent_ll_oscale,
-                   projpred:::latent_ll_oscale_binom_nocats)
+  expect_latent_ll(ref_bern, fits$bernoulli,
+                   function(y, mu) dbinom(y, 1, mu, log = TRUE))
   # the censored Poisson model keeps the functions of brms
-  ref_cens <- projpred::get_refmodel(fits$poisson, latent = TRUE)
-  expect_false(identical(ref_cens$family$latent_ll_oscale,
-                         projpred:::latent_ll_oscale_poiss))
+  expect_false(is.null(latent_oscale_funs_of(fits$poisson)))
 }))
 
 test_that("projpred latent projection supports families with trials",
@@ -460,12 +481,30 @@ test_that("projpred latent projection supports families with trials",
   expect_equivalent(ll_fold, log_lik(fit_fold))
 
   # binomial models with one trial per observation keep the functions of
-  # projpred
+  # projpred, which have no 'latent_epred'
   fit_one <- brm(y_bern | trials(1) ~ x1, data = dat, family = binomial(),
                  refresh = 0)
   ref_one <- projpred::get_refmodel(fit_one, latent = TRUE)
-  expect_identical(ref_one$family$latent_ll_oscale,
-                   projpred:::latent_ll_oscale_binom_nocats)
+  expect_null(ref_one$family$latent_epred)
+  expect_latent_ll(ref_one, fit_one,
+                   function(y, mu) dbinom(y, 1, mu, log = TRUE))
+
+  # brms names the trials column of 'data_oscale' as projpred does, also for
+  # expressions longer than the default width of deparse(); the model is the
+  # same, so update() does not compile it again
+  dat$n_tenth <- dat$n_bb / 10
+  fit_long <- update(
+    fits$binomial,
+    formula. = y_bin | trials(n_tenth + n_tenth + n_tenth + n_tenth +
+                                n_tenth + n_tenth + n_tenth + n_tenth +
+                                n_tenth + n_tenth) ~ x1 + x2 + x3,
+    newdata = dat, refresh = 0
+  )
+  ref_long <- projpred::get_refmodel(fit_long, latent = TRUE)
+  expect_equal(
+    unname(predict(ref_long, newdata = dat[1:5, ], type = "response")),
+    unname(colMeans(posterior_epred(fit_long, newdata = dat[1:5, ])))
+  )
 }))
 
 test_that("projpred latent functions use refits, clusters, and weights",
@@ -579,19 +618,6 @@ test_that("projpred latent projection warns or stops for unsupported models",
                empty = TRUE)
   expect_error(projpred::get_refmodel(fit_w, latent = TRUE),
                "does not support 'weights' or 'trials'")
-  dat$n_var <- rep(c(10, 20), length.out = N)
-  # brms names the trials column of 'data_oscale' as projpred does, also
-  # for expressions longer than the default width of deparse()
-  # TODO: replace projpred:::latent_oscale_data() if projpred exports a
-  # function that gives these names
-  trials_long <- ~ I(n_var + n_var + n_var + n_var + n_var + n_var + n_var +
-                       n_var + n_var + n_var)
-  expect_equal(
-    brms:::oscale_var_label(trials_long[[2]]),
-    names(projpred:::latent_oscale_data(
-      list(latent_oscale_vars = trials_long), dat
-    ))
-  )
   fit_tr <- brm(y_bin | trials(n_bb) ~ x1, data = dat, family = binomial(),
                 empty = TRUE)
   expect_error(
