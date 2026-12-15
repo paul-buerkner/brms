@@ -558,8 +558,7 @@ latent_ilink_cumulative <- function(object, family, bterms, resp) {
 # if the link is the identity (see latent_dis_dpar()).
 # Element `trials` is TRUE if the functions use the numbers of trials. projpred
 # passes the numbers of trials of each observation (argument
-# `latent_oscale_vars` of extend_family()). For these families, `latent_ilink`
-# gives `trials * mu`, the expected counts without zero inflation.
+# `latent_oscale_vars` of extend_family()).
 latent_oscale_families <- function() {
   list(
     gaussian = list(dis = "sigma"),
@@ -824,10 +823,6 @@ latent_oscale_funs <- function(object, family, family_name, bterms, resp,
     out$nobs <- ncol(ilpreds)
     out$dpars$mu <- ilpreds
     trials_obs <- trials_of(data_oscale)
-    if (!is.null(trials_obs)) {
-      # 'ilpreds' are 'trials * mu' (see latent_ilink() below)
-      out$dpars$mu <- ilpreds / rep(trials_obs, each = nrow(ilpreds))
-    }
     # cl_agg() is slow and not needed if each draw is its own cluster
     is_cl <- !identical(as.integer(cl_ref), seq_len(prep$ndraws))
     for (dp in names(aux_draws)) {
@@ -855,20 +850,12 @@ latent_oscale_funs <- function(object, family, family_name, bterms, resp,
     out
   }
 
+  latent_ilink <- function(lpreds, cl_ref,
+                           wdraws_ref = rep(1, length(cl_ref))) {
+    inv_link(lpreds, family$link)
+  }
   # projpred passes 'data_oscale' to the response-scale functions only if the
   # family has 'latent_oscale_vars'
-  latent_ilink <- function(lpreds, cl_ref,
-                           wdraws_ref = rep(1, length(cl_ref)),
-                           data_oscale = NULL) {
-    out <- inv_link(lpreds, family$link)
-    trials_obs <- trials_of(data_oscale)
-    if (!is.null(trials_obs)) {
-      # projpred versions without 'latent_epred' use this output as the
-      # expected values of the response (correct without zero inflation)
-      out <- out * rep(trials_obs, each = nrow(out))
-    }
-    out
-  }
   latent_ll_oscale <- function(ilpreds, dis, y_oscale,
                                wobs = rep(1, ncol(ilpreds)), cens, cl_ref,
                                wdraws_ref = rep(1, length(cl_ref)),
