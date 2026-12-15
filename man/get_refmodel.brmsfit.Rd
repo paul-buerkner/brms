@@ -40,7 +40,7 @@ based on \code{\link{kfold.brmsfit}}.}
 
 \item{latent}{See argument \code{latent} of
 \code{\link[projpred:extend_family]{extend_family}}. Setting this to
-\code{TRUE} requires a \pkg{projpred} version >= 2.10.0. For some
+\code{TRUE} requires a \pkg{projpred} version >= 3.1.0. For some
 families, \pkg{brms} defines the functions for response-scale analyses
 (see 'Details').}
 
