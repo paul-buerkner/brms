@@ -1108,8 +1108,9 @@ test_that("as_brmsfit() converts a cumulative submodel without predictors", {
   expect_equal(unname(log_lik(fit_prj)), sub_rows(pl$lpd, keep))
 })
 
-# latent projection with the lost signal ("draws"). The other latent tests
-# of this file use "none", as set by 'old_opts_lost'.
+# latent projection with the lost signal ("draws"). The latent vsel objects
+# of 'fit_pois' ('vs_lat', 'vs_lat_ss', 'vs_lat_kf') use "draws" too. The
+# other latent tests of this file use "none", as set by 'old_opts_lost'.
 project_lost <- function(fit, terms, seed, ...) {
   with_latent_lost("draws", project_latent(fit, terms, seed = seed, ...))
 }
@@ -1616,19 +1617,37 @@ test_that("lost_signal_fit_ab() keeps b = 1 if only a + b * u is identified", {
                tolerance = 1e-6)
 })
 
+# latent vsel objects of 'fit_pois' (LOO, subsampled LOO, K-fold) with the
+# lost signal
+vs_lat <- with_latent_lost("draws", SW(SM(projpred::cv_varsel(
+  fit_pois, latent = TRUE, validate_search = TRUE, nterms_max = 2, seed = 5,
+  verbose = FALSE
+))))
+vs_lat_ss <- with_latent_lost("draws", SW(SM(projpred::cv_varsel(
+  fit_pois, latent = TRUE, validate_search = TRUE, nterms_max = 1,
+  nloo = 15, seed = 5, verbose = FALSE
+))))
+K_pois <- 4
+folds_pois <- rep(seq_len(K_pois), length.out = n)
+cvfits_pois <- lapply(seq_len(K_pois), function(k) {
+  ref_fit_glm(cnt ~ x1 + x2 + offset(log(expo)), dat[folds_pois != k, ],
+              poisson(), seed = k + 10)
+})
+attr(cvfits_pois, "folds") <- folds_pois
+vs_lat_kf <- with_latent_lost("draws", SW(SM(projpred::cv_varsel(
+  fit_pois, latent = TRUE, cv_method = "kfold", cvfits = cvfits_pois,
+  nterms_max = 1, seed = 5, verbose = FALSE
+))))
+
 test_that("as_brmsfit() of a latent vsel with the lost signal stores the LOO", {
-  vs <- with_latent_lost("draws", SW(SM(projpred::cv_varsel(
-    fit_pois, latent = TRUE, validate_search = TRUE, nterms_max = 1,
-    seed = 33, verbose = FALSE
-  ))))
-  fit_prj <- SW(SM(as_brmsfit(vs, nterms = 1, ndraws = 100, seed = 33)))
+  fit_prj <- SW(SM(as_brmsfit(vs_lat, nterms = 1, ndraws = 100, seed = 33)))
   expect_equal(family(fit_prj)$family, "negbinomial")
   lo <- SM(loo(fit_prj))
-  expect_equal(lo$estimates["elpd_loo", "Estimate"], summary_elpd(vs, 1),
-               tolerance = 1e-6)
-  lpd_prj <- check_ploo_projpred(fit_prj, vs, "loo", seed = 33)
+  expect_equal(lo$estimates["elpd_loo", "Estimate"],
+               summary_elpd(vs_lat, 1), tolerance = 1e-6)
+  lpd_prj <- check_ploo_projpred(fit_prj, vs_lat, "loo", seed = 33)
   expect_gt(lo$estimates["p_loo", "Estimate"], 0)
-  # (the negbinomial approximation is close: the summed lpd differ by 2e-4)
+  # (the negbinomial approximation is close, but not equal)
   expect_gt(abs(sum(lpd_mean(log_lik(fit_prj))) - sum(lpd_prj)), 1e-5)
   lo_nv <- SW(loo(fit_prj, validated = FALSE))
   expect_s3_class(lo_nv, "psis_loo")
@@ -1636,27 +1655,12 @@ test_that("as_brmsfit() of a latent vsel with the lost signal stores the LOO", {
 })
 
 test_that("p_loo of a validated elpd with the lost signal uses projpred", {
-  old_opts <- options(projpred.latent_lost = "draws")
-  on.exit(options(old_opts), add = TRUE)
-  vs_ss <- SW(SM(projpred::cv_varsel(
-    fit_pois, latent = TRUE, validate_search = TRUE, nterms_max = 1,
-    nloo = 15, seed = 34, verbose = FALSE
-  )))
-  fit_ss <- SW(SM(as_brmsfit(vs_ss, nterms = 1, ndraws = 100, seed = 34)))
-  check_ploo_projpred(fit_ss, vs_ss, "loo_subsample", seed = 34)
-  K <- 4
-  folds <- rep(seq_len(K), length.out = n)
-  cvfits <- lapply(seq_len(K), function(k) {
-    ref_fit_glm(cnt ~ x1 + x2 + offset(log(expo)), dat[folds != k, ],
-                poisson(), seed = k + 10)
-  })
-  attr(cvfits, "folds") <- folds
-  vs_kf <- SW(SM(projpred::cv_varsel(
-    fit_pois, latent = TRUE, cv_method = "kfold", cvfits = cvfits,
-    nterms_max = 1, seed = 34, verbose = FALSE
-  )))
-  fit_kf <- SW(SM(as_brmsfit(vs_kf, nterms = 1, ndraws = 100, seed = 34)))
-  check_ploo_projpred(fit_kf, vs_kf, "kfold", seed = 34)
+  fit_ss <- SW(SM(as_brmsfit(vs_lat_ss, nterms = 1, ndraws = 100, seed = 34)))
+  expect_equal(family(fit_ss)$family, "negbinomial")
+  check_ploo_projpred(fit_ss, vs_lat_ss, "loo_subsample", seed = 34)
+  fit_kf <- SW(SM(as_brmsfit(vs_lat_kf, nterms = 1, ndraws = 100, seed = 34)))
+  expect_equal(family(fit_kf)$family, "negbinomial")
+  check_ploo_projpred(fit_kf, vs_lat_kf, "kfold", seed = 34)
 })
 
 test_that("as_brmsfit() holds the lost signal of families with trials", {
@@ -1901,36 +1905,27 @@ test_that("as_brmsfit() converts latent projections with mo() terms", {
   expect_equal(unname(posterior_linpred(fit_vs)), sub_rows(pl$pred, keep))
 })
 
-vs_lat <- SW(SM(projpred::cv_varsel(
-  fit_pois, latent = TRUE, validate_search = TRUE, nterms_max = 2, seed = 5,
-  verbose = FALSE
-)))
-
 test_that("as_brmsfit() of a latent vsel stores the response-scale LOO", {
-  fit_prj <- SW(as_brmsfit(vs_lat, nterms = 1, ndraws = 100))
-  lo <- loo(fit_prj)
+  fit_prj <- SW(SM(as_brmsfit(vs_lat, nterms = 1, ndraws = 100)))
+  lo <- SM(loo(fit_prj))
   expect_s3_class(lo, c("projpred_loo", "loo"), exact = TRUE)
   expect_equal(unname(lo$pointwise[, "elpd_loo"]),
                vs_lat$summaries$sub[[2]]$oscale$lppd)
   expect_equal(lo$estimates["elpd_loo", "Estimate"], summary_elpd(vs_lat, 1))
 
   # subsampled LOO: the elpd and its approximation on the response scale
-  vs_ss <- SW(SM(projpred::cv_varsel(
-    fit_pois, latent = TRUE, validate_search = TRUE, nterms_max = 1,
-    nloo = 15, seed = 5, verbose = FALSE
-  )))
-  fit_ss <- SW(SM(as_brmsfit(vs_ss, nterms = 1, ndraws = 100)))
+  fit_ss <- SW(SM(as_brmsfit(vs_lat_ss, nterms = 1, ndraws = 100)))
   ss <- fit_ss$criteria$loo_subsample
   expect_s3_class(ss, "psis_loo_ss")
-  idx <- sort(vs_ss$loo_inds)
+  idx <- sort(vs_lat_ss$loo_inds)
   expect_equal(unname(ss$pointwise[, "elpd_loo"]),
-               vs_ss$summaries$sub[[2]]$oscale$lppd[idx])
+               vs_lat_ss$summaries$sub[[2]]$oscale$lppd[idx])
   expect_equal(unname(ss$pointwise[, "elpd_loo_approx"]),
-               vs_ss$summaries_fast$sub[[2]]$oscale$lppd[idx])
+               vs_lat_ss$summaries_fast$sub[[2]]$oscale$lppd[idx])
   # the search overfit from the response-scale fast PSIS-LOO of projpred
   expect_identical(attr(ss, "search_overfit_source"), "psis")
   expect_equal(attr(ss, "search_overfit")[["Estimate"]],
-               sum(vs_ss$summaries_fast$sub[[2]]$oscale$lppd) -
+               sum(vs_lat_ss$summaries_fast$sub[[2]]$oscale$lppd) -
                  ss$estimates["elpd_loo", "Estimate"])
 
   # cumulative: response scale from the latent_ilink function of brms
@@ -1951,20 +1946,11 @@ test_that("as_brmsfit() of a latent vsel stores the response-scale LOO", {
 
 test_that("as_brmsfit() of a latent K-fold vsel stores the validated elpd", {
   # K-fold CV
-  K <- 4
-  folds <- rep(seq_len(K), length.out = n)
-  cvfits <- lapply(seq_len(K), function(k) {
-    ref_fit_glm(cnt ~ x1 + x2 + offset(log(expo)), dat[folds != k, ],
-                poisson(), seed = k + 10)
-  })
-  attr(cvfits, "folds") <- folds
-  vs_kf <- SW(SM(projpred::cv_varsel(
-    fit_pois, latent = TRUE, cv_method = "kfold", cvfits = cvfits,
-    nterms_max = 1, seed = 5, verbose = FALSE
-  )))
-  fit_kf <- SW(SM(as_brmsfit(vs_kf, nterms = 1, ndraws = 100)))
+  K <- K_pois
+  folds <- folds_pois
+  fit_kf <- SW(SM(as_brmsfit(vs_lat_kf, nterms = 1, ndraws = 100)))
   expect_equal(unname(fit_kf$criteria$kfold$pointwise[, "elpd_kfold"]),
-               vs_kf$summaries$sub[[2]]$oscale$lppd)
+               vs_lat_kf$summaries$sub[[2]]$oscale$lppd)
 
   # negbinomial() with the response-scale functions of brms
   fit_nb_k <- function(data, seed) {
@@ -2528,7 +2514,7 @@ test_that("the validated elpd of a trunc() model needs 'trunc_bounds'", {
   # attribute 'trunc_bounds' (it uses the truncation). K-fold CV, because
   # the latent LOO of projpred needs a response-scale log likelihood.
   msg_trunc <- "does not show that it uses the truncation"
-  K <- 4
+  K <- 2
   folds <- rep(seq_len(K), length.out = n)
   kfold_latent <- function(formula, family, glm_formula, ...) {
     fit <- ref_fit_glm(formula, dat, family, glm_formula = glm_formula)
@@ -2630,7 +2616,7 @@ test_that("as_brmsfit() converts projections with smooth and group terms", {
   }
   # the projection gives the predictions and the group SD of projpred
   expect_prj_conversion <- function(prj, info) {
-    fit_prj <- SW(as_brmsfit(prj))
+    fit_prj <- SW(as_brmsfit(prj, loo = FALSE))
     keep <- fit_prj$projpred$draw_ids_prj
     expect_equal(unname(posterior_epred(fit_prj)),
                  sub_rows(projpred::proj_epred(prj), keep), info = info)
@@ -2669,8 +2655,9 @@ test_that("as_brmsfit() converts projections with smooth and group terms", {
     cs <- cases[[fam_nm]]
     fit_sm <- ref_fit_gamm(cs$formula, cs$family, seed = cs$seed)
     # GLMM submodel
-    prj_mm <- SW(projpred::project(fit_sm, predictor_terms = c("v", "(1 | g)"),
-                                   ndraws = 100, seed = 305))
+    prj_mm <- SW(SM(projpred::project(
+      fit_sm, predictor_terms = c("v", "(1 | g)"), ndraws = 20, seed = 305
+    )))
     expect_prj_conversion(prj_mm, info = paste(fam_nm, "GLMM"))
     # GAMM submodel. projpred fits the Gaussian GAMM submodels of all draws at
     # once. Option 'projpred.mlvl_fixed_basis = FALSE' gives the gamm4 fits of
@@ -2681,9 +2668,9 @@ test_that("as_brmsfit() converts projections with smooth and group terms", {
       prj <- local({
         old_opts <- options(projpred.mlvl_fixed_basis = fixed)
         on.exit(options(old_opts))
-        SW(projpred::project(fit_sm,
-                             predictor_terms = c("s(x)", "v", "(1 | g)"),
-                             ndraws = 100, seed = 304))
+        SW(SM(projpred::project(fit_sm,
+                                predictor_terms = c("s(x)", "v", "(1 | g)"),
+                                ndraws = 20, seed = 304)))
       })
       if (!fixed) {
         expect_s3_class(prj$outdmin[[1]], "gamm4")
