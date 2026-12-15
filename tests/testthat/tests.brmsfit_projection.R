@@ -358,13 +358,21 @@ test_that("as_brmsfit() of a vsel stores the validated LOO", {
   lpd <- sum(apply(log_lik(fit_prj), 2, brms:::log_mean_exp))
   expect_equal(lo$estimates["p_loo", "Estimate"],
                lpd - summary_elpd(vs_val, 2))
+  # with dropped projected draws, p_loo uses only the kept draws
+  fit_101 <- SW(SM(as_brmsfit(vs_val, nterms = 2, ndraws = 101)))
+  expect_lt(ndraws(fit_101), 101)
+  lo_101 <- loo(fit_101)
+  expect_equal(attr(lo_101, "ndraws_prj"), ndraws(fit_101))
+  lpd_101 <- sum(apply(log_lik(fit_101), 2, brms:::log_mean_exp))
+  expect_equal(lo_101$estimates["p_loo", "Estimate"],
+               lpd_101 - summary_elpd(vs_val, 2))
   # the Pareto k values are those of the reference PSIS-LOO weights
   pk_ref <- loo::pareto_k_values(SW(loo::psis(-log_lik(fit_gauss),
                                               r_eff = 1)))
   expect_equal(lo$diagnostics$pareto_k, as.vector(pk_ref))
   pr <- capture.output(print(lo))
   expect_true(any(grepl("with validated search, submodel size 2", pr)))
-  # brms gives the number of projected draws and the response hash
+  # projpred gives the number of projected draws, brms the response hash
   expect_true(any(grepl("uses the 100 projected draws", pr, fixed = TRUE)))
   expect_equal(attr(lo, "ndraws_prj"), 100)
   expect_identical(attr(lo, "yhash"), attr(fit_prj$projpred$loo, "yhash"))
@@ -645,6 +653,11 @@ test_that("as_brmsfit() of a K-fold vsel stores 'kfold'", {
   expect_s3_class(kf, c("projpred_loo", "kfold", "loo"), exact = TRUE)
   expect_equal(attr(kf, "dims"), c(100, n))
   expect_equal(attr(kf, "ndraws_prj"), 100)
+  # with dropped projected draws
+  fit_kf101 <- SW(SM(as_brmsfit(vs_kf, nterms = 2, ndraws = 101)))
+  expect_lt(ndraws(fit_kf101), 101)
+  expect_equal(attr(fit_kf101$criteria$kfold, "dims"),
+               c(ndraws(fit_kf101), n))
   # as a brmsfit after add_criterion(fit, "kfold")
   expect_null(fit_kf$criteria[["loo"]])
   expect_s3_class(fit_kf$projpred$loo, FIXED_TERMS_LOO_CLASS, exact = TRUE)

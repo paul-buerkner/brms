@@ -92,7 +92,8 @@
 #'   the reason in a message.
 #'
 #'   \code{\link[projpred:submodel_cv]{projpred::submodel_cv}} gives the
-#'   validated elpd. For LOO-CV, the print of the stored validated elpd also
+#'   validated elpd and the in-sample lpd in its \code{p_loo} (or
+#'   \code{p_kfold}). For LOO-CV, the print of the stored validated elpd also
 #'   shows the search overfit (the elpd without validated search minus the
 #'   validated elpd), and for a subsample the subsampling SE.
 #'
@@ -499,12 +500,8 @@ projection_to_brmsfit <- function(prj, loo = TRUE, vsel = NULL) {
   # the lost signal of the latent projection (see projection_lost_draws())
   lost_sd <- rep(0, length(ch$keep))
   family_sub <- family
-  # does projpred integrate over a lost signal? (also if the submodel does
-  # not hold it)
-  has_lost <- FALSE
   if (latent) {
     lost_sd <- projection_lost_sd(prj, ch$keep)
-    has_lost <- any(lost_sd > 0)
     lost_bad <- lost_signal_unsupported(
       family, trunc = is.formula(brmsterms(bform)$adforms$trunc)
     )
@@ -552,7 +549,7 @@ projection_to_brmsfit <- function(prj, loo = TRUE, vsel = NULL) {
   }
   class(fit_sub) <- c("brmsfit_projection", class(fit_sub))
   if (loo) {
-    fit_sub <- projection_add_loo(fit_sub, prj, vsel, ch, has_lost)
+    fit_sub <- projection_add_loo(fit_sub, prj, vsel, ch)
   }
   fit_sub
 }
@@ -671,9 +668,8 @@ projection_draws <- function(fit_sub, prj, lost_sd, ch) {
 # @param prj a projpred projection object
 # @param vsel the vsel object of the projection or NULL
 # @param ch output of projection_chains()
-# @param has_lost does projpred integrate over a lost signal?
 # @return 'fit_sub' with the criteria
-projection_add_loo <- function(fit_sub, prj, vsel, ch, has_lost) {
+projection_add_loo <- function(fit_sub, prj, vsel, ch) {
   fit <- prj$refmodel$fit
   pred_terms <- prj$predictor_terms
   # keep the Pareto k warnings of the LOO without validated search, and
@@ -696,14 +692,7 @@ projection_add_loo <- function(fit_sub, prj, vsel, ch, has_lost) {
     reason <- cens_validated_reason(vsel) %||% trunc_validated_reason(vsel)
   }
   if (!is.null(vsel) && is.null(reason)) {
-    # the in-sample lpd for 'p_loo': the lpd of projpred if the projection
-    # has a lost signal, otherwise the log likelihood of the submodel
-    # (projpred calls this function only if the validated elpd exists)
-    lpd <- function() {
-      out <- if (has_lost) projection_lpd_projpred(prj, ch$keep)
-      out %||% apply(log_lik(fit_sub), 2, log_mean_exp)
-    }
-    val <- projection_loo_validated(fit_sub, prj, vsel, loo_is, lpd)
+    val <- projection_loo_validated(prj, vsel, loo_is, ch$keep)
     if (is.character(val)) {
       reason <- val
       val <- NULL
@@ -769,26 +758,23 @@ as_projpred_loo_fixed_terms <- function(x, nterms, reason = NULL) {
 
 # the validated elpd of the submodel from projpred::submodel_cv(), with the
 # importance-sampling object, the response hash and the MCSE of the LOO
-# without validated search
+# without validated search ('p_loo' uses the in-sample lpd of projpred of the
+# kept projected draws, which equals the lpd of the brms submodel when the
+# projection has no lost signal)
 # @param loo_is the LOO object without validated search
-# @param lpd function that gives the in-sample pointwise lpd of all
-#   observations for 'p_loo'
+# @param keep the kept projected draws (see projection_chains())
 # @return a list with elements 'criterion' ("loo", "loo_subsample" or
 #   "kfold") and 'cv', or the reason as a character string if 'vsel' has no
 #   usable validated elpd for the submodel
-projection_loo_validated <- function(fit_sub, prj, vsel, loo_is, lpd) {
+projection_loo_validated <- function(prj, vsel, loo_is, keep) {
   res <- projpred::submodel_cv(
-    vsel, prj = prj, lpd = lpd, mcse = loo_is$pointwise[, "mcse_elpd_loo"]
+    vsel, prj = prj, mcse = loo_is$pointwise[, "mcse_elpd_loo"],
+    draw_ids = keep
   )
   if (!is.null(res$reason)) {
     return(res$reason)
   }
   cv <- res$cv
-  attr(cv, "ndraws_prj") <- ndraws(fit_sub)
-  if (is.na(attr(cv, "dims")[1])) {
-    # (K-fold CV has no importance weights of the reference model)
-    attr(cv, "dims")[1] <- ndraws(fit_sub)
-  }
   attr(cv, "yhash") <- attr(loo_is, "yhash")
   if (res$criterion == "loo") {
     # loo_predict() and the LOO-PIT use the importance ratios of the LOO
@@ -928,20 +914,6 @@ projection_latent_draws <- function(draws, fit, family, ref_ids) {
 projection_lost_sd <- function(prj, keep) {
   out <- as.numeric(prj$lost_sd[keep])
   out[!is.finite(out)] <- 0
-  out
-}
-
-# in-sample pointwise lpd of the projected draws 'keep' on the response scale
-# as projpred computes it, with the integral over the lost signal
-# @return the lpd values, or NULL (with a message) if some are not finite
-projection_lpd_projpred <- function(prj, keep) {
-  ll <- projpred::proj_linpred(prj, transform = TRUE)$lpd
-  out <- apply(ll[keep, , drop = FALSE], 2, log_mean_exp)
-  if (!all(is.finite(out))) {
-    message("Projpred gives no finite in-sample lpd for some observations, ",
-            "so 'p_loo' uses the log likelihood of the submodel.")
-    return(NULL)
-  }
   out
 }
 

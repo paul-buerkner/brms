@@ -120,7 +120,8 @@ Each projected draw comes from one draw of the reference model
   the reason in a message.
 
   \code{\link[projpred:submodel_cv]{projpred::submodel_cv}} gives the
-  validated elpd. For LOO-CV, the print of the stored validated elpd also
+  validated elpd and the in-sample lpd in its \code{p_loo} (or
+  \code{p_kfold}). For LOO-CV, the print of the stored validated elpd also
   shows the search overfit (the elpd without validated search minus the
   validated elpd), and for a subsample the subsampling SE.
 
