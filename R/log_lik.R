@@ -1018,9 +1018,16 @@ log_lik_censor <- function(dist, args, i, prep) {
   if (is.null(cens) || cens == 0) {
     x <- do_call(pdf, c(y, args, log = TRUE))
   } else if (cens == 1) {
-    x <- do_call(cdf, c(y, args, lower.tail = FALSE, log.p = TRUE))
+    ub <- prep$data[["ub"]][i]
+    # Cox requires a bound-specific cumulative baseline hazard.
+    upper <- if (dist != "cox" && isTRUE(is.finite(ub))) ub
+    x <- log_prob_interval(cdf, args, lower = y, upper = upper)
   } else if (cens == -1) {
-    x <- do_call(cdf, c(y, args, log.p = TRUE))
+    lb <- prep$data[["lb"]][i]
+    lower <- if (dist != "cox" && isTRUE(is.finite(lb))) {
+      if (use_int(prep$family)) ceiling(lb) - 1 else lb
+    }
+    x <- log_prob_interval(cdf, args, lower = lower, upper = y)
   } else if (cens == 2) {
     rcens <- prep$data$rcens[i]
     # interval censoring needs log[F(rcens) - F(y)], which cancels in the
