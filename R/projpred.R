@@ -690,10 +690,12 @@ warn_projpred_ignored_ad <- function(family_name, bterms, data) {
     " of the response if 'latent = FALSE'. The projection and the ",
     "performance statistics use the model without these arguments."
   )
-  # the latent projection does not support weights or trials other than 1
+  # the latent projection does not support observation weights, and only the
+  # families with trials in latent_oscale_families() support 'trials'
   latent_ok <-
     is.null(latent_oscale_unsupported(family_name, bterms, data = data)) &&
-    !is.formula(bterms$adforms$weights) && !is.formula(bterms$adforms$trials)
+    !is.formula(bterms$adforms$weights) &&
+    (!is.formula(bterms$adforms$trials) || latent_uses_trials(family_name))
   if (latent_ok) {
     msg <- paste0(msg, " Use 'latent = TRUE', which supports these arguments.")
   }
