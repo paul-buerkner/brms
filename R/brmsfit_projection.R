@@ -496,7 +496,7 @@ projection_to_brmsfit <- function(prj, loo = TRUE, vsel = NULL) {
     # reference model (see projpred::project())
     return(full_ref_fit(fit, add_loo = loo))
   }
-  check_projection(prj)
+  check_projection_supported(prj)
   bform <- formula(fit)
   family <- family(fit)
   latent <- isTRUE(refm$family$for_latent)
@@ -567,7 +567,7 @@ projection_to_brmsfit <- function(prj, loo = TRUE, vsel = NULL) {
 
 # stop if as_brmsfit() does not support the model, the terms or the draws of
 # the projection 'prj'
-check_projection <- function(prj) {
+check_projection_supported <- function(prj) {
   refm <- prj$refmodel
   bform <- formula(refm$fit)
   if (is.mvbrmsformula(bform)) {
