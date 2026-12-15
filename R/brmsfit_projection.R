@@ -627,6 +627,7 @@ projection_draws <- function(fit_sub, prj, lost_sd, ch) {
   fit <- prj$refmodel$fit
   family <- family(fit)
   family_sub <- family(fit_sub)
+  sdata <- standata(fit_sub)
   draws <- as.matrix(prj, nm_scheme = "brms")[ch$keep, , drop = FALSE]
   draws <- projection_mo_draws(draws, fit_sub)
   colnames(draws) <- rename_projection_b(colnames(draws))
@@ -635,7 +636,7 @@ projection_draws <- function(fit_sub, prj, lost_sd, ch) {
     draws <- projection_latent_draws(draws, fit, family, ch$ref_ids)
     if (any(lost_sd > 0)) {
       lost <- projection_lost_draws(draws, fit_sub, family, lost_sd,
-                                    ch$chain)
+                                    ch$chain, sdata = sdata)
       draws <- lost$draws
       if (family_sub$family != family$family) {
         dp <- if (family_sub$family == "negbinomial") "shape" else "phi"
@@ -656,7 +657,7 @@ projection_draws <- function(fit_sub, prj, lost_sd, ch) {
   # correlations of singular fits can exceed [-1, 1] by rounding errors
   is_cor <- grepl("^cor_", colnames(draws))
   draws[, is_cor] <- pmin(pmax(draws[, is_cor], -1), 1)
-  expected <- projection_par_names(fit_sub)
+  expected <- projection_par_names(fit_sub, sdata = sdata)
   projection_check_sm_draws(colnames(draws), expected)
   missing_nms <- setdiff(expected, colnames(draws))
   unused_nms <- setdiff(colnames(draws), expected)
@@ -1035,9 +1036,10 @@ gh_sum <- function(x, w) {
 # @param family_ref the family of the reference model
 # @param lost_sd the SD of the lost signal of each row of 'draws'
 # @param chain the chain of each row of 'draws'
+# @param sdata the Stan data of 'fit_sub'
 # @return a list with the new 'draws' and the vectors 'a' and 'b'
 projection_lost_draws <- function(draws, fit_sub, family_ref, lost_sd,
-                                  chain) {
+                                  chain, sdata = standata(fit_sub)) {
   fam_ref <- family_ref$family
   fam_sub <- family(fit_sub)
   link <- fam_sub$link
@@ -1061,7 +1063,7 @@ projection_lost_draws <- function(draws, fit_sub, family_ref, lost_sd,
   }
   # the linear predictor of the submodel, with placeholders for the
   # distributional parameters of a new family
-  expected <- projection_par_names(fit_sub)
+  expected <- projection_par_names(fit_sub, sdata = sdata)
   new_nms <- setdiff(expected, nms)
   tmp <- cbind(draws, matrix(1, ndr, length(new_nms),
                              dimnames = list(NULL, new_nms)))
@@ -1069,7 +1071,6 @@ projection_lost_draws <- function(draws, fit_sub, family_ref, lost_sd,
   fit_tmp$fit <- stanfit_from_draws(tmp[, expected, drop = FALSE],
                                     chain = chain)
   eta <- posterior_linpred(fit_tmp, transform = FALSE)
-  sdata <- standata(fit_sub)
   nobs <- ncol(eta)
   offs <- as.vector(sdata[["offsets"]] %||% rep(0, nobs))
   wobs <- as.vector(sdata[["weights"]] %||% rep(1, nobs))
@@ -1842,8 +1843,8 @@ stop_draws_mismatch <- function(missing_nms, unused_nms) {
 
 # parameter names that the post-processing of 'fit' needs
 # built as in rename_pars()
-projection_par_names <- function(fit) {
-  sdata <- standata(fit)
+# @param sdata the Stan data of 'fit'
+projection_par_names <- function(fit, sdata = standata(fit)) {
   out <- character(0)
   # population-level effects: one design matrix per linear predictor
   x_nms <- grep("^X(_[[:alnum:]]+)?$", names(sdata), value = TRUE)
