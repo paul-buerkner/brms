@@ -728,9 +728,9 @@ oscale_var_label <- function(x) {
 #
 # @return NULL if projpred defines the functions for the family or if the
 #   model is not supported. Otherwise, a named list with elements
-#   `latent_ilink`, `latent_ll_oscale`, `latent_ppd_oscale`, (if projpred
-#   supports it) `latent_epred`, and (with `trials_var`)
-#   `latent_oscale_vars` to be passed to projpred::extend_family().
+#   `latent_ilink`, `latent_ll_oscale`, `latent_ppd_oscale`, `latent_epred`,
+#   and (with `trials_var`) `latent_oscale_vars` to be passed to
+#   projpred::extend_family().
 latent_oscale_funs <- function(object, family, family_name, bterms, resp,
                                trials = NULL, trials_var = NULL,
                                warn = TRUE) {
@@ -906,26 +906,22 @@ latent_oscale_funs <- function(object, family, family_name, bterms, resp,
     }
     out
   }
-  out <- nlist(latent_ilink, latent_ll_oscale, latent_ppd_oscale)
-  # check for the feature instead of a version number, so that development
-  # versions of projpred with 'latent_epred' also work
-  if ("latent_epred" %in% names(formals(projpred::extend_family))) {
-    posterior_epred_fun <- paste0("posterior_epred_", prep$family$family)
-    posterior_epred_fun <- get(posterior_epred_fun, asNamespace("brms"))
-    # the same as posterior_epred.brmsprep() for these families
-    out$latent_epred <- function(ilpreds, dis, cl_ref,
-                                 wdraws_ref = rep(1, length(cl_ref)),
-                                 data_oscale = NULL) {
-      prep_ep <- latent_prep(
-        ilpreds, dis, cl_ref = cl_ref, wdraws_ref = wdraws_ref,
-        data_oscale = data_oscale
-      )
-      if (is_trunc(prep_ep)) {
-        return(posterior_epred_trunc(prep_ep))
-      }
-      posterior_epred_fun(prep_ep)
+  posterior_epred_fun <- paste0("posterior_epred_", prep$family$family)
+  posterior_epred_fun <- get(posterior_epred_fun, asNamespace("brms"))
+  # the same as posterior_epred.brmsprep() for these families
+  latent_epred <- function(ilpreds, dis, cl_ref,
+                           wdraws_ref = rep(1, length(cl_ref)),
+                           data_oscale = NULL) {
+    prep_ep <- latent_prep(
+      ilpreds, dis, cl_ref = cl_ref, wdraws_ref = wdraws_ref,
+      data_oscale = data_oscale
+    )
+    if (is_trunc(prep_ep)) {
+      return(posterior_epred_trunc(prep_ep))
     }
+    posterior_epred_fun(prep_ep)
   }
+  out <- nlist(latent_ilink, latent_ll_oscale, latent_ppd_oscale, latent_epred)
   # projpred passes the variable of 'trials_var' to the functions
   out$latent_oscale_vars <- trials_var
   out
