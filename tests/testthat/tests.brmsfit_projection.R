@@ -1738,6 +1738,31 @@ test_that("as_brmsfit() checks the size and family for the other approach", {
                "supports only the latent projection")
 })
 
+test_that("as_brmsfit() converts augmented-data projections of categorical()", {
+  set.seed(311)
+  dat_ct <- dat
+  dat_ct$yct <- factor(sample(c("a", "b", "c"), n, replace = TRUE))
+  fit0 <- SW(brm(yct ~ x1 + x2, data = dat_ct, family = categorical(),
+                 empty = TRUE))
+  nms <- brms:::projection_par_names(fit0)
+  cf <- setNames(rep(c(0.2, 0.5, -0.4), length.out = length(nms)), nms)
+  fit_ct <- ref_fit_draws(yct ~ x1 + x2, dat_ct, categorical(), cf = cf)
+  prj <- SW(projpred::project(fit_ct, predictor_terms = "x1", ndraws = 20,
+                              seed = 41))
+  fit_prj <- SW(as_brmsfit(prj, loo = FALSE))
+  expect_equal(fit_prj$projpred$approach, "augmented-data")
+  keep <- fit_prj$projpred$draw_ids_prj
+  expect_equal(unname(posterior_epred(fit_prj)),
+               unname(unclass(projpred::proj_epred(prj))[keep, , ,
+                                                         drop = FALSE]))
+  # the log likelihood equals the lpd of projpred per draw (submodel_cv()
+  # uses the lpd of projpred for 'p_loo')
+  expect_equal(
+    unname(log_lik(fit_prj)),
+    sub_rows(projpred::proj_linpred(prj, integrated = FALSE)$lpd, keep)
+  )
+})
+
 test_that("as_brmsfit() converts traditional projections of negbinomial()", {
   fit_nb <- ref_fit_draws(cnt ~ x1 + x2, dat, negbinomial(),
                           cf = c(b_Intercept = 0.5, b_x1 = 0.5, b_x2 = 0),
