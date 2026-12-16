@@ -327,9 +327,12 @@ projection_suggest_size <- function(vsel, ...) {
 
 # stop if the reference model has cens() or trunc() and the projection is
 # not latent
-check_projection_ad <- function(bform, latent) {
+# @param x the formula of the reference model or its brmsterms() output
+# @param latent use the latent projection?
+check_projection_ad <- function(x, latent) {
+  bterms <- if (is.brmsterms(x)) x else brmsterms(x)
   ad <- c("cens", "trunc")
-  ad <- ad[ulapply(brmsterms(bform)$adforms[ad], is.formula)]
+  ad <- ad[ulapply(bterms$adforms[ad], is.formula)]
   if (!latent && length(ad)) {
     what <- c(cens = "censoring", trunc = "truncation")[ad]
     stop2("Addition argument", str_if(length(ad) > 1L, "s"), " ",
@@ -484,9 +487,12 @@ projection_to_brmsfit <- function(prj, loo = TRUE, vsel = NULL) {
     # reference model (see projpred::project())
     return(full_ref_fit(fit, add_loo = loo))
   }
-  check_projection_supported(prj)
   bform <- formula(fit)
-  family <- family(fit)
+  # the terms and the family of 'fit' (computed once, because each call of
+  # brmsterms() and of family() of a brmsfit takes time)
+  ref_info <- check_projection_supported(prj)
+  bterms <- ref_info$bterms
+  family <- ref_info$family
   latent <- isTRUE(refm$family$for_latent)
   pred_terms <- prj$predictor_terms
   fml_sub <- projection_formula(prj, bform$formula, family$family)
@@ -498,7 +504,7 @@ projection_to_brmsfit <- function(prj, loo = TRUE, vsel = NULL) {
   family_sub <- family
   if (lost_signal) {
     lost_bad <- lost_signal_unsupported(
-      family, trunc = is.formula(brmsterms(bform)$adforms$trunc)
+      family, trunc = is.formula(bterms$adforms$trunc)
     )
     if (is.null(lost_bad)) {
       family_sub <- lost_signal_family(family)
@@ -521,7 +527,7 @@ projection_to_brmsfit <- function(prj, loo = TRUE, vsel = NULL) {
     fit_sub$basis$bhaz$basis_matrix <- fit$basis$bhaz$basis_matrix %||%
       standata(fit)$Zbhaz
   }
-  dr <- projection_draws(fit_sub, prj, lost_signal, ch)
+  dr <- projection_draws(fit_sub, prj, lost_signal, ch, family)
   fit_sub$fit <- stanfit_from_draws(dr$draws, chain = ch$chain)
   fit_sub$algorithm <- "fixed_param"
   fit_sub$projpred <- list(
@@ -546,7 +552,10 @@ projection_to_brmsfit <- function(prj, loo = TRUE, vsel = NULL) {
 }
 
 # stop if as_brmsfit() does not support the model, the terms or the draws of
-# the projection 'prj'
+# the projection 'prj', and return the terms and the family of the reference
+# model fit
+# @return a list with the brmsterms() output 'bterms' and the 'family' of the
+#   reference model fit
 check_projection_supported <- function(prj) {
   refm <- prj$refmodel
   bform <- formula(refm$fit)
@@ -570,9 +579,10 @@ check_projection_supported <- function(prj) {
     stop2("The projected draws come from clustering. ",
           "Use projpred::project() with 'ndraws' instead of 'nclusters'.")
   }
-  ad_nms <- names(brmsterms(bform)$adforms)
-  check_projection_ad(bform, latent)
-  if (has_bhaz_groups(brmsterms(bform))) {
+  bterms <- brmsterms(bform)
+  ad_nms <- names(bterms$adforms)
+  check_projection_ad(bterms, latent)
+  if (has_bhaz_groups(bterms)) {
     stop2("Baseline hazards that vary between groups (argument 'gr' of ",
           "addition argument 'bhaz') are not supported.")
   }
@@ -599,7 +609,7 @@ check_projection_supported <- function(prj) {
   if (any(n_mo > 0L) && isTRUE(refm$family$for_augdat)) {
     stop2("mo() terms are not supported with the augmented-data projection.")
   }
-  invisible(NULL)
+  nlist(bterms, family)
 }
 
 # draws of the brms submodel from the projected draws
@@ -608,22 +618,24 @@ check_projection_supported <- function(prj) {
 # @param lost_signal does the submodel hold the lost signal of the latent
 #   projection?
 # @param ch output of projection_chains()
+# @param family the family of the reference model fit
 # @return a list with the matrix 'draws' (the columns are the parameters of
 #   'fit_sub') and the output 'lost' of projection_lost_draws() (NULL if the
 #   submodel does not hold a lost signal)
-projection_draws <- function(fit_sub, prj, lost_signal, ch) {
+projection_draws <- function(fit_sub, prj, lost_signal, ch, family) {
   fit <- prj$refmodel$fit
-  family <- family(fit)
   family_sub <- family(fit_sub)
+  bterms_sub <- brmsterms(formula(fit_sub))
   sdata <- standata(fit_sub)
   draws <- as.matrix(prj, nm_scheme = "brms")[ch$keep, , drop = FALSE]
-  draws <- projection_mo_draws(draws, fit_sub)
+  draws <- projection_mo_draws(draws, fit_sub, bterms = bterms_sub)
   colnames(draws) <- rename_projection_b(colnames(draws))
   lost <- NULL
   if (isTRUE(prj$refmodel$family$for_latent)) {
     draws <- projection_latent_draws(draws, fit, family, ch$ref_ids)
     if (lost_signal) {
-      lost <- projection_lost_draws(draws, prj, fit_sub, ch, sdata = sdata)
+      lost <- projection_lost_draws(draws, prj, fit_sub, ch, sdata = sdata,
+                                    family = family, family_sub = family_sub)
     }
     if (!is.null(lost)) {
       draws <- lost$draws
@@ -646,7 +658,8 @@ projection_draws <- function(fit_sub, prj, lost_signal, ch) {
   # correlations of singular fits can exceed [-1, 1] by rounding errors
   is_cor <- grepl("^cor_", colnames(draws))
   draws[, is_cor] <- pmin(pmax(draws[, is_cor], -1), 1)
-  expected <- projection_par_names(fit_sub, sdata = sdata)
+  expected <- projection_par_names(fit_sub, sdata = sdata, bterms = bterms_sub,
+                                   family = family_sub)
   projection_check_sm_draws(colnames(draws), expected)
   missing_nms <- setdiff(expected, colnames(draws))
   unused_nms <- setdiff(colnames(draws), expected)
@@ -968,14 +981,17 @@ lost_signal_family <- function(family) {
 # @param fit_sub the empty submodel fit (with the family of the result)
 # @param ch output of projection_chains()
 # @param sdata the Stan data of 'fit_sub'
+# @param family the family of the reference model fit
+# @param family_sub the family of 'fit_sub'
 # @return a list with the new 'draws' and the vectors 'sd', 'a' and 'b', or
 #   NULL (with a message) if projpred has no approximation for the model
-projection_lost_draws <- function(draws, prj, fit_sub, ch, sdata) {
+projection_lost_draws <- function(draws, prj, fit_sub, ch, sdata, family,
+                                  family_sub) {
   fit <- prj$refmodel$fit
-  type <- lost_signal_types()[[family(fit)$family]][1]
+  type <- lost_signal_types()[[family$family]][1]
   nms <- colnames(draws)
   # the parameter that holds the overdispersion or the weibull shape
-  dp <- switch(family(fit_sub)$family,
+  dp <- switch(family_sub$family,
     negbinomial = "shape", weibull = "shape", beta_binomial = "phi",
     zero_inflated_beta_binomial = "phi", NULL
   )
@@ -1006,7 +1022,7 @@ projection_lost_draws <- function(draws, prj, fit_sub, ch, sdata) {
     # (projpred gives a reason only for the types "weibull" and "cox", whose
     # submodel keeps the family of the reference model)
     message_lost_signal(
-      paste0("family '", family(fit)$family, "' (", res$reason, ")")
+      paste0("family '", family$family, "' (", res$reason, ")")
     )
     return(NULL)
   }
@@ -1140,7 +1156,12 @@ stop_draws_mismatch <- function(missing_nms, unused_nms) {
 # parameter names that the post-processing of 'fit' needs
 # built as in rename_pars()
 # @param sdata the Stan data of 'fit'
-projection_par_names <- function(fit, sdata = standata(fit)) {
+# @param bterms the brmsterms() output of the formula of 'fit'
+# @param family the family of 'fit' or NULL for family(fit) (a default
+#   family(fit) would be a recursive default argument reference)
+projection_par_names <- function(fit, sdata = standata(fit),
+                                 bterms = brmsterms(formula(fit)),
+                                 family = NULL) {
   out <- character(0)
   # population-level effects: one design matrix per linear predictor
   x_nms <- grep("^X(_[[:alnum:]]+)?$", names(sdata), value = TRUE)
@@ -1157,7 +1178,7 @@ projection_par_names <- function(fit, sdata = standata(fit)) {
     out <- c(out, paste0("b_Intercept[", seq_len(sdata$nthres), "]"))
   }
   # monotonic terms of 'mu', as in rename_sp()
-  spf <- frame_sp(brmsterms(formula(fit))$dpars$mu, fit$data)
+  spf <- frame_sp(bterms$dpars$mu, fit$data)
   if (has_rows(spf)) {
     out <- c(out, paste0("bsp_", spf$coef))
     simo_coef <- get_simo_labels(spf)
@@ -1168,7 +1189,7 @@ projection_par_names <- function(fit, sdata = standata(fit)) {
     }
   }
   # smooth terms of 'mu', as in rename_sm()
-  smf <- frame_sm(brmsterms(formula(fit))$dpars$mu, fit$data)
+  smf <- frame_sm(bterms$dpars$mu, fit$data)
   if (has_rows(smf)) {
     if (length(colnames(sdata$Xs))) {
       out <- c(out, paste0("bs_", colnames(sdata$Xs)))
@@ -1208,7 +1229,7 @@ projection_par_names <- function(fit, sdata = standata(fit)) {
   # the other dpars are single parameters (the projection has no
   # distributional terms). The categorical and ordinal families have none
   # ('disc' of the ordinal families is fixed)
-  family <- family(fit)
+  family <- family %||% family(fit)
   aux <- NULL
   if (!is_categorical(family) && !is_ordinal(family)) {
     aux <- setdiff(valid_dpars(family), "mu")
@@ -1228,12 +1249,14 @@ projection_par_names <- function(fit, sdata = standata(fit)) {
 # coefficient per basis function, named 1, ..., D. With b = sum(beta) / D
 # and simo = beta / sum(beta), b * D * simo equals beta.
 # @param draws projected draws with the names of projpred
-projection_mo_draws <- function(draws, fit_sub) {
+# @param bterms the brmsterms() output of the formula of 'fit_sub'
+projection_mo_draws <- function(draws, fit_sub,
+                                bterms = brmsterms(formula(fit_sub))) {
   nms <- colnames(draws)
   # brms removes the whitespace from the names of special terms
   nms_b <- rm_wsp(sub("^b_", "", nms))
   is_mo <- grepl("^b_", nms) & grepl("(^|[^[:alnum:]_.])mo\\(", nms_b)
-  spf <- frame_sp(brmsterms(formula(fit_sub))$dpars$mu, fit_sub$data)
+  spf <- frame_sp(bterms$dpars$mu, fit_sub$data)
   if (!has_rows(spf)) {
     if (any(is_mo)) {
       coef_str <- collapse_comma(nms[is_mo])
