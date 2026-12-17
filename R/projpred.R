@@ -491,6 +491,11 @@ latent_dis_dpar <- function(family_name, link) {
 #   supports it) `latent_epred` to be passed to projpred::extend_family().
 latent_oscale_funs <- function(object, family, family_name, bterms, resp,
                                warn = TRUE) {
+  # evaluate the arguments now: the returned functions keep the environment
+  # of this call, and an argument that is not evaluated keeps the environment
+  # of the caller, which holds the fit
+  force(resp)
+  warn <- as_one_logical(warn)
   if (family_name == "binomial" || is_categorical(family) ||
       is_ordinal(family)) {
     # projpred defines the functions for these families

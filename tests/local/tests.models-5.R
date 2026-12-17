@@ -325,6 +325,12 @@ test_that("projpred latent projection has response-scale functions",
   for (fam in names(fits)) {
     fit <- fits[[fam]]
     ref <- projpred::get_refmodel(fit, latent = TRUE)
+    # the functions of brms do not keep the fit through an argument that was
+    # not evaluated
+    env <- environment(ref$family$latent_ilink)
+    if (identical(topenv(env), asNamespace("brms"))) {
+      expect_false(any(rlang::env_binding_are_lazy(env)), info = fam)
+    }
     # with all draws, the functions give the brms results
     ilpreds <- posterior_linpred(fit, transform = TRUE)
     expect_equivalent(ref$family$latent_ilink(t(ref$mu), cl_ref = 1),
