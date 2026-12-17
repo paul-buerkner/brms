@@ -26,9 +26,11 @@ is.brmsfit_projection(x)
 
 \item{...}{For the \code{vsel} method, further arguments passed to
 \code{\link[projpred:project]{projpred::project}}. If they include
-\code{predictor_terms}, these terms replace \code{nterms}.
-\code{nclusters} and \code{refit_prj = FALSE} are not supported. The
-\code{projection} method does not use \code{...}.}
+\code{predictor_terms}, these terms replace \code{nterms};
+\pkg{projpred} drops the terms that are not in the predictor ranking of
+\code{x}, with a warning. \code{nclusters} and \code{refit_prj = FALSE}
+are not supported. The \code{projection} method does not use
+\code{...}.}
 
 \item{loo}{Logical. If \code{TRUE} (the default), store a LOO object of
 the submodel in the result (as \code{\link{add_criterion}} does).}
@@ -178,9 +180,10 @@ Each projected draw comes from one draw of the reference model
   with more than one \code{mo} call and the augmented-data projection.
   For the projected coefficients \eqn{\beta_1, \ldots, \beta_D} of a
   term, \code{bsp} is \eqn{\sum_k \beta_k / D} and \code{simo} is
-  \eqn{\beta / \sum_k \beta_k}. If all coefficients are 0, \code{simo}
-  is \eqn{1 / D}. If \pkg{projpred} projects without the monotonicity
-  constraint (for example with
+  \eqn{\beta / \sum_k \beta_k}, as
+  \code{\link[projpred:mo_effects]{projpred::mo_effects}} gives them. If
+  all coefficients are 0, \code{simo} is \eqn{1 / D}. If \pkg{projpred}
+  projects without the monotonicity constraint (for example with
   \code{options(projpred.mo_monotone = FALSE)}), \code{simo} can be
   outside the simplex; the predictions are still those of the
   projection. \pkg{projpred} ignores the argument \code{id} of \code{mo},
@@ -233,21 +236,21 @@ Each projected draw comes from one draw of the reference model
   \code{weibull}, \code{shape} changes; for \code{cox}, \code{sbhaz}
   changes. The values come from the data of the reference model, and the
   predictions for new data use the same values. \code{as_brmsfit} gives a
-  message and
-  keeps the submodel without the lost signal for \code{weibull} and
-  \code{cox} with links other than \code{log}, for \code{binomial} with
-  the log link, and for models with the addition term \code{trunc}. The
-  stored validated elpd and the in-sample lpd in its \code{p_loo} (or
-  \code{p_kfold}) come from \pkg{projpred}. Other results, for example
-  \code{log_lik} and the LOO without validated search, use the
-  approximation.
+  message and keeps the submodel without the lost signal for
+  \code{weibull} and \code{cox} with links other than \code{log}, for
+  \code{binomial} with the log link, and for models with the addition term
+  \code{trunc}. The stored validated elpd and the in-sample lpd in its
+  \code{p_loo} (or \code{p_kfold}) come from \pkg{projpred}. Other
+  results, for example \code{log_lik} and the LOO without validated
+  search, use the approximation.
 
   If \code{latent} of the \code{vsel} method differs from the projection
   approach of the search, \code{as_brmsfit} makes a new reference model
-  with \code{get_refmodel} and projects onto the first \code{nterms}
-  terms of the predictor ranking. The result then stores only the LOO
-  without validated search, because the validated elpd of \code{x}
-  belongs to the other projection approach.
+  with \code{get_refmodel} and projects from it onto the first
+  \code{nterms} terms of the predictor ranking (argument \code{refmodel}
+  of \code{\link[projpred:project]{projpred::project}}). The result then
+  stores only the LOO without validated search, because the validated elpd
+  of \code{x} belongs to the other projection approach.
 }
 \examples{
 \dontrun{

@@ -1059,6 +1059,16 @@ check_ploo_projpred <- function(fit_prj, vs, crit, seed) {
   invisible(lpd)
 }
 
+test_that("scale_lost_coefs() needs an intercept or thresholds for a shift", {
+  m <- matrix(c(1, 2), 1, 2, dimnames = list(NULL, c("b_x", "sd_g__x")))
+  expect_error(brms:::scale_lost_coefs(m, a = 1, b = 2),
+               "no intercept for the shift")
+  expect_equal(brms:::scale_lost_coefs(m, a = 0, b = 2), m * 2)
+  m_th <- cbind(m, `b_Intercept[1]` = -2)
+  out <- brms:::scale_lost_coefs(m_th, a = 1, b = 2)
+  expect_equal(unname(out[1, ]), c(2, 4, -3))
+})
+
 test_that("as_brmsfit() holds the lost signal of Poisson models", {
   # negbinomial with the mean exp(eta + d^2 / 2)
   prj <- project_lost(fit_pois, "x1", seed = 21)
