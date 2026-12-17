@@ -299,3 +299,30 @@ test_that("Fixing parameters to constants works correctly", suppressWarnings({
   ce <- conditional_effects(fit)
   expect_ggplot(plot(ce, ask = FALSE)[[1]])
 }))
+
+test_that("pp_check passes predicted probabilities to calibration plots",
+          suppressWarnings({
+  skip_if_not("prep" %in% names(formals(bayesplot::ppc_calibration)))
+  dat <- data.frame(x = rnorm(100), g = factor(rep(1:2, 50)))
+  dat$y <- rbinom(100, 1, plogis(dat$x))
+  fit <- brm(y ~ x + g, data = dat, family = bernoulli(), refresh = 0)
+
+  pp <- SM(pp_check(fit, type = "calibration", ndraws = NULL))
+  pp_ref <- bayesplot::ppc_calibration(dat$y, prep = posterior_epred(fit))
+  expect_equal(pp$data, pp_ref$data)
+  expect_ggplot(SM(pp_check(fit, type = "calibration_overlay", ndraws = 10)))
+  expect_ggplot(SM(pp_check(fit, type = "calibration_overlay_grouped",
+                            group = "g", ndraws = 10)))
+  if ("prep" %in% names(formals(bayesplot::ppc_loo_calibration))) {
+    lw <- weights(loo(fit, save_psis = TRUE)$psis_object, log = TRUE)
+    set.seed(1)
+    pp <- SM(pp_check(fit, type = "loo_calibration"))
+    set.seed(1)
+    pp_ref <- bayesplot::ppc_loo_calibration(
+      dat$y, prep = posterior_epred(fit), lw = lw
+    )
+    expect_equal(pp$data, pp_ref$data)
+  } else {
+    expect_ggplot(SM(pp_check(fit, type = "loo_calibration")))
+  }
+}))
