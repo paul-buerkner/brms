@@ -38,6 +38,26 @@
 #' documentation of the \pkg{\link[bayesplot:bayesplot-package]{bayesplot}}
 #' package.
 #'
+#' For the types that start with \code{"loo_pit"} or \code{"pit_ecdf"},
+#' \code{pp_check} computes the PIT values from the predictive CDF. It
+#' averages the PIT values of \code{\link{posterior_predict.brmsfit}} with
+#' \code{output = "pit"} over the posterior draws. For the
+#' \code{"loo_pit"} types, the mean is weighted with the Pareto smoothed
+#' importance sampling (PSIS) weights of \code{\link{loo.brmsfit}}, so the
+#' values are LOO-PIT values. For discrete families, the PIT values are
+#' randomized, so they change from one call to the next. In floating
+#' point, a mean of PIT values can round to 0 or 1. Thus \code{pp_check}
+#' limits the PIT values to \eqn{[2^{-53}, 1 - 2^{-53}]}, where
+#' \eqn{1 - 2^{-53}} is the largest double below 1.
+#'
+#' \pkg{bayesplot} computes the PIT values from the predictive draws
+#' if the family gives no PIT values or no randomized PIT values at a point
+#' mass (for example \code{mixture}, \code{hurdle_gamma} and
+#' \code{xbeta}), if the model has residual correlations, or if you specify
+#' one of the arguments \code{pareto_pit}, \code{output}, \code{q},
+#' \code{lower.tail} and \code{log.p}. If you specify the argument
+#' \code{pit}, \pkg{bayesplot} uses the values that you give.
+#'
 #' @examples
 #' \dontrun{
 #' fit <-  brm(count ~ zAge + zBase * Trt
@@ -119,6 +139,8 @@ pp_check.brmsfit <- function(object, type, ndraws = NULL, prefix = c("ppc", "ppd
   } else {
     method <- "posterior_predict"
   }
+  # the LOO types need the importance weights of all draws
+  uses_loo <- any(c("lw", "psis_object") %in% names(formals(ppc_fun)))
   if (!ndraws_given) {
     aps_types <- c(
       "error_scatter_avg", "error_scatter_avg_vs_x",
@@ -132,8 +154,6 @@ pp_check.brmsfit <- function(object, type, ndraws = NULL, prefix = c("ppc", "ppd
       "stat", "stat_2d", "stat_freqpoly_grouped", "stat_grouped",
       "violin_grouped"
     )
-    # the LOO types need the importance weights of all draws
-    uses_loo <- any(c("lw", "psis_object") %in% names(formals(ppc_fun)))
     if (!is.null(draw_ids)) {
       ndraws <- NULL
     } else if (type %in% aps_types || uses_loo) {
@@ -157,7 +177,19 @@ pp_check.brmsfit <- function(object, type, ndraws = NULL, prefix = c("ppc", "ppd
     object, newdata = newdata, resp = resp,
     draw_ids = draw_ids, ...
   )
-  yrep <- do_call(method, pred_args)
+  bterms <- brmsterms(object$formula)
+  # PIT values from the predictive CDF replace the PIT values that
+  # bayesplot computes from the predictive draws
+  pit_args <- c("pit", "pareto_pit", "output", "q", "lower.tail", "log.p")
+  use_pit_output <- prefix == "ppc" &&
+    "pit" %in% names(formals(ppc_fun)) &&
+    !any(pit_args %in% names(dots)) &&
+    has_pit_output(bterms, resp = resp)
+  if (use_pit_output) {
+    yrep <- do_call(method, c(pred_args, output = "pit"))
+  } else {
+    yrep <- do_call(method, pred_args)
+  }
 
   if (anyNA(y)) {
     warning2("NA responses are not shown in 'pp_check'.")
@@ -199,7 +231,6 @@ pp_check.brmsfit <- function(object, type, ndraws = NULL, prefix = c("ppc", "ppd
   }
 
   # censored responses are misleading when displayed in pp_check
-  bterms <- brmsterms(object$formula)
   cens <- get_cens(bterms, data, resp = resp)
   is_censoring_type <- type %in% c("km_overlay", "km_overlay_grouped")
   if (!is.null(cens)) {
@@ -225,7 +256,7 @@ pp_check.brmsfit <- function(object, type, ndraws = NULL, prefix = c("ppc", "ppd
       ppc_args$x <- ppc_args$x[take]
     }
     if (!is.null(ppc_args$lw)) {
-      ppc_args$lw <- ppc_args$lw[, take]
+      ppc_args$lw <- ppc_args$lw[, take, drop = FALSE]
     } else if (!is.null(ppc_args$psis_object)) {
       ppc_args$psis_object <- subset(ppc_args$psis_object, take)
     }
@@ -234,9 +265,65 @@ pp_check.brmsfit <- function(object, type, ndraws = NULL, prefix = c("ppc", "ppd
     ppc_args$status_y <- rep(1, length(ppc_args$y))
   }
 
+  if (use_pit_output && uses_loo) {
+    # the LOO-PIT value is the PSIS-weighted mean of the PIT draws
+    # TODO: with 'moment_match = TRUE', the weights belong to the moment
+    # matched draws, but the PIT draws come from the original draws
+    lw <- ppc_args$lw
+    if (is.null(lw)) {
+      lw <- weights(ppc_args$psis_object, log = TRUE)
+    }
+    stopifnot(identical(dim(lw), dim(ppc_args$yrep)))
+    ppc_args$pit <- limit_pit(colSums(exp(lw) * ppc_args$yrep))
+    ppc_args[c("y", "yrep", "lw", "psis_object")] <- NULL
+  } else if (use_pit_output) {
+    # the PIT value is the mean of the PIT draws
+    ppc_args$pit <- limit_pit(colMeans(ppc_args$yrep))
+    ppc_args[c("y", "yrep")] <- NULL
+  }
+
   # most ... arguments are meant for the prediction function
   for_pred <- names(dots) %in% names(formals(prepare_predictions.brmsfit))
   ppc_args <- c(ppc_args, dots[!for_pred])
 
   do_call(ppc_fun, ppc_args)
+}
+
+# check if 'posterior_predict()' with output = 'pit' gives PIT draws that
+# 'pp_check()' can average over the posterior draws
+# @param bterms a brmsterms or mvbrmsterms object
+# @param resp optional name of the response
+# @return TRUE or FALSE
+has_pit_output <- function(bterms, resp = NULL) {
+  if (is.mvbrmsterms(bterms)) {
+    if (bterms$rescor) {
+      # models with residual correlations use the '<family>_mv' method
+      bterms <- as.brmsterms(bterms)
+    } else {
+      bterms <- bterms$terms[[resp]]
+    }
+  }
+  family <- prepare_family(bterms)
+  if (is.customfamily(family)) {
+    # custom families have no documented form of their PIT values
+    return(FALSE)
+  }
+  # TODO: 'posterior_predict()' does not randomize the PIT values of these
+  # families at their point masses
+  pit_not_randomized <- c(
+    "hurdle_gamma", "hurdle_lognormal", "xbeta", "zero_inflated_beta",
+    "zero_one_inflated_beta", "zero_inflated_asym_laplace"
+  )
+  pp_output_supported(family$fun, "pit", family = family) &&
+    !family$fun %in% pit_not_randomized
+}
+
+# limit PIT values to the largest double below 1 and the same distance
+# from 0, because a weighted mean of PIT values can round to 0, 1 or a
+# value above 1
+# @param pit vector of PIT values
+# @return vector of PIT values in [2^-53, 1 - 2^-53]
+limit_pit <- function(pit) {
+  eps <- .Machine$double.neg.eps
+  pmin(pmax(pit, eps), 1 - eps)
 }

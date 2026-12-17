@@ -1175,17 +1175,40 @@ pp_output_random_only_families <- c(
 # @param output validated output type
 # @noRd
 validate_pp_output_support <- function(family_fun, output) {
-  if (output == "random") {
-    return(invisible(NULL))
-  }
-  family_fun <- as_one_character(family_fun)
-  if (family_fun %in% pp_output_random_only_families) {
+  if (!pp_output_supported(family_fun, output)) {
     stop2(
       "Output '", output, "' is not yet implemented for family '",
       family_fun, "'. Only output = 'random' is currently supported."
     )
   }
   invisible(NULL)
+}
+
+# check if 'posterior_predict()' supports an output for a family
+# @param family_fun name of the family method suffix (family$fun)
+# @param output output type
+# @param family optional family object, needed for custom families
+# @return TRUE or FALSE
+# @noRd
+pp_output_supported <- function(family_fun, output, family = NULL) {
+  if (output == "random") {
+    return(TRUE)
+  }
+  family_fun <- as_one_character(family_fun)
+  if (family_fun %in% pp_output_random_only_families) {
+    return(FALSE)
+  }
+  if (family_fun == "custom") {
+    if (is.null(family)) {
+      return(TRUE)
+    }
+    pp_fun <- custom_family_method(family, "posterior_predict")
+  } else {
+    pp_fun <- paste0("posterior_predict_", family_fun)
+    pp_fun <- get(pp_fun, asNamespace("brms"))
+  }
+  # methods without argument 'output' support only output = 'random'
+  "output" %in% names(formals(pp_fun))
 }
 
 # random numbers from (possibly truncated) continuous distributions
