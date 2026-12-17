@@ -27,6 +27,13 @@ Computing the marginal likelihood requires samples
   Thus, please set \code{save_all_pars = TRUE} in the call to \code{brm},
   if you are planning to apply \code{bayes_factor} to your models.
 
+  Improper priors have arbitrary normalizing constants. The Bayes factor
+  is undefined if these constants do not cancel between the models.
+  This method warns when the models assign improper flat priors to
+  different population-level coefficients, matched by coefficient name
+  and model component. Check that any shared improper priors describe
+  the same parameters on the same scale.
+
   The computation of Bayes factors based on bridge sampling requires
   a lot more posterior samples than usual. A good conservative
   rule of thumb is perhaps 10-fold more samples (read: the default of 4000
