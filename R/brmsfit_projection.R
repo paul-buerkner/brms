@@ -283,12 +283,13 @@ as_brmsfit.vsel <- function(x, nterms = NULL, ndraws = NULL, loo = TRUE,
         return(full_ref_fit(x$refmodel$fit, add_loo = loo))
       }
     }
+    # check before the projection, because the projection is slow
+    if (length(nterms) > 1L && is.null(dots[["predictor_terms"]])) {
+      stop2("Use a single value of 'nterms'.")
+    }
     # all draws of the reference model by default
     ndraws <- ndraws %||% length(x$refmodel$wdraws_ref)
     prj <- projpred::project(x, nterms = nterms, ndraws = ndraws, ...)
-    if (!inherits(prj, "projection")) {
-      stop2("Use a single value of 'nterms'.")
-    }
     return(projection_to_brmsfit(prj, loo = loo, vsel = x))
   }
   prj <- project_other_approach(x, latent, nterms = nterms, ndraws = ndraws,
@@ -441,37 +442,25 @@ projection_approach <- function(latent, family_name) {
 }
 
 # projection of the brms reference model of 'vsel' with the other approach
-# (latent or not) than the search of 'vsel'
+# (latent or not) than the search of 'vsel', onto the first 'nterms' terms of
+# the predictor ranking of 'vsel'
 # @param latent use the latent projection?
-# @param nterms number of terms (the first terms of the predictor ranking)
-#   or NULL for projpred::suggest_size()
+# @param nterms number of terms or NULL for projpred::suggest_size()
 # @param ... arguments of projpred::project(), possibly 'predictor_terms'
 project_other_approach <- function(vsel, latent, nterms, ndraws, ...) {
   fit <- vsel$refmodel$fit
   check_projection_ref_fit(fit)
-  family <- family(fit)
-  check_projection_family(family, latent, hint_latent = TRUE)
-  check_projection_ad(formula(fit), latent)
-  dots <- list(...)
-  terms <- dots[["predictor_terms"]]
-  dots[["predictor_terms"]] <- NULL
-  if (is.null(terms)) {
-    if (is.null(nterms)) {
-      nterms <- projection_suggest_size(vsel)
-    }
-    rk <- vsel$predictor_ranking
-    if (length(nterms) != 1L || is.na(nterms) || nterms < 0 ||
-        nterms > length(rk)) {
-      stop2("Use a single value of 'nterms' between 0 and ", length(rk),
-            " (the length of the predictor ranking).")
-    }
-    terms <- rk[seq_len(nterms)]
+  # check before the projection, because the projection is slow
+  if (length(nterms) > 1L && is.null(list(...)[["predictor_terms"]])) {
+    stop2("Use a single value of 'nterms'.")
   }
+  check_projection_family(family(fit), latent, hint_latent = TRUE)
+  check_projection_ad(formula(fit), latent)
   refm <- projpred::get_refmodel(fit, latent = latent)
   # all draws of the reference model by default
   ndraws <- ndraws %||% ndraws(fit)
-  args <- c(list(refm, predictor_terms = terms, ndraws = ndraws), dots)
-  do_call(projpred::project, args)
+  projpred::project(vsel, nterms = nterms, ndraws = ndraws, refmodel = refm,
+                    ...)
 }
 
 # convert a projection into a brmsfit_projection

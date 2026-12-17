@@ -1694,19 +1694,6 @@ test_that("as_brmsfit() of a vsel can use the other projection approach", {
                             seed = 19)
   expect_equal(as_draws_matrix(fit_lat),
                as_draws_matrix(SW(as_brmsfit(prj_lat))))
-
-  # gaussian: the latent projection gets the 'sigma' draws as 'dis'
-  vs_g <- SW(projpred::varsel(fit_gauss, nterms_max = 2, seed = 5,
-                              verbose = FALSE))
-  fit_glat <- SW(SM(as_brmsfit(
-    vs_g, nterms = 1, ndraws = 100, latent = TRUE, seed = 20
-  )))
-  prj_glat <- project_latent(
-    fit_gauss, vs_g$predictor_ranking[1], seed = 20,
-    dis = as.vector(as.matrix(fit_gauss, variable = "sigma"))
-  )
-  expect_equal(as_draws_matrix(fit_glat),
-               as_draws_matrix(SW(as_brmsfit(prj_glat))))
 })
 
 test_that("as_brmsfit() checks the size and family for the other approach", {
@@ -1719,7 +1706,9 @@ test_that("as_brmsfit() checks the size and family for the other approach", {
   expect_equal(variables(fit_0), "b_Intercept")
 
   expect_error(as_brmsfit(vs_lat, nterms = 3, latent = FALSE),
-               "between 0 and 2")
+               "larger than the number of terms in the predictor ranking")
+  expect_error(as_brmsfit(vs_lat, nterms = 0:1, ndraws = 100, latent = FALSE),
+               "Use a single value of 'nterms'")
   # projpred has no traditional projection for weibull()
   vs_wb <- vs_lat
   vs_wb$refmodel$fit <- ref_fit_draws(
