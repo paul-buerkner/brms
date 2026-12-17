@@ -761,6 +761,13 @@ oscale_var_label <- function(x) {
 latent_oscale_funs <- function(object, family, family_name, bterms, resp,
                                trials = NULL, trials_var = NULL,
                                warn = TRUE) {
+  # evaluate the arguments now: the returned functions keep the environment
+  # of this call, and an argument that is not evaluated keeps the environment
+  # of the caller, which holds the fit
+  force(resp)
+  force(trials)
+  force(trials_var)
+  warn <- as_one_logical(warn)
   # binomial models with one trial per observation and without 'cens' and
   # 'trunc' (no 'trials' here, see get_refmodel.brmsfit()) use the functions
   # of projpred; so do Poisson and Bernoulli models without addition terms

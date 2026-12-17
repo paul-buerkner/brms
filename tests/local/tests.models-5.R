@@ -327,6 +327,12 @@ sim_latent_data <- function(N = 100) {
 #   proj_predict()
 check_latent_oscale <- function(fit, cens = NULL, info = NULL) {
   ref <- projpred::get_refmodel(fit, latent = TRUE)
+  # the functions of brms do not keep the fit through an argument that was
+  # not evaluated
+  env <- environment(ref$family$latent_ilink)
+  if (identical(topenv(env), asNamespace("brms"))) {
+    expect_false(any(rlang::env_binding_are_lazy(env)), info = info)
+  }
   # with all draws, the functions give the brms results
   ilpreds <- posterior_linpred(fit, transform = TRUE)
   expect_equivalent(ref$family$latent_ilink(t(ref$mu), cl_ref = 1),
