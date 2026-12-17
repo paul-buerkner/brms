@@ -1484,10 +1484,10 @@ test_that("as_brmsfit() converts the projections of mo() terms", {
                fixed = TRUE)
 })
 
-test_that("as_brmsfit() matches the mo() coefficients by their levels", {
-  # 'xo2' starts at 2, 'xo' is a prefix of 'xo2', an interaction has
-  # 'mo(xo)' in the second place, 'fs' has a level with a space, and two
-  # terms have spaces in their names
+test_that("as_brmsfit() gives the mo() parameters of projpred's mo_effects()", {
+  # the names of mo_effects() must be those of brms: 'xo2' starts at 2, 'xo'
+  # is a prefix of 'xo2', an interaction has 'mo(xo)' in the second place,
+  # 'fs' has a level with a space, and two terms have spaces in their names
   fml <- y ~ mo(xo2, id = "a") + x1 + x2 + x2:mo(xo) + mo(xo) + mo(fs) +
     mo(xo):I(x2 * 2)
   fit_mo <- ref_fit_mo(fml, dat_mo, gaussian(), aux = list(sigma = 1),
@@ -1499,21 +1499,16 @@ test_that("as_brmsfit() matches the mo() coefficients by their levels", {
   keep <- fit_prj$projpred$draw_ids_prj
   expect_equal(unname(posterior_epred(fit_prj, newdata = nd_mo)),
                sub_rows(projpred::proj_epred(prj, newdata = nd_mo), keep))
-  # the same parameters as projpred's mo_effects() (which keeps the order of
-  # the projpred term 'x2:mo(xo)', while brms puts the mo() call first)
+  # the names of projpred's mo_effects() are those of brms, also for the
+  # projpred term 'x2:mo(xo)' (brms puts the mo() call first)
+  expect_true("x2:mo(xo)" %in% prj$predictor_terms)
   me <- unclass(projpred::mo_effects(prj))
   me <- me[keep, colnames(me) != ".log_weight", drop = FALSE]
-  colnames(me) <- sub("x2:moxo", "moxo:x2", colnames(me), fixed = TRUE)
-  expect_true("x2:mo(xo)" %in% prj$predictor_terms)
-  sp_nms <- grep("^(bsp|simo)_", variables(fit_prj), value = TRUE)
-  expect_setequal(sp_nms, colnames(me))
+  expect_setequal(grep("^(bsp|simo)_", variables(fit_prj), value = TRUE),
+                  colnames(me))
   m_sp <- as.matrix(fit_prj, variable = colnames(me))
   expect_equal(dim(m_sp), dim(me))
-  # mo_effects() gives NA for the simplex of zero coefficients, as_brmsfit()
-  # the uniform simplex
-  na <- is.na(as.vector(me))
-  expect_equal(as.vector(m_sp)[!na], as.vector(me)[!na])
-  expect_true(all(is.finite(m_sp)))
+  expect_equal(as.vector(m_sp), as.vector(me[, colnames(m_sp)]))
 
   # terms with the same 'id' share a simplex in brms, but not in projpred
   fit_id <- ref_fit_mo(y ~ mo(xo, id = "b") + mo(xo2, id = "b") + x1,
@@ -1525,25 +1520,18 @@ test_that("as_brmsfit() matches the mo() coefficients by their levels", {
   expect_error(as_brmsfit(prj_id), "the same 'id' are not supported")
 })
 
-test_that("projection_mo_draws() handles zero and non-monotonic draws", {
+test_that("projection_mo_draws() stops for mo() coefficients that sum to 0", {
   fit0 <- SW(brm(y ~ mo(xo) + x1, data = dat_mo, empty = TRUE))
-  draws <- cbind(
-    b_Intercept = 1, `b_mo(xo)1` = c(0, 0.5, 1), `b_mo(xo)2` = c(0, -1, -1),
-    `b_mo(xo)3` = c(0, 1, 0), b_x1 = 2
-  )
-  expect_message(out <- brms:::projection_mo_draws(draws[1:2, ], fit0),
-                 "outside the simplex")
-  expect_setequal(colnames(out), c("b_Intercept", "b_x1", "bsp_moxo",
-                                   paste0("simo_moxo1[", 1:3, "]")))
-  simo <- out[, paste0("simo_moxo1[", 1:3, "]")]
-  # all coefficients 0: b = 0 and a uniform simplex
-  expect_equal(unname(out[1, "bsp_moxo"]), 0)
-  expect_equal(unname(simo[1, ]), rep(1 / 3, 3))
-  # b * D * cumsum(simo) gives the cumulative coefficients
-  expect_equal(unname(out[2, "bsp_moxo"] * 3 * cumsum(simo[2, ])),
-               unname(cumsum(draws[2, 2:4])))
-  # coefficients that sum to 0
-  expect_error(brms:::projection_mo_draws(draws[3, , drop = FALSE], fit0),
+  draws <- cbind(b_Intercept = 1, `b_mo(xo)1` = 1, `b_mo(xo)2` = -1,
+                 `b_mo(xo)3` = 0, b_x1 = 2)
+  # mo_effects() of projpred gives a simplex that is not finite for
+  # coefficients that sum to 0 without being all 0 (in an unconstrained
+  # projection; a real fit hardly gives an exact sum of 0)
+  local_mocked_bindings(projection_mo_effects = function(prj, keep) {
+    cbind(bsp_moxo = 0, `simo_moxo1[1]` = Inf, `simo_moxo1[2]` = -Inf,
+          `simo_moxo1[3]` = NaN)
+  })
+  expect_error(brms:::projection_mo_draws(draws, NULL, 1L, fit0),
                "sum to zero")
 })
 
@@ -1561,7 +1549,11 @@ test_that("as_brmsfit() converts latent projections with mo() terms", {
   expect_equal(unname(posterior_linpred(fit_prj)), sub_rows(pl$pred, keep))
   expect_lpd_oscale(fit_prj, prj)
   # from a vsel
+  # (search terms that make the submodel of size 2 contain a mo() term; the
+  # default search terms of projpred with monotonic splines add the linear
+  # term of 'xo')
   vs <- SW(SM(projpred::varsel(fit_wmo, latent = TRUE, nterms_max = 2,
+                               search_terms = c("mo(xo)", "mo(fo)", "x1"),
                                seed = 41, verbose = FALSE)))
   fit_vs <- SW(SM(as_brmsfit(vs, nterms = 2, ndraws = 100)))
   expect_true(is.brmsfit_projection(fit_vs))
