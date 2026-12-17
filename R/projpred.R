@@ -408,9 +408,10 @@ latent_ilink_cumulative <- function(object, family, bterms, resp) {
     # Transform to response space, yielding an S_agg x N x C_cat array:
     return(inv_link_cumulative(lpreds_thres, link = family$link))
   }
-  # Free up some memory (keeping `draws_mat` would lead to unnecessary memory
-  # usage because `draws_mat` would continue to live in the environment of the
-  # returned function):
-  rm(draws_mat)
+  # Free up some memory (keeping `draws_mat` and `object` would lead to
+  # unnecessary memory usage because they would continue to live in the
+  # environment of the returned function, so a saved reference model or one
+  # sent to parallel workers would contain the draws and the fit):
+  rm(draws_mat, object)
   out
 }
