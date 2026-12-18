@@ -40,6 +40,25 @@ test_that("print for class brmsprior works correctly", {
                 "target += normal_lpdf(x | 0,1))", fixed = TRUE)
 })
 
+test_that("printing a prior summary warns when a subset loses inheritance", {
+  fit <- brm(
+    time ~ sex, data = kidney, prior = prior(normal(0, 10), class = b),
+    empty = TRUE
+  )
+  priors <- prior_summary(fit)
+  coefficient <- priors$coef == "sexfemale"
+  parent <- priors$class == "b" & !nzchar(priors$coef)
+
+  expect_no_warning(coefficient_only <- priors[coefficient, ])
+  expect_warning(
+    capture.output(print(coefficient_only)),
+    "This subset has lost an inherited prior"
+  )
+  expect_no_warning(capture.output(print(priors)))
+  expect_no_warning(capture.output(print(priors[parent | coefficient, ])))
+  expect_no_warning(capture.output(print(fit$prior[coefficient, ])))
+})
+
 test_that("default_prior returns correct nlpar names for random effects pars", {
   # reported in issue #47
   dat <- data.frame(y = rnorm(10), x = rnorm(10), g = rep(1:2, 5))
