@@ -43,12 +43,12 @@
 #' @param denom A vector of positive numeric values specifying
 #'   the denominator values from which the response rates are computed.
 #' @param gr A vector of grouping indicators.
-#' @param df Degrees of freedom of baseline hazard splines for Cox models.
-#'   The knots of these splines are placed at the quantiles of the event times.
-#'   In \pkg{brms} versions 2.23.1 and earlier, the knots were placed at the
-#'   quantiles of both event and censoring times, which is generally not
-#'   recommended. For backwards compatibility, models fitted with those older
-#'   versions keep using the old placement in post-processing.
+#' @param df Degrees of freedom of baseline hazard splines for Cox models
+#'   (see 'Details').
+#' @param tail Rule for the baseline hazard of Cox models after the upper
+#'   boundary knot of its spline: \code{"constant"} (the default) or
+#'   \code{"loglinear"} (see 'Details'). Post-processing methods use this
+#'   rule.
 #' @param ... For \code{resp_vreal}, vectors of real values.
 #'   For \code{resp_vint}, vectors of integer values. In Stan,
 #'   these variables will be named \code{vreal1}, \code{vreal2}, ...,
@@ -67,6 +67,25 @@
 #'   It is highly recommended to use a single data variable as input
 #'   for \code{x} (instead of a more complicated expression) to make sure all
 #'   post-processing functions work as expected.
+#'
+#'   For Cox models, the knots of the baseline hazard splines are placed at
+#'   the quantiles of the event times. The boundary knots span all times,
+#'   truncation bounds, and right ends of interval censoring. In \pkg{brms}
+#'   versions 2.24.1 and earlier, the boundary knots spanned only the times.
+#'   In \pkg{brms} versions 2.23.1 and earlier, the knots were placed at the
+#'   quantiles of both event and censoring times, which is generally not
+#'   recommended. For backwards compatibility, models fitted with those older
+#'   versions keep their knots and boundary knots in post-processing.
+#'
+#'   For Cox models, argument \code{tail} of \code{bhaz} sets the baseline
+#'   hazard after the upper boundary knot of its spline. With
+#'   \code{"constant"}, the baseline hazard stays at its value at this knot.
+#'   With \code{"loglinear"}, the log cumulative baseline hazard is linear in
+#'   log time with the slope at this knot, as in a Weibull model. For observed
+#'   times and bounds after the upper boundary knot, the model fit uses a
+#'   constant baseline hazard. For this reason, \code{"loglinear"} requires
+#'   boundary knots that span all observed times, truncation bounds and right
+#'   ends of interval censoring, as the default knots do.
 #'
 #' @seealso
 #'   \code{\link{brm}},
@@ -168,10 +187,11 @@ resp_dec <- function(x) {
 
 #' @rdname addition-terms
 #' @export
-resp_bhaz <- function(gr = NA, df = 5, ...) {
+resp_bhaz <- function(gr = NA, df = 5, tail = "constant", ...) {
   gr <- deparse0(substitute(gr))
   df <- as_one_integer(df)
-  args <- nlist(df, ...)
+  tail <- match.arg(tail, c("constant", "loglinear"))
+  args <- nlist(df, tail, ...)
   # non-power users shouldn't know they can change 'intercept'
   args$intercept <- args$intercept %||% TRUE
   class_resp_special("bhaz", call = match.call(), vars = nlist(gr), flags = args)

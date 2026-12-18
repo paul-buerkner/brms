@@ -437,6 +437,14 @@ stan_bhaz <- function(bterms, prior, threads, normalize, ...) {
   str_add(out$pll_args) <- glue(
     ", data matrix Zbhaz{resp}, data matrix Zcbhaz{resp}"
   )
+  bound_names <- bhaz_bounds(bterms)
+  for (b in bound_names) {
+    str_add(out$data) <- glue(
+      "  // design matrix of the cumulative baseline function at '{b}'\n",
+      "  matrix[N{resp}, Kbhaz{resp}] Zcbhaz_{b}{resp};\n"
+    )
+    str_add(out$pll_args) <- glue(", data matrix Zcbhaz_{b}{resp}")
+  }
   if (has_bhaz_groups(bterms)) {
     # stratified baseline hazards with separate functions per group
     str_add(out$data) <- glue(
@@ -463,12 +471,23 @@ stan_bhaz <- function(bterms, prior, threads, normalize, ...) {
       "  vector[N{resp}] bhaz{resp};\n",
       "  vector[N{resp}] cbhaz{resp};\n"
     )
+    # with threading, the vectors cover only a slice of the data and
+    # thus take the local index 'n'
+    comp_bounds <- ""
+    for (b in bound_names) {
+      str_add(out$model_def) <- glue("  vector[N{resp}] cbhaz_{b}{resp};\n")
+      str_add(comp_bounds) <- glue(
+        "    cbhaz_{b}{resp}[n] = ",
+        "Zcbhaz_{b}{resp}{n} * sbhaz{resp}[Jgrbhaz{resp}{n}];\n"
+      )
+    }
     str_add(out$model_comp_basic) <- glue(
       "  // compute values of stratified baseline hazard functions\n",
       "  for (n in 1:N{resp}) {{\n",
       stan_nn_def(threads),
-      "    bhaz{resp}{n} = Zbhaz{resp}{n} * sbhaz{resp}[Jgrbhaz{resp}{n}];\n",
-      "    cbhaz{resp}{n} = Zcbhaz{resp}{n} * sbhaz{resp}[Jgrbhaz{resp}{n}];\n",
+      "    bhaz{resp}[n] = Zbhaz{resp}{n} * sbhaz{resp}[Jgrbhaz{resp}{n}];\n",
+      "    cbhaz{resp}[n] = Zcbhaz{resp}{n} * sbhaz{resp}[Jgrbhaz{resp}{n}];\n",
+      comp_bounds,
       "  }}\n"
     )
     str_add(out$pll_args) <- glue(", array[] vector sbhaz{resp}")
@@ -491,6 +510,12 @@ stan_bhaz <- function(bterms, prior, threads, normalize, ...) {
       "  // compute values of cumulative baseline function\n",
       "  vector[N{resp}] cbhaz{resp} = Zcbhaz{resp}{slice} * sbhaz{resp};\n"
     )
+    for (b in bound_names) {
+      str_add(out$model_def) <- glue(
+        "  vector[N{resp}] cbhaz_{b}{resp} = ",
+        "Zcbhaz_{b}{resp}{slice} * sbhaz{resp};\n"
+      )
+    }
     str_add(out$pll_args) <- glue(", vector sbhaz{resp}")
   }
   out

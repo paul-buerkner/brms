@@ -151,6 +151,16 @@ Besides random draws, related quantities such as CDF or PIT
   outputs other than \code{"random"} yet; requesting an unsupported
   combination raises an error.
 
+  For family \code{cox}, all outputs use the fitted spline of the
+  baseline hazard. The baseline hazard is zero before the lower boundary
+  knot of this spline. After the upper boundary knot, it follows argument
+  \code{tail} of \code{\link[brms:addition-terms]{bhaz}}, by default a
+  constant baseline hazard. Argument \code{tail}, passed via \code{...},
+  replaces this rule (\code{"constant"} or \code{"loglinear"}) without a
+  new fit. \pkg{brms} computes random draws by inversion of the survival
+  function. For a censored observation, \code{output = "pit"} gives the
+  CDF at the censoring time.
+
   For truncated discrete models only: In the absence of any general
   algorithm to sample from truncated discrete distributions, rejection
   sampling is applied in this special case. This means that values are
