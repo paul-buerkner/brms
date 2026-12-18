@@ -31,12 +31,22 @@
 #' @examples
 #' \dontrun{
 #' ## fit a model
-#' fit <- brm(rating ~ treat + period + carry + (1|subject),
-#'            data = inhaler)
+#' fit <- brm(count ~ zAge + zBase * Trt + (1|patient) + (1|obs),
+#'            data = epilepsy, family = poisson())
 #'
-#' ## compute expected predictions
+#' ## compute expected counts with both group-level intercepts
 #' ppe <- posterior_epred(fit)
 #' str(ppe)
+#'
+#' ## keep the patient intercept and set the observation intercept to zero
+#' ## without averaging over its distribution
+#' ppe_patient <- posterior_epred(fit, re_formula = ~ (1 | patient))
+#'
+#' ## draw counts with the same group-level effects
+#' pp_patient <- posterior_predict(fit, re_formula = ~ (1 | patient))
+#'
+#' ## compute expected counts with both group-level intercepts set to zero
+#' ppe_none <- posterior_epred(fit, re_formula = NA)
 #' }
 #'
 #' @aliases posterior_epred
