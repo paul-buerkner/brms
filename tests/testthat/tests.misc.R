@@ -98,3 +98,19 @@ test_that("lsp works correctly", {
     c("inv_logit", "inv_logit_scaled")
   )
 })
+
+test_that("latent_ilink_cumulative does not keep the draws and the fit", {
+  draws <- posterior::draws_matrix(
+    "b_Intercept[1]" = c(-1, -0.5), "b_Intercept[2]" = c(1, 0.5),
+    disc = c(1, 1)
+  )
+  family <- cumulative()
+  family$cats <- c("1", "2", "3")
+  bterms <- brms:::brmsterms(bf(y ~ x, family = cumulative()))
+  ilink <- brms:::latent_ilink_cumulative(
+    object = draws, family = family, bterms = bterms, resp = ""
+  )
+  env_nms <- ls(environment(ilink), all.names = TRUE)
+  expect_false("object" %in% env_nms)
+  expect_false("draws_mat" %in% env_nms)
+})
