@@ -81,6 +81,14 @@ For a detailed explanation of each of the ppc functions,
 see the \code{\link[bayesplot:PPC-overview]{PPC}}
 documentation of the \pkg{\link[bayesplot:bayesplot-package]{bayesplot}}
 package.
+
+For the calibration types of \code{bernoulli} models (for example
+\code{type = "calibration"}), \code{pp_check} passes the predicted
+probabilities of \code{\link{posterior_epred.brmsfit}} to the argument
+\code{prep} of the \pkg{bayesplot} function, if the function has this
+argument. Otherwise it passes the predicted responses to \code{yrep}.
+With \code{prep}, the uncertainty band of \code{type = "calibration"}
+comes from the posterior draws of the probabilities.
 }
 \examples{
 \dontrun{

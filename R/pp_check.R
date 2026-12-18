@@ -38,6 +38,14 @@
 #' documentation of the \pkg{\link[bayesplot:bayesplot-package]{bayesplot}}
 #' package.
 #'
+#' For the calibration types of \code{bernoulli} models (for example
+#' \code{type = "calibration"}), \code{pp_check} passes the predicted
+#' probabilities of \code{\link{posterior_epred.brmsfit}} to the argument
+#' \code{prep} of the \pkg{bayesplot} function, if the function has this
+#' argument. Otherwise it passes the predicted responses to \code{yrep}.
+#' With \code{prep}, the uncertainty band of \code{type = "calibration"}
+#' comes from the posterior draws of the probabilities.
+#'
 #' @examples
 #' \dontrun{
 #' fit <-  brm(count ~ zAge + zBase * Trt
@@ -111,10 +119,16 @@ pp_check.brmsfit <- function(object, type, ndraws = NULL, prefix = c("ppc", "ppd
       stop2("Variable '", x, "' could not be found in the data.")
     }
   }
+  # the calibration types get the predicted probabilities of binary
+  # responses instead of predicted binary responses
+  use_prep <- prefix == "ppc" && "prep" %in% names(formals(ppc_fun)) &&
+    !"prep" %in% names(dots) && family$family == "bernoulli"
   if (type == "error_binned") {
     if (is_polytomous(family)) {
       stop2("Type '", type, "' is not available for polytomous models.")
     }
+    method <- "posterior_epred"
+  } else if (use_prep) {
     method <- "posterior_epred"
   } else {
     method <- "posterior_predict"
@@ -233,6 +247,13 @@ pp_check.brmsfit <- function(object, type, ndraws = NULL, prefix = c("ppc", "ppd
   } else if (is_censoring_type) {
     # status_y is mandatory for some ppc types
     ppc_args$status_y <- rep(1, length(ppc_args$y))
+  }
+
+  if (use_prep) {
+    # TODO: with 'moment_match = TRUE', the LOO weights belong to the moment
+    # matched draws, but the probabilities come from the original draws
+    ppc_args$prep <- ppc_args$yrep
+    ppc_args$yrep <- NULL
   }
 
   # most ... arguments are meant for the prediction function
