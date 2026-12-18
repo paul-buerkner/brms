@@ -144,14 +144,17 @@ stan_log_lik_cens <- function(ll, bterms, threads, normalize, ...) {
     n <- stan_nn(threads)
     w <- str_if(has_weights, glue("weights{resp}{n} * "))
     tr <- stan_log_lik_trunc(ll, bterms, threads = threads)
+    response <- glue("Y{resp}{n}")
+    rcens <- stan_log_lik_cens_term(ll, bterms, threads, response, "right", tr, w)
+    lcens <- stan_log_lik_cens_term(ll, bterms, threads, response, "left", tr, w)
     out <- glue(
       "  // special treatment of censored data\n",
       "    if (cens{resp}{n} == 0) {{\n",
       "    {tp}{w}{ll$dist}_{lpdf}(Y{resp}{n}{ll$shift} | {ll$args}){tr};\n",
       "    }} else if (cens{resp}{n} == 1) {{\n",
-      "    {tp}{w}{ll$dist}_lccdf(Y{resp}{n}{ll$shift} | {ll$args}){tr};\n",
+      "    {tp}{rcens};\n",
       "    }} else if (cens{resp}{n} == -1) {{\n",
-      "    {tp}{w}{ll$dist}_lcdf(Y{resp}{n}{ll$shift} | {ll$args}){tr};\n"
+      "    {tp}{lcens};\n"
     )
     if (has_interval_cens) {
       interval <- stan_log_prob_interval(
@@ -199,18 +202,18 @@ stan_log_lik_mix <- function(ll, bterms, pred_mix_prob, threads,
   if (is.formula(bterms$adforms$cens)) {
     # mostly copied over from stan_log_lik_cens
     # no vectorized version available for mixture models
-    cens <- eval_rhs(bterms$adforms$cens)
+    response <- glue("{Y}{resp}{n}")
+    rcens <- stan_log_lik_cens_term(ll, bterms, threads, response, "right", tr)
+    lcens <- stan_log_lik_cens_term(ll, bterms, threads, response, "left", tr)
     out <- glue(
       "  // special treatment of censored data\n",
       "    if (cens{resp}{n} == 0) {{\n",
       "      ps[{mix}] = {theta} + ",
       "{ll$dist}_{lpdf}({Y}{resp}{n}{ll$shift} | {ll$args}){tr};\n",
       "    }} else if (cens{resp}{n} == 1) {{\n",
-      "      ps[{mix}] = {theta} + ",
-      "{ll$dist}_lccdf({Y}{resp}{n}{ll$shift} | {ll$args}){tr};\n",
+      "      ps[{mix}] = {theta} + {rcens};\n",
       "    }} else if (cens{resp}{n} == -1) {{\n",
-      "      ps[{mix}] = {theta} + ",
-      "{ll$dist}_lcdf({Y}{resp}{n}{ll$shift} | {ll$args}){tr};\n"
+      "      ps[{mix}] = {theta} + {lcens};\n"
     )
     if (has_interval_cens(bterms)) {
       interval <- stan_log_prob_interval(
@@ -229,6 +232,35 @@ stan_log_lik_mix <- function(ll, bterms, pred_mix_prob, threads,
     )
   }
   out
+}
+
+# Intersect a left- or right-censoring event with its truncation bound.
+stan_log_lik_cens_term <- function(ll, bterms, threads, Y, side, tr, w = "") {
+  right <- side == "right"
+  cdf <- if (right) "lccdf" else "lcdf"
+  numerator <- glue("{ll$dist}_{cdf}({Y}{ll$shift} | {ll$args})")
+  bound_name <- if (right) "ub" else "lb"
+  bounds <- bterms$frame$resp$bounds[[bound_name]]
+  # Cox needs the cumulative baseline hazard evaluated at each endpoint.
+  if (ll$dist %in% c("cox", "cox_log") || !any(is.finite(bounds))) {
+    return(glue("{w}{numerator}{tr}"))
+  }
+
+  bound <- glue("{bound_name}{usc(bterms$resp)}{stan_nn(threads)}")
+  if (right) {
+    interval <- stan_log_prob_interval(ll, lower = Y, upper = bound)
+  } else {
+    # The lower truncation bound is inclusive for discrete responses.
+    m1 <- str_if(use_int(bterms), " - 1")
+    interval <- stan_log_prob_interval(ll, lower = glue("{bound}{m1}"), upper = Y)
+  }
+  if (any(is.infinite(bounds))) {
+    interval <- glue("(is_inf({bound}) ? {numerator} : {interval})")
+  }
+  if (nzchar(w)) {
+    return(glue("{w}({interval}{tr})"))
+  }
+  glue("{interval}{tr}")
 }
 
 # truncated part of the likelihood
