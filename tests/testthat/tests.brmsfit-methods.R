@@ -696,11 +696,11 @@ test_that("pp_check has reasonable outputs", {
   pp <- SW(pp_check(fit1, type = "loo_pit_qq", cores = 1))
   expect_ggplot(pp)
   if (exists("ppc_loo_calibration", asNamespace("bayesplot"))) {
-    # the LOO types use all draws by default (after the LOO, bayesplot
-    # stops, because the response is not binary)
+    # the LOO types use all draws by default (then 'pp_check' stops,
+    # because the response is not binary and 'q' is missing)
     expect_message(
       expect_error(SW(pp_check(fit1, type = "loo_calibration", cores = 1)),
-                   "must be 0 or 1"),
+                   "need a binary response"),
       "Using all posterior draws"
     )
   }
@@ -723,6 +723,99 @@ test_that("pp_check has reasonable outputs", {
   expect_ggplot(pp_check(fit5))
   expect_error(pp_check(fit4, "error_binned"),
                "Type 'error_binned' is not available")
+})
+
+test_that("pp_check passes binary events to the calibration types", {
+  skip_if_not(exists("ppc_calibration", asNamespace("bayesplot")))
+  skip_if_not("prep" %in% names(formals(bayesplot::ppc_calibration)))
+  y4 <- get_y(fit4)
+  check_calibration <- function(pp_args, y, ...) {
+    set.seed(1)
+    pp <- SM(do_call(pp_check, c(list(fit4, "calibration", ndraws = NULL),
+                                 pp_args)))
+    set.seed(1)
+    ref <- bayesplot::ppc_calibration(y, ...)
+    expect_equal(pp$data, ref$data)
+  }
+  p_lower <- posterior_predict(fit4, output = "probability", q = 2)
+  check_calibration(list(q = 2), as.integer(y4 <= 2), prep = p_lower)
+  p_upper <- posterior_predict(
+    fit4, output = "probability", q = 2, lower.tail = FALSE
+  )
+  check_calibration(list(q = 2, lower.tail = FALSE), as.integer(y4 > 2),
+                    prep = p_upper)
+  p_equal <- posterior_predict(fit4, output = "density", q = 2)
+  check_calibration(list(q = 2, output = "density"), as.integer(y4 == 2),
+                    prep = p_equal)
+  set.seed(1)
+  pp <- SM(pp_check(fit4, "calibration", ndraws = NULL, q = 2,
+                    lower.tail = FALSE, output = "random"))
+  set.seed(1)
+  yrep <- posterior_predict(fit4)
+  ref <- bayesplot::ppc_calibration(as.integer(y4 > 2),
+                                    yrep = 1L * (yrep > 2))
+  expect_equal(pp$data, ref$data)
+
+  expect_ggplot(SM(pp_check(fit4, "calibration_overlay", q = 2)))
+  expect_ggplot(SM(pp_check(fit4, "calibration", q = 2,
+                            newdata = fit4$data[1:20, ])))
+  expect_ggplot(SM(pp_check(fit2, "calibration", q = 1)))
+  expect_error(SM(pp_check(fit4, "calibration_overlay", q = 2,
+                           output = "random")),
+               "needs the argument 'yrep'")
+  expect_error(SM(pp_check(fit4, "calibration")), "need a binary response")
+  expect_error(SM(pp_check(fit5, "calibration", q = 0)),
+               "not yet implemented for family 'mixture'")
+})
+
+test_that("validate_calibration_args checks the calibration arguments", {
+  vca <- function(family, dots, has_prep = TRUE, has_yrep = TRUE) {
+    brms:::validate_calibration_args(family, dots, has_prep, has_yrep)
+  }
+  pois <- brmsfamily("poisson")
+  expect_equal(vca(bernoulli(), list())$output, "epred")
+  # 'q' does not match 'qdots_quantiles' partially
+  expect_equal(vca(bernoulli(), list(qdots_quantiles = 100))$output, "epred")
+  expect_equal(vca(bernoulli(), list(), has_prep = FALSE)$output, "random")
+  calib <- vca(pois, list(q = 0))
+  expect_equal(calib[c("output", "event")],
+               list(output = "probability", event = "le"))
+  calib <- vca(pois, list(q = 0, lower.tail = FALSE), has_prep = FALSE)
+  expect_equal(calib[c("output", "event")],
+               list(output = "random", event = "gt"))
+  calib <- vca(categorical(), list(q = 1))
+  expect_equal(calib[c("output", "event")],
+               list(output = "density", event = "eq"))
+  calib <- vca(categorical(), list(q = 1, output = "random"))
+  expect_equal(calib$event, "eq")
+  expect_equal(vca(categorical(), list(q = 1), has_prep = FALSE)$output,
+               "random")
+
+  expect_error(vca(pois, list(q = 0, output = "pit")), "support only output")
+  expect_error(vca(pois, list(q = 0, log.p = TRUE)),
+               "'log.p = TRUE' is not supported")
+  expect_error(vca(pois, list(output = "probability")),
+               "Argument 'q' is required")
+  expect_error(vca(pois, list(lower.tail = FALSE)),
+               "'lower.tail' needs the argument 'q'")
+  expect_error(vca(brmsfamily("gaussian"), list(q = 0, output = "density")),
+               "only for discrete families")
+  expect_error(vca(pois, list(q = 0.5, output = "density")),
+               "whole number 'q'")
+  expect_error(vca(categorical(), list(q = 1.5, output = "random")),
+               "whole number 'q'")
+  expect_error(vca(pois, list(q = 0, output = "density", lower.tail = TRUE)),
+               "'lower.tail' has no effect")
+  expect_error(vca(pois, list(), has_yrep = FALSE), "Set the argument 'q'")
+  expect_error(vca(categorical(), list(q = 1, output = "probability")),
+               "not supported for family 'categorical'")
+  cfam <- custom_family("custom_int", type = "int")
+  expect_error(vca(cfam, list(q = 1)), "not supported for custom families")
+  expect_error(vca(pois, list(q = 0, output = "probability"),
+                   has_prep = FALSE),
+               "needs the argument 'prep'")
+  expect_error(vca(pois, list(q = 0, output = "random"), has_yrep = FALSE),
+               "needs the argument 'yrep'")
 })
 
 test_that("posterior_epred has reasonable outputs", {

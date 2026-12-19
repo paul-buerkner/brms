@@ -66,7 +66,9 @@ If \code{NULL} (the default), all draws are used.}
 \item{subset}{Deprecated alias of \code{draw_ids}.}
 
 \item{...}{Further arguments passed to \code{\link{predict.brmsfit}}
-as well as to the PPC function specified in \code{type}.}
+as well as to the PPC function specified in \code{type}. The
+calibration types use \code{q}, \code{output}, \code{lower.tail} and
+\code{log.p} themselves (see 'Details').}
 }
 \value{
 A ggplot object that can be further
@@ -86,9 +88,26 @@ For the calibration types of \code{bernoulli} models (for example
 \code{type = "calibration"}), \code{pp_check} passes the predicted
 probabilities of \code{\link{posterior_epred.brmsfit}} to the argument
 \code{prep} of the \pkg{bayesplot} function, if the function has this
-argument. Otherwise it passes the predicted responses to \code{yrep}.
-With \code{prep}, the uncertainty band of \code{type = "calibration"}
-comes from the posterior draws of the probabilities.
+argument. Otherwise, or with \code{output = "random"}, it passes the
+predicted responses to \code{yrep}. With \code{prep}, the uncertainty
+band of \code{type = "calibration"} comes from the posterior draws of
+the probabilities.
+
+With the argument \code{q}, the calibration types show the calibration
+of the event \eqn{y \le q}, or of the event \eqn{y > q} with
+\code{lower.tail = FALSE}. Responses that are not 0 or 1 need this
+argument. \code{pp_check} passes the probabilities of the event from
+\code{\link{posterior_predict.brmsfit}} with
+\code{output = "probability"} to \code{prep}. For discrete families,
+\code{output = "density"} gives the event \eqn{y = q} and its
+probabilities. For \code{categorical} models, \code{q} is the number of
+a category, the event is always \eqn{y = q}, and the default output is
+\code{"density"}. With \code{output = "random"}, \code{pp_check} passes
+the events of the predicted responses to \code{yrep}. The types
+\code{"calibration_overlay"} and \code{"calibration_overlay_grouped"}
+need probabilities and do not accept \code{output = "random"}. If the
+\pkg{bayesplot} function has no argument \code{prep}, \code{pp_check}
+uses \code{output = "random"} when you do not specify \code{output}.
 }
 \examples{
 \dontrun{
@@ -102,6 +121,11 @@ pp_check(fit, type = "scatter_avg", ndraws = 100)
 pp_check(fit, type = "stat_2d")
 pp_check(fit, type = "rootogram")
 pp_check(fit, type = "loo_pit")
+
+## calibration of the predicted probabilities of zero counts
+pp_check(fit, type = "calibration", q = 0)
+## calibration of the predicted probabilities of the count 2
+pp_check(fit, type = "calibration", q = 2, output = "density")
 
 ## get an overview of all valid types
 pp_check(fit, type = "xyz")
