@@ -705,9 +705,11 @@ test_that("pp_check has reasonable outputs", {
     )
   }
   if (exists("ppc_calibration", asNamespace("bayesplot"))) {
-    # the calibration intervals use all draws by default
+    # the calibration intervals use all draws by default (then 'pp_check'
+    # stops, because the response is not binary and 'q' is missing)
     expect_message(
-      expect_error(pp_check(fit1, type = "calibration"), "must be 0 or 1"),
+      expect_error(pp_check(fit1, type = "calibration"),
+                   "need a binary response"),
       "Using all posterior draws"
     )
   }
