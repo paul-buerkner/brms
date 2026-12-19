@@ -2407,4 +2407,15 @@ test_that("as_brmsfit() converts '||' terms with factor columns", {
   expect_prj_epred(
     project_bar(refm_bars, c("(1 | species)", "(0 + period | species)"))
   )
+  # the other projection approach at a size with the group-level intercept
+  # but without the group-level slope
+  vs_int <- SW(SM(projpred::varsel(
+    fit_bars, latent = TRUE, search_terms = c("(1 | species)", "period"),
+    nclusters = 2, nclusters_pred = 5, verbose = FALSE
+  )))
+  sz <- match("(1 | species)", vs_int$predictor_ranking)
+  fit_int <- SW(SM(as_brmsfit(vs_int, nterms = sz, ndraws = 20,
+                              latent = FALSE)))
+  expect_equal(fit_int$projpred$approach, "traditional")
+  expect_true("(1 | species)" %in% fit_int$projpred$predictor_terms)
 })
