@@ -413,6 +413,45 @@ test_that("projpred latent projection has response-scale functions",
   expect_false(is.null(latent_oscale_funs_of(fits$poisson)))
 }))
 
+test_that("projpred latent projection supports zero-inflated and hurdle counts",
+          suppressWarnings({
+  set.seed(1234)
+  dat <- sim_latent_data()
+  N <- nrow(dat)
+  mu <- exp(1 + dat$eta)
+  is_zero <- runif(N) < 0.2
+  dat$y_zip <- ifelse(is_zero, 0, rpois(N, mu))
+  dat$y_zinb <- ifelse(is_zero, 0, dat$y_nb)
+  # zero-truncated counts by the inverse CDF above the probability of zero
+  y_pos_pois <- qpois(runif(N, dpois(0, mu), 1), mu)
+  y_pos_nb <- qnbinom(runif(N, dnbinom(0, size = 2, mu = mu), 1),
+                      size = 2, mu = mu)
+  y_hup <- ifelse(is_zero, 0, y_pos_pois)
+  dat$y_hup <- pmin(y_hup, 5)
+  dat$c_hup <- as.numeric(y_hup > 5)
+  dat$y_hunb <- ifelse(is_zero, 0, y_pos_nb)
+
+  fits <- list(
+    zero_inflated_poisson = brm(y_zip ~ x1 + x2 + x3, data = dat,
+                                family = zero_inflated_poisson(),
+                                refresh = 0),
+    zero_inflated_negbinomial = brm(y_zinb ~ x1 + x2 + x3, data = dat,
+                                    family = zero_inflated_negbinomial(),
+                                    refresh = 0),
+    hurdle_poisson = brm(y_hup | cens(c_hup) ~ x1 + x2 + x3, data = dat,
+                         family = hurdle_poisson(), refresh = 0),
+    hurdle_negbinomial = brm(y_hunb ~ x1 + x2 + x3, data = dat,
+                             family = hurdle_negbinomial(), refresh = 0)
+  )
+  cens <- list(hurdle_poisson = dat$c_hup)
+  for (fam in names(fits)) {
+    fit <- fits[[fam]]
+    out <- check_latent_oscale(fit, cens = cens[[fam]], info = fam)
+    expect_false(is.null(latent_oscale_funs_of(fit)), info = fam)
+    expect_true(all(out$ppd == round(out$ppd)), info = fam)
+  }
+}))
+
 test_that("projpred latent projection supports families with trials",
           suppressWarnings({
   set.seed(1234)
@@ -614,6 +653,11 @@ test_that("projpred latent projection warns or stops for unsupported models",
                "addition argument 'mi'")
   expect_equal(unsupp_reason(y_weib | trunc(lb = 0) ~ x1, "student"),
                "family 'student' with addition argument(s) 'trunc'")
+  # brms has no expected values of truncated zero-inflated and hurdle models
+  for (fam in c("zero_inflated_negbinomial", "hurdle_poisson")) {
+    expect_equal(unsupp_reason(y_nb | trunc(ub = 30) ~ x1, fam),
+                 paste0("addition argument 'trunc' in family '", fam, "'"))
+  }
   expect_null(
     unsupp_reason(y_weib | cens(c_weib) + trunc(lb = 0) ~ x1, "gaussian")
   )
