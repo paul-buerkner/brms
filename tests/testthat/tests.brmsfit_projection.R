@@ -2414,6 +2414,7 @@ test_that("as_brmsfit() converts '||' terms with factor columns", {
     nclusters = 2, nclusters_pred = 5, verbose = FALSE
   )))
   sz <- match("(1 | species)", vs_int$predictor_ranking)
+  expect_false(is.na(sz))
   fit_int <- SW(SM(as_brmsfit(vs_int, nterms = sz, ndraws = 20,
                               latent = FALSE, loo = FALSE)))
   expect_equal(fit_int$projpred$approach, "traditional")
