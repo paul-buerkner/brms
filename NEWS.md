@@ -1,6 +1,8 @@
 # brms 2.24.1
 
 * Minor release to fix some errors in CRAN checks.
+* Recognize namespace-qualified autocorrelation terms such as `brms::ar()`.
+(#1749)
 
 # brms 2.24.0
 

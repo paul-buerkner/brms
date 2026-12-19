@@ -837,6 +837,18 @@ test_that("Stan code for ARMA models is correct", {
   expect_match2(scode, "sderr = scales[(1+Kc):(Kc+1)][1];")
 })
 
+test_that("namespace-qualified autocorrelation terms generate the same Stan code", {
+  dat <- data.frame(y = rep(1:4, 2), x = 1:8, time = 1:8)
+  scode <- as.character(stancode(y ~ x + ar(time, p = 2), dat))
+  separate <- bf(y ~ x, autocor = ~brms::ar(time, p = 2))
+  helper <- bf(y ~ x) + acformula(~brms::ar(time, p = 2))
+
+  expect_equal(as.character(stancode(y ~ x + brms::ar(time, p = 2), dat)), scode)
+  expect_equal(as.character(stancode(separate, dat)), scode)
+  expect_equal(as.character(stancode(helper, dat)), scode)
+  expect_error(acformula(~stats::ar(p = 2)), "must contain at least one")
+})
+
 test_that("Stan code for compound symmetry models is correct", {
   dat <- data.frame(y = rep(1:4, 2), x = 1:8, time = 1:8)
   scode <- stancode(
