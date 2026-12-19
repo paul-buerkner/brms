@@ -2415,7 +2415,7 @@ test_that("as_brmsfit() converts '||' terms with factor columns", {
   )))
   sz <- match("(1 | species)", vs_int$predictor_ranking)
   fit_int <- SW(SM(as_brmsfit(vs_int, nterms = sz, ndraws = 20,
-                              latent = FALSE)))
+                              latent = FALSE, loo = FALSE)))
   expect_equal(fit_int$projpred$approach, "traditional")
   expect_true("(1 | species)" %in% fit_int$projpred$predictor_terms)
 })
