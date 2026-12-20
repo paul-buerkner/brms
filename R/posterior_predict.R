@@ -1445,6 +1445,7 @@ pp_cdf <- function(q, distribution, lb, ub, randomized, lower.tail = TRUE,
       }
       out <- (do_call(pdist, c(list(q), args)) -
         do_call(pdist, c(list(lb_internal), args))) / denom
+      out <- pmin(pmax(out, 0), 1)
     }
     out
   }
