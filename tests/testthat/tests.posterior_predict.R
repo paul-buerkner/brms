@@ -692,6 +692,86 @@ test_that("PP PIT contract: continuous identity, discrete randomized", {
   }
 })
 
+test_that("mixed families randomize PIT only at their point masses", {
+  cases <- list(
+    hurdle_gamma = 0,
+    hurdle_lognormal = 0,
+    xbeta = c(0, 1),
+    zero_inflated_beta = 0,
+    zero_one_inflated_beta = c(0, 1),
+    zero_inflated_asym_laplace = 0
+  )
+  for (name in names(cases)) {
+    atoms <- cases[[name]]
+    y <- c(atoms, 0.4)
+    prep <- make_prep_location(
+      ns = 3L, nobs = length(y), mu = 0.5, sigma = 0.6, Y = y,
+      extra = list(
+        shape = rep(2, 3), phi = rep(5, 3), kappa = rep(0.2, 3),
+        quantile = rep(0.4, 3), hu = c(0.1, 0.2, 0.3),
+        zi = c(0.1, 0.2, 0.3), zoi = c(0.2, 0.4, 0.6),
+        coi = c(0.4, 0.5, 0.6)
+      )
+    )
+    prep$family <- brmsfamily(name)
+    prep$family$fun <- name
+    prep$dpars <- prep$dpars[prep$family$dpars]
+
+    set.seed(2018)
+    cdf <- posterior_predict(prep, output = "probability", cores = 1)
+    set.seed(2019)
+    expect_identical(
+      posterior_predict(prep, output = "probability", cores = 1),
+      cdf, info = name
+    )
+    atom_idx <- seq_along(atoms)
+    mass <- posterior_predict(prep, output = "density", cores = 1)
+    mass <- mass[, atom_idx, drop = FALSE]
+    expect_true(all(mass > 0), info = name)
+
+    set.seed(2019)
+    v <- runif(length(atoms))
+    expected <- cdf
+    expected[, atom_idx] <- cdf[, atom_idx, drop = FALSE] - mass +
+      sweep(mass, 2, v, "*")
+
+    set.seed(2019)
+    pit <- posterior_predict(prep, output = "pit", cores = 1)
+    expect_equal(pit, expected, info = name)
+    expect_identical(pit[, length(y)], cdf[, length(y)], info = name)
+
+    set.seed(2019)
+    upper_log <- posterior_predict(
+      prep, output = "pit", lower.tail = FALSE, log.p = TRUE, cores = 1
+    )
+    expect_equal(upper_log, log1p(-expected), info = name)
+  }
+})
+
+test_that("randomized mixed PIT respects the truncation interval", {
+  prep <- make_prep_location(
+    ns = 3L, nobs = 3L, mu = 0.5, sigma = 0.6, Y = rep(0, 3),
+    extra = list(zi = c(0.1, 0.2, 0.3), quantile = rep(0.4, 3))
+  )
+  prep$family <- zero_inflated_asym_laplace()
+  prep$family$fun <- "zero_inflated_asym_laplace"
+  prep$data$lb <- c(-1, 0, -1)
+  prep$data$ub <- c(1, 1, 0)
+
+  cdf <- posterior_predict(prep, output = "probability", cores = 1)
+  expect_equal(cdf[, 2], rep(0, 3))
+  expect_equal(cdf[, 3], rep(1, 3))
+  keep <- c(1L, 3L)
+  mass <- posterior_predict(prep, output = "density", cores = 1)[, keep]
+  set.seed(2019)
+  expected <- cdf
+  expected[, keep] <- cdf[, keep] - mass + sweep(mass, 2, runif(2), "*")
+
+  set.seed(2019)
+  pit <- posterior_predict(prep, output = "pit", cores = 1)
+  expect_equal(pit, expected)
+})
+
 test_that("PP truncation matches truncated d/p/q formulas", {
   entries <- pp_test_entries(truncation = TRUE)
   expect_gt(length(entries), 0L)

@@ -133,9 +133,9 @@ Besides random draws, related quantities such as CDF or PIT
   \item \code{"probability"}: Values of the posterior predictive CDF
     evaluated at \code{q}.
   \item \code{"pit"}: Probability integral transform (PIT) values
-    evaluated at \code{q}. For continuous distributions, this is
-    identical to \code{"probability"}. For discrete distributions, a
-    randomized PIT is used to avoid point masses at the CDF jumps
+    evaluated at \code{q}. Where the CDF is continuous, this equals
+    \code{"probability"}. For discrete outcomes and point masses in
+    mixed distributions, the PIT is randomized within the CDF jump
     (Czado et al., 2009). See Säilynoja et al. (2022) and
     Tesso and Vehtari (2026) for using PIT values in predictive
     model checking.

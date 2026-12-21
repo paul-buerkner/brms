@@ -69,9 +69,9 @@
 #'   \item \code{"probability"}: Values of the posterior predictive CDF
 #'     evaluated at \code{q}.
 #'   \item \code{"pit"}: Probability integral transform (PIT) values
-#'     evaluated at \code{q}. For continuous distributions, this is
-#'     identical to \code{"probability"}. For discrete distributions, a
-#'     randomized PIT is used to avoid point masses at the CDF jumps
+#'     evaluated at \code{q}. Where the CDF is continuous, this equals
+#'     \code{"probability"}. For discrete outcomes and point masses in
+#'     mixed distributions, the PIT is randomized within the CDF jump
 #'     (Czado et al., 2009). See Säilynoja et al. (2022) and
 #'     Tesso and Vehtari (2026) for using PIT values in predictive
 #'     model checking.
@@ -1338,19 +1338,25 @@ predict_continuous_helper <- function(i, prep, output, distribution, ntrys = 5,
   if (output == "quantile" && is.null(p)) {
     stop2("Argument 'p' must be specified when output = 'quantile'.")
   }
-  # for continuous distributions, probability and PIT are the same
-  if (output == "probability") {
-    output <- "pit"
-  }
-
   switch(output,
     "random" = {
       pp_random(n = prep$ndraws, distribution = distribution,
                 lb = lb, ub = ub, ntrys = ntrys, ...)
     },
+    "probability" =,
     "pit" = {
+      atoms <- if (output == "pit") {
+        switch(distribution,
+          "hurdle_gamma" =,
+          "hurdle_lognormal" =,
+          "zero_inflated_beta" =,
+          "zero_inflated_asym_laplace" = 0,
+          "zero_one_inflated_beta" =,
+          "xbeta" = c(0, 1)
+        )
+      }
       pp_cdf(q = q, distribution = distribution, lb = lb, ub = ub,
-             randomized = FALSE, ...)
+             randomized = FALSE, atoms = atoms, ...)
     },
     "density" = {
       pp_density(q = q, distribution = distribution, lb = lb, ub = ub, ...)
@@ -1412,15 +1418,17 @@ predict_discrete_helper <- function(i, prep, output, distribution, ntrys = 5,
 # @param distribution name of a distribution for which the functions
 # @param lb optional lower truncation bound
 # @param ub optional upper truncation bound
-# @param randomized logical indicating whether to use the randomized PIT
-# @param lower.tail logical; if TRUE (default) probabilities are P(X < x)
+# @param randomized logical indicating whether to randomize the PIT for
+#   integer responses
+# @param lower.tail logical; if TRUE (default) probabilities are P(X <= x)
 # otherwise, P(X > x)
 # @param log.p logical; if TRUE probabilities p are given as log(p)
+# @param atoms locations of point masses for randomized PIT in mixed distributions
 # @param ... additional arguments passed to the distribution functions
 # @return a vector of probability values
 # @noRd
 pp_cdf <- function(q, distribution, lb, ub, randomized, lower.tail = TRUE,
-                   log.p = FALSE, int_response = FALSE, ...) {
+                   log.p = FALSE, int_response = FALSE, atoms = NULL, ...) {
   randomized <- as_one_logical(randomized)
   lower.tail <- as_one_logical(lower.tail)
   log.p <- as_one_logical(log.p)
@@ -1457,6 +1465,19 @@ pp_cdf <- function(q, distribution, lb, ub, randomized, lower.tail = TRUE,
     out <- F_internal(q - 1) + v * (F_internal(q) - F_internal(q - 1))
   } else {
     out <- F_internal(q)
+    on_atom <- if (length(atoms)) {
+      q %in% atoms & q > (lb %||% -Inf) & q <= (ub %||% Inf)
+    }
+    if (any(on_atom)) {
+      mass <- pp_density(q = q, distribution = distribution, lb = lb,
+                         ub = ub, ...)
+      # Reuse one uniform value per observation across its posterior draws.
+      v <- numeric(length(q))
+      v[on_atom] <- runif(sum(on_atom))
+      idx <- which(rep_len(on_atom, length(out)))
+      left <- pmax(0, out[idx] - mass[idx])
+      out[idx] <- left + rep_len(v, length(out))[idx] * (out[idx] - left)
+    }
   }
   if (!lower.tail) out <- 1 - out
   if (log.p) out <- log(out)
