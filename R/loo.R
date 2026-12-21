@@ -349,7 +349,8 @@ psis.brmsfit <- function(log_ratios, newdata = NULL, resp = NULL,
 }
 
 # prepare arguments passed to the methods of the `loo` package
-prepare_loo_args <- function(x, newdata, resp, pointwise, ...) {
+prepare_loo_args <- function(x, newdata, resp, pointwise, ...,
+                             r_eff_override = NULL) {
   pointwise <- as_one_logical(pointwise)
   loo_args <- list(...)
   ll_args <- nlist(object = x, newdata, resp, pointwise, ...)
@@ -358,10 +359,12 @@ prepare_loo_args <- function(x, newdata, resp, pointwise, ...) {
     loo_args$draws <- attr(loo_args$x, "draws")
     loo_args$data <- attr(loo_args$x, "data")
   }
-  # compute pointwise relative efficiencies
-  r_eff_args <- loo_args
-  r_eff_args$fit <- x
-  loo_args$r_eff <- do_call(r_eff_log_lik, r_eff_args)
+  if (is.null(r_eff_override)) {
+    r_eff_args <- loo_args
+    r_eff_args$fit <- x
+    r_eff_override <- do_call(r_eff_log_lik, r_eff_args)
+  }
+  loo_args$r_eff <- r_eff_override
   loo_args
 }
 

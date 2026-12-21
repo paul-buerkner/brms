@@ -486,6 +486,35 @@ test_that("loo_subsample has reasonable outputs", {
   expect_output(print(loo2), "looic")
 })
 
+test_that("loo_subsample uses supplied relative efficiencies", {
+  skip_on_cran()
+
+  observations <- seq_len(30L)
+  log_lik_fun <- log_lik(fit2, pointwise = TRUE, add_point_estimate = TRUE)
+  default <- SW(loo_subsample(fit2, observations = observations))
+  automatic <- SW(loo_subsample(fit2, observations = observations, r_eff = NULL))
+  expect_identical(automatic$diagnostics, default$diagnostics)
+
+  local_mocked_bindings(
+    r_eff_log_lik = function(...) stop("Unexpected relative efficiency calculation"),
+    .package = "brms"
+  )
+  for (r_eff in list(1, seq(0.75, 1.25, length.out = nobs(fit2)))) {
+    expected <- SW(loo::loo_subsample(
+      log_lik_fun, data = attr(log_lik_fun, "data"),
+      draws = attr(log_lik_fun, "draws"), observations = observations,
+      r_eff = r_eff
+    ))
+    actual <- SW(loo_subsample(fit2, observations = observations, r_eff = r_eff))
+    expect_equal(actual$diagnostics, expected$diagnostics)
+  }
+
+  expect_error(
+    SW(loo_subsample(fit2, observations = observations, r_eff = c(0.8, 1.2))),
+    "one value per observation"
+  )
+})
+
 test_that("loo_R2 has reasonable outputs", {
   skip_on_cran()
 
