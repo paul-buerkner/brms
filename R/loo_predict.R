@@ -17,9 +17,8 @@
 #' @param psis_object An optional object returned by \code{\link[loo]{psis}}.
 #'   If \code{psis_object} is missing then \code{\link[loo]{psis}} is executed
 #'   internally, which may be time consuming for models fit to very large datasets.
-#'   It must come from the same posterior draws as the predictions, that is,
-#'   pass the same \code{draw_ids} to \code{\link[brms:loo.brmsfit]{loo}} and
-#'   to this function. Do not combine it with \code{ndraws}.
+#'   It must come from the same posterior draws as the predictions. Use the
+#'   same \code{draw_ids} here and in \code{\link[brms:loo.brmsfit]{loo}}.
 #' @param ndraws Positive integer indicating how many posterior draws should
 #'   be used. If \code{NULL} (the default) all draws are used. Ignored if
 #'   \code{draw_ids} is not \code{NULL}. The PSIS weights and the predictions
