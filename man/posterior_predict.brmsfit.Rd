@@ -78,9 +78,11 @@ for truncated discrete models only
 information.}
 
 \item{q}{Optional values at which to evaluate probabilities, PIT
-values, or densities. Only used if \code{output} is
-\code{"probability"}, \code{"pit"}, or \code{"density"}.
-Defaults to the observed responses. See Details.}
+values, or densities. Either a single value for all observations or
+one value per observation, in the row order of the data (or of
+\code{newdata}). Only used if \code{output} is \code{"probability"},
+\code{"pit"}, or \code{"density"}. Defaults to the observed
+responses. See Details.}
 
 \item{p}{Probabilities at which to evaluate quantiles. Only used
 and required if \code{output = "quantile"}.}
@@ -146,7 +148,8 @@ Besides random draws, related quantities such as CDF or PIT
   }
 
   If \code{q} is \code{NULL}, the observed response values are used.
-  Argument \code{p} must be supplied when
+  In multivariate models with more than one response, \code{q} must be
+  a single value. Argument \code{p} must be supplied when
   \code{output = "quantile"}. Not all response families support
   outputs other than \code{"random"} yet; requesting an unsupported
   combination raises an error.
