@@ -169,9 +169,9 @@ loo_predictive_interval.brmsfit <- function(object, prob = 0.9,
 
 # convenient wrapper around loo::E_loo
 E_loo_value <- function(x, psis_object, type = "mean", probs = 0.5) {
-  dim_psis <- as.integer(dim(psis_object))
-  dim_preds <- dim(x)[1:2]
-  if (!identical(dim_psis, dim_preds)) {
+  if (!is_equal(dim(psis_object), dim(x)[1:2])) {
+    dim_psis <- as.integer(dim(psis_object))
+    dim_preds <- dim(x)[1:2]
     stop2(
       "The PSIS weights have ", dim_psis[1], " draws and ", dim_psis[2],
       " observations, but the predictions have ", dim_preds[1], " draws and ",
