@@ -252,17 +252,14 @@ test_that("projpred methods can be run", suppressWarnings({
   fit_vs <- SM(as_brmsfit(vs, nterms = 2, ndraws = 100))
   expect_equal(fit_vs$projpred$predictor_terms, ranking(vs)$fulldata[1:2])
 
-  # latent projection, and the traditional projection after a latent search
+  # latent projection. Without the lost signal, the log likelihood of the
+  # result is that of projpred (the reference model keeps the option)
+  old_opts <- options(projpred.latent_lost = "none")
   vs_lat <- varsel(fit, latent = TRUE)
+  options(old_opts)
   prj_lat <- project(vs_lat, nterms = 2, ndraws = 100)
   fit_lat <- SM(as_brmsfit(prj_lat))
   check_projection(fit_lat, prj_lat)
-  fit_tr <- SM(as_brmsfit(vs_lat, nterms = 2, ndraws = 100, latent = FALSE,
-                          seed = 3))
-  terms_lat <- ranking(vs_lat)$fulldata[1:2]
-  expect_equal(fit_tr$projpred$predictor_terms, terms_lat)
-  prj_tr <- project(fit, predictor_terms = terms_lat, ndraws = 100, seed = 3)
-  check_projection(fit_tr, prj_tr)
 
   # perform variable selection with cross-validation
   # takes very long and hence commented out
@@ -486,6 +483,39 @@ test_that("projpred latent projection supports zero-inflated and hurdle counts",
     out <- check_latent_oscale(fit, cens = cens[[fam]], info = fam)
     expect_false(is.null(latent_oscale_funs_of(fit)), info = fam)
     expect_true(all(out$ppd == round(out$ppd)), info = fam)
+  }
+}))
+
+test_that("as_brmsfit() converts latent projections of zi and hurdle counts",
+          suppressWarnings({
+  set.seed(1234)
+  dat <- sim_latent_data()
+  N <- nrow(dat)
+  dat$y_zip <- ifelse(runif(N) < 0.2, 0, rpois(N, exp(1 + dat$eta)))
+  dat$y_hnb <- ifelse(runif(N) < 0.2, 0,
+                      1 + rnbinom(N, size = 2, mu = exp(1 + dat$eta)))
+  fits <- list(
+    zero_inflated_poisson = brm(y_zip ~ x1 + x2 + x3, data = dat,
+                                family = zero_inflated_poisson(),
+                                refresh = 0),
+    hurdle_negbinomial = brm(y_hnb ~ x1 + x2 + x3, data = dat,
+                             family = hurdle_negbinomial(), refresh = 0)
+  )
+  for (fam in names(fits)) {
+    # without the lost signal, the predictions and the log likelihood of the
+    # result are those of projpred (the reference model keeps the option)
+    old_opts <- options(projpred.latent_lost = "none")
+    prj <- projpred::project(fits[[fam]], latent = TRUE,
+                             predictor_terms = "x1", ndraws = 40)
+    options(old_opts)
+    fit_prj <- SM(as_brmsfit(prj))
+    check_projection(fit_prj, prj)
+    # with the lost signal, the submodel does not include it
+    prj_lost <- projpred::project(fits[[fam]], latent = TRUE,
+                                  predictor_terms = "x1", ndraws = 40)
+    expect_message(fit_lost <- as_brmsfit(prj_lost, loo = FALSE),
+                   "does not include the signal", fixed = TRUE)
+    expect_equal(family(fit_lost)$family, fam)
   }
 }))
 

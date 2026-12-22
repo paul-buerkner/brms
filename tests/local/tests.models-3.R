@@ -153,11 +153,15 @@ test_that("Argument `incl_thres` works correctly for non-grouped thresholds",
   check_projection(fit_prj, prj)
   expect_true("sd_subject__Intercept" %in% variables(fit_prj))
 
-  # latent projection: thresholds from the reference draws
+  # latent projection: thresholds from the reference draws. Without the lost
+  # signal, the predictions and the log likelihood of the result are those
+  # of projpred (the reference model keeps the option)
+  old_opts <- options(projpred.latent_lost = "none")
   prj_lat <- projpred::project(
     fit, latent = TRUE, predictor_terms = c("treat", "(1 | subject)"),
     ndraws = 20
   )
+  options(old_opts)
   fit_lat <- SM(as_brmsfit(prj_lat))
   check_projection(fit_lat, prj_lat)
   expect_true(all(c("b_Intercept[1]", "sd_subject__Intercept") %in%

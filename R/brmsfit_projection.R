@@ -28,12 +28,6 @@
 #'   the memory use grow with the number of draws: each draw is one submodel
 #'   fit. For multilevel or additive submodels and many observations, a
 #'   smaller value (for example 400) is faster.
-#' @param latent For the \code{vsel} method, \code{NULL} or a logical value.
-#'   If \code{NULL} (the default), the projection onto the submodel uses the
-#'   projection approach of the search in \code{x}. If \code{TRUE}, it uses
-#'   the latent projection; if \code{FALSE}, the traditional (or, for
-#'   \code{categorical} and \code{cumulative}, the augmented-data)
-#'   projection. See section Details.
 #' @param ... For the \code{vsel} method, further arguments passed to
 #'   \code{\link[projpred:project]{projpred::project}}. If they include
 #'   \code{predictor_terms}, these terms replace \code{nterms};
@@ -56,78 +50,26 @@
 #'   \bold{Stored cross-validation results}
 #'
 #'   With \code{loo = TRUE}, the result stores the LOO without validated
-#'   search: a LOO of the submodel, computed with the importance ratios of
-#'   the reference model. It does not include the selection of the predictor
-#'   terms. If \code{x} has no validated elpd from \code{cv_varsel} with
-#'   \code{validate_search = TRUE}, this LOO is the \code{"loo"} criterion.
-#'   \code{print()} of this LOO starts with a header. The header says that
-#'   the elpd does not include the selection of the predictor terms, and
-#'   gives the reason if it is known.
-#'
+#'   search as the \code{"loo"} criterion: a LOO of the submodel, computed
+#'   with the importance ratios of the reference model. It does not include
+#'   the selection of the predictor terms, and \code{print()} of it says so.
 #'   \code{\link[projpred:cv_varsel]{cv_varsel}} with
 #'   \code{validate_search = TRUE} computes an elpd that includes the
-#'   selection of the predictor terms. This validated elpd does not include
-#'   the choice of \code{nterms}. For the latent projection, it is the elpd
-#'   on the response scale. If \code{x} has the validated elpd,
-#'   \code{as_brmsfit} stores it for the submodel size:
-#'   \itemize{
-#'   \item LOO-CV with all observations: as the \code{"loo"} criterion.
-#'   \item LOO-CV with \code{nloo} below the number of observations: as the
-#'   \code{"loo_subsample"} criterion.
-#'   \item K-fold CV: as the \code{"kfold"} criterion.
-#'   }
-#'   In the last two cases, the result has no \code{"loo"} criterion, as a
-#'   \code{brmsfit} after \code{add_criterion} with only the
-#'   \code{"loo_subsample"} or \code{"kfold"} criterion. Then
-#'   \code{loo_compare} with \code{criterion = "loo"} stops with an error.
-#'   \code{loo_subsample(fit_ref, fit)} compares the validated elpd with a
-#'   reference model fit \code{fit_ref} that has a \code{"loo_subsample"}
-#'   criterion of the same observations (from \code{add_criterion} with
-#'   \code{observations} set to the stored criterion of \code{fit}).
-#'   \code{kfold(fit_ref, fit)} needs a \code{"kfold"} criterion of
-#'   \code{fit_ref} with the folds of \code{fit} (\code{add_criterion} with
-#'   \code{folds = attr(fit$criteria$kfold, "folds")}); otherwise it refits
-#'   \code{fit_ref} with other folds. After \code{add_criterion} with
-#'   \code{"loo"}, \code{loo_compare} uses the LOO without validated search.
-#'   If \code{as_brmsfit} finds that it cannot use the validated elpd for
-#'   the submodel, it stores only the LOO without validated search and names
-#'   the reason in a message.
-#'
-#'   \code{\link[projpred:submodel_cv]{projpred::submodel_cv}} gives the
-#'   validated elpd and the in-sample lpd in its \code{p_loo} (or
-#'   \code{p_kfold}). For LOO-CV, the print of the stored validated elpd also
-#'   shows the search overfit (the elpd without validated search minus the
-#'   validated elpd), and for a subsample the subsampling SE.
-#'
-#'   \code{as_brmsfit} cannot check two conditions of the validated elpd.
-#'   \code{cv_varsel} must run with the option
-#'   \code{projpred.mlvl_pred_new = FALSE} (the default). With a custom
-#'   \code{cvrefbuilder}, the reference models of the folds must use the
-#'   same response-scale functions.
+#'   selection. \code{summary} of the \code{vsel} object gives it;
+#'   \code{as_brmsfit} does not store it.
 #'
 #'   \bold{Methods}
 #'
-#'   \code{loo} returns the stored \code{"loo"} criterion. If there is no
-#'   \code{"loo"} criterion, \code{loo} returns the LOO without validated
-#'   search and gives a message that names the validated criterion.
-#'   \code{loo(fit, validated = FALSE)} returns the LOO without validated
-#'   search, with its Pareto k warnings and without a message.
-#'   \code{model_weights} with \code{weights = "loo"} and
-#'   \code{add_criterion} with \code{"loo"} use the result of \code{loo}.
-#'   \code{loo_subsample} and \code{kfold} return the stored
-#'   \code{"loo_subsample"} and \code{"kfold"} criteria. They cannot compute
-#'   new results, so they stop with an error if the criterion is not stored
-#'   (\code{kfold} also if it gets arguments such as \code{K} or
-#'   \code{folds}).
-#'   \code{loo_predict}, \code{loo_epred}, \code{loo_linpred} and the LOO-PIT
-#'   use the importance ratios of the LOO without validated search, also
-#'   when the \code{"loo"} criterion is the validated elpd. The following
-#'   functions stop with an error, also when the \code{brmsfit_projection}
-#'   is a further model in the call: \code{update}, \code{waic},
-#'   \code{psis}, \code{reloo}, \code{loo_moment_match}, \code{loo_R2},
-#'   \code{loo_model_weights}, \code{bridge_sampler}, \code{post_prob},
-#'   \code{bayes_factor}, and \code{model_weights} with other
-#'   \code{weights}.
+#'   \code{loo} returns the stored LOO. \code{loo_predict},
+#'   \code{loo_epred}, \code{loo_linpred} and the LOO-PIT use its importance
+#'   ratios, and \code{model_weights} with \code{weights = "loo"} uses its
+#'   elpd. The following functions stop with an error, also when the
+#'   \code{brmsfit_projection} is a further model in the call:
+#'   \code{update}, \code{waic}, \code{psis}, \code{kfold},
+#'   \code{loo_subsample}, \code{reloo}, \code{loo_moment_match},
+#'   \code{loo_R2}, \code{loo_model_weights}, \code{bridge_sampler},
+#'   \code{post_prob}, \code{bayes_factor}, and \code{model_weights} with
+#'   other \code{weights}.
 #'
 #'   \bold{Supported models}
 #'
@@ -142,19 +84,23 @@
 #'   \item Families \code{gaussian}, \code{bernoulli}, \code{binomial},
 #'   \code{poisson}, \code{cumulative}, \code{negbinomial}, \code{weibull},
 #'   \code{lognormal}, \code{cox}, \code{beta_binomial},
-#'   \code{zero_inflated_binomial} and \code{zero_inflated_beta_binomial},
-#'   with the latent projection.
+#'   \code{zero_inflated_binomial}, \code{zero_inflated_beta_binomial},
+#'   \code{zero_inflated_poisson}, \code{zero_inflated_negbinomial},
+#'   \code{hurdle_poisson} and \code{hurdle_negbinomial}, with the latent
+#'   projection.
 #'   \item Addition terms \code{trials} and \code{weights}.
 #'   \item Addition terms \code{cens}, \code{trunc} and \code{bhaz} (without
 #'   argument \code{gr}), with the latent projection only.
 #'   \item Smooth terms \code{s} and \code{t2}.
 #'   \item Monotonic terms \code{mo}, also in interactions, except terms
-#'   with more than one \code{mo} call and the augmented-data projection.
+#'   with more than one \code{mo} call, terms of a variable with two levels
+#'   and the augmented-data projection.
 #'   For the projected coefficients \eqn{\beta_1, \ldots, \beta_D} of a
 #'   term, \code{bsp} is \eqn{\sum_k \beta_k / D} and \code{simo} is
 #'   \eqn{\beta / \sum_k \beta_k}, as
 #'   \code{\link[projpred:mo_effects]{projpred::mo_effects}} gives them. If
-#'   all coefficients are 0, \code{simo} is \eqn{1 / D}. If \pkg{projpred}
+#'   the coefficients sum to 0 in a draw, \code{as_brmsfit} stops with an
+#'   error. If \pkg{projpred}
 #'   projects without the monotonicity constraint (for example with
 #'   \code{options(projpred.mo_monotone = FALSE)}), \code{simo} can be
 #'   outside the simplex; the predictions are still those of the
@@ -182,47 +128,19 @@
 #'   \code{shape}, \code{phi} and \code{zi}) are those of the reference
 #'   draw, or their fixed values.
 #'   \item \code{cox}: the coefficients \code{sbhaz} of the baseline hazard
-#'   are those of the reference draw, with the basis of the reference model
-#'   (with a lost signal, see below).
+#'   are those of the reference draw, with the basis of the reference model.
 #'   \item \code{cumulative}: each threshold is the threshold of the
 #'   reference draw minus the projected intercept.
 #'   }
 #'
-#'   If the projection has the element \code{lost_sd}, \pkg{projpred}
-#'   integrates the response-scale results of a submodel over the signal of
-#'   the reference model that the submodel does not predict (the lost
-#'   signal). \code{as_brmsfit} then changes the draws with the result of
-#'   \code{\link[projpred:latent_lost_approx]{projpred::latent_lost_approx}},
-#'   so that the predictive distribution of the submodel approximates the
-#'   integrated one. The linear predictor \eqn{\eta} (without offsets) of
-#'   each draw becomes \eqn{a + b \eta}: the intercept \eqn{\alpha} becomes
-#'   \eqn{a + b \alpha}, and the other coefficients, the group-level effects
-#'   and SDs and the smooth-term parameters are multiplied by \eqn{b}. For
-#'   \code{cumulative}, each threshold \eqn{\theta} becomes
-#'   \eqn{a + b \theta}. \code{poisson} becomes \code{negbinomial},
-#'   \code{binomial} becomes \code{beta_binomial}, and
-#'   \code{zero_inflated_binomial} becomes
-#'   \code{zero_inflated_beta_binomial}, with a message. The \code{shape} or
-#'   \code{phi} of each draw also holds the variance that the lost signal
-#'   adds (for the zero-inflated families without the zero-inflation). For
-#'   \code{weibull}, \code{shape} changes; for \code{cox}, \code{sbhaz}
-#'   changes. The values come from the data of the reference model, and the
-#'   predictions for new data use the same values. \code{as_brmsfit} gives a
-#'   message and keeps the submodel without the lost signal for
-#'   \code{weibull} and \code{cox} with links other than \code{log}, for
-#'   \code{binomial} with the log link, and for models with the addition term
-#'   \code{trunc}. The stored validated elpd and the in-sample lpd in its
-#'   \code{p_loo} (or \code{p_kfold}) come from \pkg{projpred}. Other
-#'   results, for example \code{log_lik} and the LOO without validated
-#'   search, use the approximation.
-#'
-#'   If \code{latent} of the \code{vsel} method differs from the projection
-#'   approach of the search, \code{as_brmsfit} makes a new reference model
-#'   with \code{get_refmodel} and projects from it onto the first
-#'   \code{nterms} terms of the predictor ranking (argument \code{refmodel}
-#'   of \code{\link[projpred:project]{projpred::project}}). The result then
-#'   stores only the LOO without validated search, because the validated elpd
-#'   of \code{x} belongs to the other projection approach.
+#'   \pkg{projpred} integrates the response-scale results of a submodel over
+#'   the signal of the reference model that the submodel does not predict
+#'   (the lost signal, see argument \code{latent_lost} of
+#'   \code{\link[projpred:extend_family]{projpred::extend_family}}). The
+#'   submodel does not include the lost signal, except in the \code{sigma} of
+#'   \code{gaussian} and \code{lognormal}. \code{as_brmsfit} then gives a
+#'   message, because the log likelihood and the predictions of the submodel
+#'   differ from those of \pkg{projpred}.
 #'
 #' @return An object of class \code{c("brmsfit_projection", "brmsfit")}, or,
 #'   for the submodel with all terms of the reference model (see Details),
@@ -249,15 +167,15 @@ as_brmsfit <- function(x, ...) {
 #' @rdname as_brmsfit
 #' @export
 as_brmsfit.projection <- function(x, loo = TRUE, ...) {
-  require_package("projpred", version = "3.1.0.9000")
+  require_package("projpred", version = "3.1.0")
   projection_to_brmsfit(x, loo = as_one_logical(loo))
 }
 
 #' @rdname as_brmsfit
 #' @export
 as_brmsfit.vsel <- function(x, nterms = NULL, ndraws = NULL, loo = TRUE,
-                            latent = NULL, ...) {
-  require_package("projpred", version = "3.1.0.9000")
+                            ...) {
+  require_package("projpred", version = "3.1.0")
   loo <- as_one_logical(loo)
   dots <- list(...)
   if (!is.null(dots[["nclusters"]])) {
@@ -267,46 +185,36 @@ as_brmsfit.vsel <- function(x, nterms = NULL, ndraws = NULL, loo = TRUE,
     stop2("'refit_prj = FALSE' is not supported (it reuses the clustered ",
           "draws of the search).")
   }
-  latent_search <- isTRUE(x$refmodel$family$for_latent)
-  latent <- if (is.null(latent)) latent_search else as_one_logical(latent)
-  if (latent == latent_search) {
-    if (is.brmsfit(x$refmodel$fit)) {
-      check_projection_ad(formula(x$refmodel$fit), latent)
-    }
-    if (isTRUE(x$full_ref) && is.null(dots[["predictor_terms"]])) {
-      # projpred gives the results of the reference model for the submodel
-      # with all terms of the reference model (projpred::project() would
-      # return thinned reference model draws for it)
-      check_projection_ref_fit(x$refmodel$fit)
-      if (is.null(nterms)) {
-        nterms <- projection_suggest_size(x, warnings = FALSE)
-      }
-      if (length(nterms) == 1L &&
-          isTRUE(nterms == length(x$predictor_ranking))) {
-        return(full_ref_fit(x$refmodel$fit, add_loo = loo))
-      }
-    }
-    # check before the projection, because the projection is slow
-    if (length(nterms) > 1L && is.null(dots[["predictor_terms"]])) {
-      stop2("Use a single value of 'nterms'.")
-    }
-    # all draws of the reference model by default
-    ndraws <- ndraws %||% length(x$refmodel$wdraws_ref)
-    prj <- projpred::project(x, nterms = nterms, ndraws = ndraws, ...)
-    return(projection_to_brmsfit(prj, loo = loo, vsel = x))
-  }
-  prj <- project_other_approach(x, latent, nterms = nterms, ndraws = ndraws,
-                                ...)
-  out <- projection_to_brmsfit(prj, loo = loo)
-  if (loo) {
-    family_name <- family(x$refmodel$fit)$family
-    reason <- paste0(
-      "the search used the ", projection_approach(!latent, family_name),
-      " projection, but the submodel uses the ",
-      projection_approach(latent, family_name), " projection"
+  if (is.brmsfit(x$refmodel$fit)) {
+    check_projection_ad(
+      formula(x$refmodel$fit), isTRUE(x$refmodel$family$for_latent)
     )
-    message_no_validated_search(reason)
-    attr(out$criteria$loo, "no_validated_search_reason") <- reason
+  }
+  if (isTRUE(x$full_ref) && is.null(dots[["predictor_terms"]])) {
+    # projpred gives the results of the reference model for the submodel
+    # with all terms of the reference model (projpred::project() would
+    # return thinned reference model draws for it)
+    check_projection_ref_fit(x$refmodel$fit)
+    if (is.null(nterms)) {
+      nterms <- projection_suggest_size(x, warnings = FALSE)
+    }
+    if (length(nterms) == 1L &&
+        isTRUE(nterms == length(x$predictor_ranking))) {
+      return(full_ref_fit(x$refmodel$fit, add_loo = loo))
+    }
+  }
+  # check before the projection, because the projection is slow
+  if (length(nterms) > 1L && is.null(dots[["predictor_terms"]])) {
+    stop2("Use a single value of 'nterms'.")
+  }
+  # all draws of the reference model by default
+  ndraws <- ndraws %||% length(x$refmodel$wdraws_ref)
+  prj <- projpred::project(x, nterms = nterms, ndraws = ndraws, ...)
+  out <- projection_to_brmsfit(prj, loo = loo)
+  if (loo && isTRUE(x$validate_search)) {
+    message("The stored LOO does not include the selection of the predictor ",
+            "terms. summary() of the cv_varsel() results gives the validated ",
+            "elpd.")
   }
   out
 }
@@ -352,20 +260,13 @@ check_projection_ad <- function(x, latent) {
 # with the projection approach
 # @param family the family of the reference model fit
 # @param latent is the projection the latent projection?
-# @param hint_latent name 'latent = TRUE' in the error if as_brmsfit()
-#   supports the family only with the latent projection?
-check_projection_family <- function(family, latent, hint_latent = FALSE) {
+check_projection_family <- function(family, latent) {
   if (latent) {
     families <- projection_families_latent()
   } else {
     families <- projection_families()
   }
   if (!family$family %in% families) {
-    if (hint_latent && !latent &&
-        family$family %in% projection_families_latent()) {
-      stop2("For family '", family$family, "', as_brmsfit() supports only ",
-            "the latent projection; use 'latent = TRUE'.")
-    }
     stop2("Family '", family$family, "' is not supported",
           str_if(latent, " with the latent projection"), ".")
   }
@@ -395,49 +296,6 @@ full_ref_fit <- function(fit, add_loo = TRUE) {
   fit
 }
 
-# NULL if the validated elpd of 'vsel' can be used for a model with trunc(),
-# otherwise the reason for the LOO without validated search: the
-# response-scale log likelihood uses the truncation only if it has the
-# attribute 'trunc_bounds' (the brms functions set it)
-# @param bterms the brmsterms() output of the formula of the reference model
-#   or NULL
-trunc_validated_reason <- function(vsel, bterms = NULL) {
-  bterms <- bterms %||% brmsterms(formula(vsel$refmodel$fit))
-  if (!is.formula(bterms$adforms$trunc)) {
-    return(NULL)
-  }
-  ll_fun <- vsel$refmodel$family$latent_ll_oscale
-  if (is.null(attr(ll_fun, "trunc_bounds"))) {
-    return(paste0("the response-scale log likelihood does not show that it ",
-                  "uses the truncation (no attribute 'trunc_bounds')"))
-  }
-  NULL
-}
-
-# NULL if the validated elpd of 'vsel' can be used for a model with cens(),
-# otherwise the reason for the LOO without validated search: projpred's
-# response-scale log likelihood uses the censoring only if it has the
-# attribute 'cens_var', and the brms functions skip interval censoring
-# @param bterms the brmsterms() output of the formula of the reference model
-#   or NULL
-cens_validated_reason <- function(vsel, bterms = NULL) {
-  fit <- vsel$refmodel$fit
-  bterms <- bterms %||% brmsterms(formula(fit))
-  if (!is.formula(bterms$adforms$cens)) {
-    return(NULL)
-  }
-  ll_fun <- vsel$refmodel$family$latent_ll_oscale
-  if (is.null(attr(ll_fun, "cens_var"))) {
-    return(paste0("the response-scale log likelihood of projpred ignores ",
-                  "the censoring"))
-  }
-  if (any(standata(fit)$cens == 2)) {
-    return(paste0("the response-scale log likelihood of projpred does not ",
-                  "support interval censoring"))
-  }
-  NULL
-}
-
 # name of the projection approach of projpred
 projection_approach <- function(latent, family_name) {
   if (latent) {
@@ -449,33 +307,10 @@ projection_approach <- function(latent, family_name) {
   }
 }
 
-# projection of the brms reference model of 'vsel' with the other approach
-# (latent or not) than the search of 'vsel', onto the first 'nterms' terms of
-# the predictor ranking of 'vsel'
-# @param latent use the latent projection?
-# @param nterms number of terms or NULL for projpred::suggest_size()
-# @param ... arguments of projpred::project(), possibly 'predictor_terms'
-project_other_approach <- function(vsel, latent, nterms, ndraws, ...) {
-  fit <- vsel$refmodel$fit
-  check_projection_ref_fit(fit)
-  # check before the projection, because the projection is slow
-  if (length(nterms) > 1L && is.null(list(...)[["predictor_terms"]])) {
-    stop2("Use a single value of 'nterms'.")
-  }
-  check_projection_family(family(fit), latent, hint_latent = TRUE)
-  check_projection_ad(formula(fit), latent)
-  refm <- projpred::get_refmodel(fit, latent = latent)
-  # all draws of the reference model by default
-  ndraws <- ndraws %||% ndraws(fit)
-  projpred::project(vsel, nterms = nterms, ndraws = ndraws, refmodel = refm,
-                    ...)
-}
-
 # convert a projection into a brmsfit_projection
 # @param prj a projpred projection object
 # @param loo store a LOO object?
-# @param vsel the vsel object of the projection or NULL
-projection_to_brmsfit <- function(prj, loo = TRUE, vsel = NULL) {
+projection_to_brmsfit <- function(prj, loo = TRUE) {
   refm <- prj$refmodel
   fit <- refm$fit
   check_projection_ref_fit(fit)
@@ -497,24 +332,17 @@ projection_to_brmsfit <- function(prj, loo = TRUE, vsel = NULL) {
   pred_terms <- prj$predictor_terms
   fml_sub <- projection_formula(prj, bform$formula, family$family)
   ch <- projection_chains(prj, fit)
-  # does the submodel hold the lost signal of the latent projection (see
-  # projection_lost_draws())?
-  lost_sd <- prj$lost_sd[ch$keep]
-  lost_signal <- latent && any(is.finite(lost_sd) & lost_sd > 0)
-  family_sub <- family
-  if (lost_signal) {
-    lost_bad <- lost_signal_unsupported(
-      family, trunc = is.formula(bterms$adforms$trunc)
-    )
-    if (is.null(lost_bad)) {
-      family_sub <- lost_signal_family(family)
-    } else {
-      message_lost_signal(lost_bad)
-      lost_signal <- FALSE
-    }
+  # projpred's response-scale results include the lost signal. The projected
+  # 'sigma' of the families with a dpar for the latent SD holds it
+  if (latent && any(prj$lost_sd[ch$keep] > 0, na.rm = TRUE) &&
+      is.null(latent_dis_dpar(family$family, family$link))) {
+    message("The submodel does not include the signal of the reference ",
+            "model that it does not predict (the lost signal of the latent ",
+            "projection). Its log likelihood and predictions differ from ",
+            "those of projpred.")
   }
   fit_sub <- brm(
-    fml_sub, data = fit$data, family = family_sub, data2 = fit$data2,
+    fml_sub, data = fit$data, family = family, data2 = fit$data2,
     empty = TRUE, silent = 2, refresh = 0
   )
   # the name of the data of the reference model, not 'fit$data'
@@ -527,26 +355,19 @@ projection_to_brmsfit <- function(prj, loo = TRUE, vsel = NULL) {
     fit_sub$basis$bhaz$basis_matrix <- fit$basis$bhaz$basis_matrix %||%
       standata(fit)$Zbhaz
   }
-  dr <- projection_draws(fit_sub, prj, lost_signal, ch, bterms, family)
-  fit_sub$fit <- stanfit_from_draws(dr$draws, chain = ch$chain)
+  draws <- projection_draws(fit_sub, prj, ch, bterms, family)
+  fit_sub$fit <- stanfit_from_draws(draws, chain = ch$chain)
   fit_sub$algorithm <- "fixed_param"
   fit_sub$projpred <- list(
     approach = projection_approach(latent, family$family),
     predictor_terms = pred_terms,
     draw_ids_prj = ch$keep, draw_ids_ref = ch$ref_ids
   )
-  if (!is.null(dr$lost)) {
-    # the family of the reference model and, per draw, the SD of the lost
-    # signal and the change a + b * eta of the linear predictor (cox: the
-    # lost signal also changes 'sbhaz')
-    fit_sub$projpred$family_ref <- family
-    fit_sub$projpred$lost_signal <- list(
-      sd = dr$lost$sd, a = dr$lost$a, b = dr$lost$b
-    )
-  }
   class(fit_sub) <- c("brmsfit_projection", class(fit_sub))
   if (loo) {
-    fit_sub <- projection_add_loo(fit_sub, prj, vsel, ch, bterms)
+    fit_sub$criteria$loo <- as_projpred_loo_fixed_terms(
+      projection_loo(fit_sub, fit, ch$ref_ids, ch$chain), length(pred_terms)
+    )
   }
   fit_sub
 }
@@ -610,42 +431,22 @@ check_projection_supported <- function(prj, bterms, family) {
 # draws of the brms submodel from the projected draws
 # @param fit_sub the empty submodel fit
 # @param prj a projpred projection object
-# @param lost_signal does the submodel hold the lost signal of the latent
-#   projection?
 # @param ch output of projection_chains()
 # @param bterms the brmsterms() output of the formula of the reference model
 #   fit
 # @param family the family of the reference model fit
-# @return a list with the matrix 'draws' (the columns are the parameters of
-#   'fit_sub') and the output 'lost' of projection_lost_draws() (NULL if the
-#   submodel does not hold a lost signal)
-projection_draws <- function(fit_sub, prj, lost_signal, ch, bterms, family) {
+# @return a matrix; the columns are the parameters of 'fit_sub'
+projection_draws <- function(fit_sub, prj, ch, bterms, family) {
   fit <- prj$refmodel$fit
-  family_sub <- family(fit_sub)
   bterms_sub <- brmsterms(formula(fit_sub))
   sdata <- standata(fit_sub)
   draws <- as.matrix(prj, nm_scheme = "brms")[ch$keep, , drop = FALSE]
   draws <- projection_mo_draws(draws, prj, ch$keep, fit_sub,
                                bterms = bterms_sub)
-  colnames(draws) <- rename_projection_b(colnames(draws))
-  lost <- NULL
+  colnames(draws) <- rename_projection_pars(colnames(draws))
   if (isTRUE(prj$refmodel$family$for_latent)) {
     draws <- projection_latent_draws(draws, fit, bterms, family,
                                      ch$ref_ids)
-    if (lost_signal) {
-      lost <- projection_lost_draws(draws, prj, fit_sub, ch, sdata = sdata,
-                                    family = family, family_sub = family_sub)
-    }
-    if (!is.null(lost)) {
-      draws <- lost$draws
-      if (family_sub$family != family$family) {
-        dp <- if (family_sub$family == "negbinomial") "shape" else "phi"
-        message("The submodel has family '", family_sub$family, "' instead ",
-                "of '", family$family, "': its '", dp, "' holds the signal ",
-                "of the reference model that the submodel does not predict ",
-                "(the lost signal of the latent projection).")
-      }
-    }
   } else if (family$family == "negbinomial") {
     # as.matrix() of the projection does not have the projected shape
     shape <- prj$dis[ch$keep]
@@ -658,174 +459,32 @@ projection_draws <- function(fit_sub, prj, lost_signal, ch, bterms, family) {
   is_cor <- grepl("^cor_", colnames(draws))
   draws[, is_cor] <- pmin(pmax(draws[, is_cor], -1), 1)
   expected <- projection_par_names(fit_sub, sdata = sdata, bterms = bterms_sub,
-                                   family = family_sub)
+                                   family = family)
   projection_check_sm_draws(colnames(draws), expected)
   missing_nms <- setdiff(expected, colnames(draws))
   unused_nms <- setdiff(colnames(draws), expected)
   if (length(missing_nms) || length(unused_nms)) {
     stop_draws_mismatch(missing_nms, unused_nms)
   }
-  list(draws = draws[, expected, drop = FALSE], lost = lost)
-}
-
-# add the LOO criteria of a projection to its submodel fit
-# @param fit_sub the submodel fit with the projected draws
-# @param prj a projpred projection object
-# @param vsel the vsel object of the projection or NULL
-# @param ch output of projection_chains()
-# @param bterms the brmsterms() output of the formula of the reference model
-#   fit
-# @return 'fit_sub' with the criteria
-projection_add_loo <- function(fit_sub, prj, vsel, ch, bterms) {
-  fit <- prj$refmodel$fit
-  pred_terms <- prj$predictor_terms
-  # keep the Pareto k warnings of the LOO without validated search, and
-  # give them only if the 'loo' criterion is this LOO
-  warns <- list()
-  loo_is <- withCallingHandlers(
-    projection_loo(fit_sub, fit, ch$ref_ids, ch$chain),
-    warning = function(w) {
-      if (grepl("Pareto k", conditionMessage(w), fixed = TRUE)) {
-        warns[[length(warns) + 1L]] <<- w
-        invokeRestart("muffleWarning")
-      }
-    }
-  )
-  fit_sub$criteria$loo <- loo_is
-  # the reason why the 'loo' criterion is the LOO without validated search
-  reason <- NULL
-  val <- NULL
-  if (!is.null(vsel)) {
-    reason <- cens_validated_reason(vsel, bterms) %||%
-      trunc_validated_reason(vsel, bterms)
-  }
-  if (!is.null(vsel) && is.null(reason)) {
-    val <- projection_loo_validated(prj, vsel, loo_is, ch$keep)
-    if (is.character(val)) {
-      reason <- val
-      val <- NULL
-    }
-  }
-  if (!is.null(reason)) {
-    message_no_validated_search(reason)
-  }
-  if (!is.null(val)) {
-    fit_sub$criteria[[val$criterion]] <- val$cv
-    # loo(validated = FALSE), and loo() without a 'loo' criterion, give
-    # the LOO without validated search with these Pareto k warnings
-    fit_sub$projpred$loo <- as_projpred_loo_fixed_terms(
-      loo_is, length(pred_terms)
-    )
-    fit_sub$projpred$loo_warnings <- ulapply(warns, conditionMessage)
-    if (val$criterion == "loo") {
-      if (!is.null(loo_is$psis_object)) {
-        # the 'loo' criterion holds the same importance-sampling object
-        fit_sub$projpred$loo["psis_object"] <- list(NULL)
-      }
-    } else {
-      # as a brmsfit after add_criterion() with only this criterion, the
-      # result has no 'loo' criterion, so that loo_compare() does not use
-      # the LOO without validated search. loo() returns that LOO with a
-      # message
-      fit_sub$criteria$loo <- NULL
-      cmp <- if (val$criterion == "kfold") {
-        "loo_compare(..., criterion = \"kfold\")"
-      } else {
-        paste0("loo_subsample(fit_ref, fit), where fit_ref has a ",
-               "'loo_subsample' criterion of the same observations")
-      }
-      message("The validated elpd is the '", val$criterion,
-              "' criterion; ", val$criterion, "() returns it. Compare ",
-              "it with ", cmp, ". The result has no 'loo' criterion.")
-    }
-  } else {
-    fit_sub$criteria$loo <- as_projpred_loo_fixed_terms(
-      loo_is, length(pred_terms), reason = reason
-    )
-    for (w in warns) {
-      warning(w)
-    }
-  }
-  fit_sub
-}
-
-# message that the stored LOO is the LOO without validated search
-message_no_validated_search <- function(reason) {
-  message("The stored LOO does not include the selection of the predictor ",
-          "terms (", reason, ").")
+  draws[, expected, drop = FALSE]
 }
 
 # the LOO without validated search with the projpred header in print()
-# @param reason why the 'loo' criterion is not the validated elpd, or NULL
-as_projpred_loo_fixed_terms <- function(x, nterms, reason = NULL) {
+as_projpred_loo_fixed_terms <- function(x, nterms) {
   attr(x, "nterms") <- nterms
-  attr(x, "no_validated_search_reason") <- reason
   class(x) <- c("projpred_loo_fixed_terms", class(x))
   x
-}
-
-# the validated elpd of the submodel from projpred::submodel_cv(), with the
-# importance-sampling object, the response hash and the MCSE of the LOO
-# without validated search ('p_loo' uses the in-sample lpd of projpred of the
-# kept projected draws, which equals the lpd of the brms submodel when the
-# projection has no lost signal)
-# @param loo_is the LOO object without validated search
-# @param keep the kept projected draws (see projection_chains())
-# @return a list with elements 'criterion' ("loo", "loo_subsample" or
-#   "kfold") and 'cv', or the reason as a character string if 'vsel' has no
-#   usable validated elpd for the submodel
-projection_loo_validated <- function(prj, vsel, loo_is, keep) {
-  res <- projpred::submodel_cv(
-    vsel, prj = prj, mcse = loo_is$pointwise[, "mcse_elpd_loo"],
-    draw_ids = keep
-  )
-  if (!is.null(res$reason)) {
-    return(res$reason)
-  }
-  cv <- res$cv
-  attr(cv, "yhash") <- attr(loo_is, "yhash")
-  if (res$criterion == "loo") {
-    # loo_predict() and the LOO-PIT use the importance ratios of the LOO
-    # without validated search
-    cv["psis_object"] <- list(loo_is$psis_object)
-  }
-  if (res$criterion == "kfold") {
-    message_kfold_folds(attr(cv, "folds"), prj$refmodel$fit)
-  }
-  list(criterion = res$criterion, cv = cv)
-}
-
-# message if a kfold() result of the reference model fit 'fit_ref' can have
-# other folds than the validated K-fold elpd with the folds 'folds' (NULL if
-# projpred::cv_varsel() made its own folds)
-message_kfold_folds <- function(folds, fit_ref) {
-  folds_ref <- attr(fit_ref$criteria$kfold, "folds")
-  if (is.null(folds)) {
-    message("projpred::cv_varsel() made its own folds (no 'cvfits'), so ",
-            "a kfold() result of the reference model uses other folds.")
-  } else if (!is.null(folds_ref) &&
-             !identical(as.integer(folds), as.integer(folds_ref))) {
-    message("The folds or fold labels of projpred::cv_varsel() differ ",
-            "from those of the stored 'kfold' criterion of the reference ",
-            "model fit given to projpred::cv_varsel().")
-  }
-  invisible(NULL)
 }
 
 # the projpred header, then the output of print() of the loo package for the
 # LOO without validated search
 #' @export
 print.projpred_loo_fixed_terms <- function(x, ...) {
-  reason <- attr(x, "no_validated_search_reason")
-  sel <- paste0(
-    "The elpd does not include the selection of the predictor terms",
-    str_if(!is.null(reason), paste0(" (", reason, ")")), "."
-  )
   is_psis <- inherits(x, "psis_loo")
   cat(paste0(
     "\nLOO-CV of the projpred submodel without validated search ",
     "(submodel size ", attr(x, "nterms"), ").\n",
-    paste0(strwrap(sel, width = 80), "\n", collapse = ""),
+    "The elpd does not include the selection of the predictor terms.\n",
     "The log likelihood uses the ", attr(x, "dims")[1], " projected draws.\n",
     "The importance weights are the ", if (is_psis) "PSIS-LOO" else "SIS",
     " weights of the reference model.\n",
@@ -854,7 +513,9 @@ projection_families <- function() {
 projection_families_latent <- function() {
   c("gaussian", "bernoulli", "binomial", "poisson", "cumulative",
     "negbinomial", "weibull", "lognormal", "cox", "beta_binomial",
-    "zero_inflated_binomial", "zero_inflated_beta_binomial")
+    "zero_inflated_binomial", "zero_inflated_beta_binomial",
+    "zero_inflated_poisson", "zero_inflated_negbinomial", "hurdle_poisson",
+    "hurdle_negbinomial")
 }
 
 # draws of the brms submodel from the draws of a latent projection
@@ -914,156 +575,6 @@ projection_latent_draws <- function(draws, fit, bterms, family, ref_ids) {
     draws <- cbind(
       draws[, colnames(draws) != "b_Intercept", drop = FALSE], thres
     )
-  }
-  draws
-}
-
-# NULL if the brms submodel can hold the lost signal for 'family', otherwise
-# the reason as a character string (projpred::latent_lost_approx() gives the
-# reasons that do not depend on brms)
-# @param trunc does the model have addition argument 'trunc'?
-lost_signal_unsupported <- function(family, trunc = FALSE) {
-  fam <- family$family
-  if (!is.null(latent_dis_dpar(fam, family$link))) {
-    return(paste0("family '", fam, "': the projected 'sigma' holds it ",
-                  "already"))
-  }
-  if (trunc) {
-    # projpred integrates the truncated distribution, and the approximation
-    # matches the means of the distribution without truncation
-    return(paste0("family '", fam, "' with addition argument 'trunc'"))
-  }
-  if (fam == "binomial" && family$link == "log") {
-    return(paste0("family 'binomial' with link 'log' ('beta_binomial' has ",
-                  "no log link)"))
-  }
-  NULL
-}
-
-# message that the submodel does not hold the lost signal for 'reason'
-message_lost_signal <- function(reason) {
-  message("The submodel does not include the signal of the reference ",
-          "model that it does not predict (the lost signal of the latent ",
-          "projection) for ", reason, ". Its log likelihood and predictions ",
-          "differ from those of projpred.")
-}
-
-# for each family of projection_families_latent() without a 'sigma' for the
-# lost signal: the 'type' of projpred::latent_lost_approx() and the family of
-# the submodel that holds the lost signal (the zero-inflated families use the
-# binary type without the zero-inflation)
-lost_signal_types <- function() {
-  list(
-    bernoulli = c("binary", "bernoulli"),
-    binomial = c("binary", "beta_binomial"),
-    beta_binomial = c("binary", "beta_binomial"),
-    zero_inflated_binomial = c("binary", "zero_inflated_beta_binomial"),
-    zero_inflated_beta_binomial = c("binary", "zero_inflated_beta_binomial"),
-    poisson = c("counts", "negbinomial"),
-    negbinomial = c("counts", "negbinomial"),
-    cumulative = c("ordinal", "cumulative"),
-    weibull = c("weibull", "weibull"),
-    cox = c("cox", "cox")
-  )
-}
-
-# family of the brms submodel that holds the lost signal
-lost_signal_family <- function(family) {
-  new <- lost_signal_types()[[family$family]][2]
-  if (new == family$family) {
-    return(family)
-  }
-  brmsfamily(new, link = family$link)
-}
-
-# change the draws of a latent submodel with the approximation of the lost
-# signal of projpred::latent_lost_approx(), so that the predictive
-# distribution of the submodel approximates the one of projpred
-# @param draws draws of the submodel from projection_latent_draws()
-# @param prj a projpred projection object
-# @param fit_sub the empty submodel fit (with the family of the result)
-# @param ch output of projection_chains()
-# @param sdata the Stan data of 'fit_sub'
-# @param family the family of the reference model fit
-# @param family_sub the family of 'fit_sub'
-# @return a list with the new 'draws' and the vectors 'sd', 'a' and 'b', or
-#   NULL (with a message) if projpred has no approximation for the model
-projection_lost_draws <- function(draws, prj, fit_sub, ch, sdata, family,
-                                  family_sub) {
-  fit <- prj$refmodel$fit
-  type <- lost_signal_types()[[family$family]][1]
-  nms <- colnames(draws)
-  # the parameter that holds the overdispersion or the weibull shape
-  dp <- switch(family_sub$family,
-    negbinomial = "shape", weibull = "shape", beta_binomial = "phi",
-    zero_inflated_beta_binomial = "phi", NULL
-  )
-  dis_ref <- if (!is.null(dp) && dp %in% nms) unname(draws[, dp])
-  thres <- bhaz <- NULL
-  if (type == "ordinal") {
-    # the thresholds of the reference draws (the latent predictor of projpred
-    # includes the projected intercept)
-    thres <- as.matrix(fit, variable = "^b_Intercept\\[", regex = TRUE)
-    thres <- unname(thres[ch$ref_ids, , drop = FALSE])
-  }
-  if (type == "cox") {
-    basis <- fit_sub$basis$bhaz$basis_matrix
-    bhaz <- list(
-      sbhaz = draws[, grep("^sbhaz\\[", nms), drop = FALSE],
-      basis = function(t, integrate = FALSE) {
-        bhaz_basis_matrix(t, integrate = integrate, basis = basis)
-      },
-      knots = attr(basis, "Boundary.knots")
-    )
-  }
-  trials <- if (type == "binary") as.vector(sdata[["trials"]])
-  res <- projpred::latent_lost_approx(
-    prj, type, draw_ids = ch$keep, trials = trials, dis_ref = dis_ref,
-    thres = thres, bhaz = bhaz
-  )
-  if (!is.null(res$reason)) {
-    # (projpred gives a reason only for the types "weibull" and "cox", whose
-    # submodel keeps the family of the reference model)
-    message_lost_signal(
-      paste0("family '", family$family, "' (", res$reason, ")")
-    )
-    return(NULL)
-  }
-  draws <- scale_lost_coefs(draws, res$a, res$b)
-  if (!is.null(dp)) {
-    if (dp %in% nms) {
-      draws[, dp] <- res$dis
-    } else {
-      draws <- cbind(draws, matrix(res$dis, dimnames = list(NULL, dp)))
-    }
-  }
-  if (type == "cox") {
-    draws[, colnames(bhaz$sbhaz)] <- res$sbhaz
-  }
-  list(draws = draws, sd = res$sd, a = res$a, b = res$b)
-}
-
-# change each draw of the linear predictor eta to a + b * eta: multiply the
-# coefficients by 'b', and change the intercept and the thresholds to
-# a + b * value (not the correlations and the simplex parameters of mo()
-# terms)
-# @param draws draws of the submodel
-# @param a,b vectors with one value per row of 'draws'
-scale_lost_coefs <- function(draws, a, b) {
-  nms <- colnames(draws)
-  thres_nms <- grep("^b_Intercept\\[", nms, value = TRUE)
-  if (any(a != 0) && !"b_Intercept" %in% nms && !length(thres_nms)) {
-    stop2("The submodel has no intercept for the shift of the lost ",
-          "signal. Please report a bug.")
-  }
-  is_coef <- grepl("^(b|bsp|bs|s|sds|sd|r)_", nms) & !nms %in% thres_nms &
-    nms != "b_Intercept"
-  draws[, is_coef] <- draws[, is_coef, drop = FALSE] * b
-  if ("b_Intercept" %in% nms) {
-    draws[, "b_Intercept"] <- draws[, "b_Intercept"] * b + a
-  }
-  if (length(thres_nms)) {
-    draws[, thres_nms] <- draws[, thres_nms, drop = FALSE] * b + a
   }
   draws
 }
@@ -1298,11 +809,15 @@ projection_mo_effects <- function(prj, keep) {
   eff[keep, !startsWith(colnames(eff), "."), drop = FALSE]
 }
 
-# rename population-level columns from model.matrix() names to brms names
-# for example "I(x^2)" becomes "IxE2"
-rename_projection_b <- function(nms) {
+# rename population-level columns from model.matrix() names to brms names, for
+# example "I(x^2)" to "IxE2", and replace the whitespace in the levels of the
+# group-level effects as in rename_re_levels()
+rename_projection_pars <- function(nms) {
   is_b <- grepl("^b_", nms) & !grepl("^b_Intercept\\[", nms)
   nms[is_b] <- paste0("b_", rename(sub("^b_", "", nms[is_b])))
+  # (the coefficient name follows the last comma)
+  is_r <- grepl("^r_", nms)
+  nms[is_r] <- gsub("[ \t\r\n](?=.*,)", ".", nms[is_r], perl = TRUE)
   nms
 }
 
@@ -1445,15 +960,6 @@ projection_loo <- function(fit_sub, fit_ref, ref_ids, chain) {
   out
 }
 
-# load projpred, which has the print() methods of the validated elpd 'x'
-# (classes 'projpred_loo' and 'projpred_loo_ss')
-load_projpred_print <- function(x) {
-  if (inherits(x, c("projpred_loo", "projpred_loo_ss"))) {
-    require_package("projpred")
-  }
-  invisible(x)
-}
-
 # stop because a function is not available for a brmsfit_projection
 # @param what the function that is not available
 # @param call the call to show in the error message; if NULL, the call of
@@ -1474,73 +980,22 @@ stop_if_projection <- function(x, what) {
   invisible(x)
 }
 
-# the stored LOO of a brmsfit_projection: the 'loo' criterion or, if the
-# validated elpd is a 'loo_subsample' or 'kfold' criterion, the LOO without
-# validated search (with a message that names the validated criterion)
-# @param save_psis no message (the calls of loo_predict() and the LOO-PIT)?
-#   The warnings stay.
-projection_stored_loo <- function(x, save_psis = FALSE) {
-  # [[ ]] without partial matching ('loo' would match 'loo_subsample' or
-  # 'loo_warnings')
+# the stored LOO of a brmsfit_projection
+projection_stored_loo <- function(x) {
   out <- x$criteria[["loo"]]
-  if (!is.null(out)) {
-    return(out)
-  }
-  out <- x$projpred[["loo"]]
   if (is.null(out)) {
     stop2("No stored LOO; use as_brmsfit(loo = TRUE).")
-  }
-  if (!isTRUE(save_psis)) {
-    crit <- intersect(c("loo_subsample", "kfold"), names(x$criteria))
-    message(
-      "This LOO does not include the selection of the predictor terms.",
-      str_if(length(crit), paste0(
-        " The validated elpd is the stored '", crit[1], "' criterion; ",
-        crit[1], "() returns it."
-      ))
-    )
-  }
-  # the Pareto k warnings of this LOO, as loo() of a brmsfit gives them
-  for (w in x$projpred$loo_warnings) {
-    warning2(w)
-  }
-  out
-}
-
-# the LOO without validated search of a brmsfit_projection
-# @return with a validated elpd, the stored LOO without validated search,
-#   with the stored Pareto k warnings at each call (as
-#   projection_stored_loo()); without a validated elpd, the 'loo' criterion
-#   (as_brmsfit() gave its warnings)
-projection_loo_no_validated_search <- function(x) {
-  out <- x$projpred[["loo"]]
-  if (is.null(out)) {
-    out <- x$criteria[["loo"]]
-    if (is.null(out) || inherits(out, "projpred_loo")) {
-      stop2("No stored LOO without validated search; run ",
-            "as_brmsfit(loo = TRUE) again.")
-    }
-    return(out)
-  }
-  if ("psis_object" %in% names(out) && is.null(out$psis_object)) {
-    # the 'loo' criterion holds the importance-sampling object
-    out["psis_object"] <- list(x$criteria[["loo"]]$psis_object)
-  }
-  for (w in x$projpred$loo_warnings) {
-    warning2(w)
   }
   out
 }
 
 # loo() returns the stored LOO object, with its importance-sampling object,
 # so that loo_predict(), loo_epred(), loo_linpred() and the LOO-PIT (which
-# call loo(save_psis = TRUE)) use the reference ratios; 'validated = FALSE'
-# returns the LOO without validated search
+# call loo(save_psis = TRUE)) use the reference ratios
 #' @export
 loo.brmsfit_projection <- function(x, ..., save_psis = FALSE,
                                    moment_match = FALSE, reloo = FALSE,
-                                   newdata = NULL, resp = NULL,
-                                   validated = TRUE) {
+                                   newdata = NULL, resp = NULL) {
   dots <- list(...)
   if (any(ulapply(dots, is.brmsfit))) {
     stop2("loo() of a 'brmsfit_projection' takes one model; use ",
@@ -1558,28 +1013,20 @@ loo.brmsfit_projection <- function(x, ..., save_psis = FALSE,
       "loo() with 'ndraws' or 'draw_ids' (the stored LOO uses all draws)"
     )
   }
-  validated <- as_one_logical(validated)
-  if (validated) {
-    out <- projection_stored_loo(x, save_psis = save_psis)
-  } else {
-    out <- projection_loo_no_validated_search(x)
-  }
+  out <- projection_stored_loo(x)
   if (isTRUE(save_psis) && is.null(out$psis_object)) {
     stop2("The stored LOO uses standard importance sampling (few draws), ",
           "so loo_predict(), loo_epred(), loo_linpred() and the LOO-PIT ",
           "are not available. Use more projected draws.")
   }
-  load_projpred_print(out)
+  out
 }
 
-# add_criterion(): the stored criteria, "bayes_R2" (valid for projected
-# draws) and "loo" (if the 'loo' criterion is missing, loo() gives the LOO
-# without validated search with a message, as loo() computes the LOO of a
-# brmsfit); other criteria stop
+# add_criterion(): the stored criteria and "bayes_R2" (valid for projected
+# draws); other criteria stop
 #' @export
 add_criterion.brmsfit_projection <- function(x, criterion, ...) {
-  ok <- c(names(x$criteria), str_if(!is.null(x$projpred[["loo"]]), "loo"),
-          "bayes_R2", "R2")
+  ok <- c(names(x$criteria), "bayes_R2", "R2")
   bad <- setdiff(criterion, ok)
   if (length(bad)) {
     stop_projection(paste0("add_criterion() with ", collapse_comma(bad)))
@@ -1605,22 +1052,9 @@ waic.brmsfit_projection <- function(x, ...) {
   stop_projection("waic()")
 }
 
-# kfold() returns the stored 'kfold' criterion (the validated elpd), as for a
-# brmsfit with this criterion; it cannot compute new results
 #' @export
-kfold.brmsfit_projection <- function(x, ..., model_names = NULL) {
-  # other named arguments (for example 'K' or 'folds') need new results
-  arg_nms <- setdiff(names(match.call())[-1],
-                     c("", "x", "compare", "model_names"))
-  if (is.null(x$criteria$kfold) || length(arg_nms)) {
-    stop_projection("kfold() other than the stored 'kfold' criterion")
-  }
-  load_projpred_print(x$criteria$kfold)
-  # the names of the models in the call of the user
-  if (is.null(model_names)) {
-    model_names <- names(split_dots(x, ...)$models)
-  }
-  kfold.brmsfit(x, ..., model_names = model_names)
+kfold.brmsfit_projection <- function(x, ...) {
+  stop_projection("kfold()")
 }
 
 #' @export
@@ -1638,23 +1072,9 @@ loo_moment_match.brmsfit_projection <- function(x, ...) {
   stop_projection("loo_moment_match()")
 }
 
-# loo_subsample() returns the stored 'loo_subsample' criterion (the validated
-# elpd), as for a brmsfit with this criterion; it cannot compute new results.
-# As loo_subsample.brmsfit() with a stored criterion, it ignores arguments
-# such as 'observations'.
 #' @export
-loo_subsample.brmsfit_projection <- function(x, ..., model_names = NULL) {
-  if (is.null(x$criteria$loo_subsample)) {
-    stop_projection(
-      "loo_subsample() without a stored 'loo_subsample' criterion"
-    )
-  }
-  load_projpred_print(x$criteria$loo_subsample)
-  # the names of the models in the call of the user
-  if (is.null(model_names)) {
-    model_names <- names(split_dots(x, ...)$models)
-  }
-  loo_subsample.brmsfit(x, ..., model_names = model_names)
+loo_subsample.brmsfit_projection <- function(x, ...) {
+  stop_projection("loo_subsample()")
 }
 
 #' @export
