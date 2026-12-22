@@ -181,6 +181,11 @@ as_brmsfit.vsel <- function(x, nterms = NULL, ndraws = NULL, loo = TRUE,
   if (!is.null(dots[["nclusters"]])) {
     stop2("Argument 'nclusters' is not supported; use 'ndraws'.")
   }
+  if (!is.null(dots[["latent"]])) {
+    # projpred::project() ignores it
+    stop2("Argument 'latent' is not supported; the projection uses the ",
+          "approach of the search.")
+  }
   if (isFALSE(dots[["refit_prj"]])) {
     stop2("'refit_prj = FALSE' is not supported (it reuses the clustered ",
           "draws of the search).")

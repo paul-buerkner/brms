@@ -374,6 +374,8 @@ test_that("print() of the stored LOO starts with a header", {
 
 test_that("as_brmsfit() of a vsel refuses clustered projected draws", {
   expect_error(as_brmsfit(vs_gauss, nterms = 2, nclusters = 5), "nclusters")
+  expect_error(as_brmsfit(vs_gauss, nterms = 2, latent = TRUE),
+               "uses the approach of the search")
   expect_error(as_brmsfit(vs_gauss, nterms = 2, refit_prj = FALSE),
                "refit_prj")
   expect_error(SW(as_brmsfit(vs_gauss, nterms = 1:2)), "single value")
