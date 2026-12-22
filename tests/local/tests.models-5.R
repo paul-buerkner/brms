@@ -160,6 +160,56 @@ test_that("Cox models work correctly", suppressWarnings({
   expect_range(waic(fit2)$estimates[3, 1], 620, 670)
 }))
 
+test_that("weibull_ph models agree with survreg on the hazard scale",
+          suppressWarnings({
+  set.seed(1234)
+  N <- 400
+  dat <- data.frame(trt = rbinom(N, 1, 0.5), age = rnorm(N))
+  # hazard mu * shape * t^(shape - 1) with log(mu) = -3 - 0.7 trt + 0.3 age
+  shape <- 1.5
+  mu <- exp(-3 - 0.7 * dat$trt + 0.3 * dat$age)
+  event_time <- rweibull(N, shape, scale = mu^(-1 / shape))
+  cens_time <- rexp(N, rate = 0.05)
+  dat$time <- pmin(event_time, cens_time)
+  dat$status <- as.numeric(event_time <= cens_time)
+
+  fit <- brm(time | cens(1 - status) ~ trt + age, data = dat,
+             family = weibull_ph(), refresh = 0)
+  print(summary(fit))
+
+  # survreg estimates the AFT form log(t) = a + X b + sigma * W, which gives
+  # log hazard ratios -b / sigma and shape 1 / sigma
+  sr <- survival::survreg(
+    survival::Surv(time, status) ~ trt + age, data = dat, dist = "weibull"
+  )
+  ph <- -coef(sr) / sr$scale
+  est <- posterior_summary(fit)[c("b_Intercept", "b_trt", "b_age"), "Estimate"]
+  expect_equal(unname(est), unname(ph), tolerance = 0.05)
+  expect_equal(
+    posterior_summary(fit)["shape", "Estimate"], 1 / sr$scale,
+    tolerance = 0.05
+  )
+
+  # the PH coefficients equal -shape times those of the weibull family
+  fit_aft <- brm(time | cens(1 - status) ~ trt + age, data = dat,
+                 family = weibull(), refresh = 0)
+  b_aft <- fixef(fit_aft)["trt", "Estimate"]
+  shape_aft <- posterior_summary(fit_aft)["shape", "Estimate"]
+  expect_equal(fixef(fit)["trt", "Estimate"], -shape_aft * b_aft,
+               tolerance = 0.05)
+
+  epred <- posterior_epred(fit, ndraws = 100)
+  expect_equal(dim(epred), c(100, N))
+  expect_true(all(epred > 0))
+  pred <- posterior_predict(fit, ndraws = 100)
+  expect_true(all(pred > 0))
+  expect_equal(
+    loo(fit)$estimates["elpd_loo", "Estimate"],
+    loo(fit_aft)$estimates["elpd_loo", "Estimate"],
+    tolerance = 0.01
+  )
+}))
+
 test_that("ordinal model with grouped thresholds works correctly",
           suppressWarnings({
   set.seed(1234)

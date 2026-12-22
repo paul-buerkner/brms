@@ -3,6 +3,9 @@
 * Minor release to fix some errors in CRAN checks.
 * Recognize namespace-qualified autocorrelation terms such as `brms::ar()`.
 (#1749)
+* Support the `weibull_ph` family, the Weibull distribution in the
+proportional hazards parameterization, whose regression coefficients are
+log hazard ratios under the default log link. (#1677)
 
 # brms 2.24.0
 

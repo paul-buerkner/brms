@@ -689,6 +689,15 @@ posterior_predict_weibull <- function(i, prep, output = "random", ...) {
                             scale = scale, ...)
 }
 
+posterior_predict_weibull_ph <- function(i, prep, output = "random", ...) {
+  shape <- get_dpar(prep, "shape", i = i)
+  scale <- get_dpar(prep, "mu", i = i)^(-1 / shape)
+
+  predict_continuous_helper(i = i, prep = prep, output = output,
+                            distribution = "weibull", shape = shape,
+                            scale = scale, ...)
+}
+
 posterior_predict_frechet <- function(i, prep, output = "random", ...) {
   nu <- get_dpar(prep, "nu", i = i)
   mu <- get_dpar(prep, "mu", i = i)

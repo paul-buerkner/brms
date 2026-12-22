@@ -466,7 +466,7 @@ models for all parameters of the assumed response distribution.
   deviation or scale of the \code{gaussian}, \code{student},
   \code{skew_normal}, \code{lognormal} \code{exgaussian}, and
   \code{asym_laplace} families); \code{shape} (shape parameter of the
-  \code{Gamma}, \code{weibull}, \code{negbinomial}, and related zero-inflated
+  \code{Gamma}, \code{weibull}, \code{weibull_ph}, \code{negbinomial}, and related zero-inflated
   / hurdle families); \code{nu} (degrees of freedom parameter of the
   \code{student} and \code{frechet} families); \code{phi} (precision
   parameter of the \code{beta}, \code{zero_inflated_beta}, and \code{xbeta} families);
