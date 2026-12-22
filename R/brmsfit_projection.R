@@ -809,15 +809,27 @@ projection_mo_effects <- function(prj, keep) {
   eff[keep, !startsWith(colnames(eff), "."), drop = FALSE]
 }
 
-# rename population-level columns from model.matrix() names to brms names, for
-# example "I(x^2)" to "IxE2", and replace the whitespace in the levels of the
-# group-level effects as in rename_re_levels()
+# rename the projected draws from model.matrix() names to brms names, for
+# example "b_I(x^2)" to "b_IxE2", with the whitespace in the levels of the
+# grouping factors replaced as in rename_re_levels()
 rename_projection_pars <- function(nms) {
   is_b <- grepl("^b_", nms) & !grepl("^b_Intercept\\[", nms)
   nms[is_b] <- paste0("b_", rename(sub("^b_", "", nms[is_b])))
-  # (the coefficient name follows the last comma)
+  # the coefficients in 'r_<group>[<level>,<coef>]' are those in
+  # 'sd_<group>__<coef>' ('<dpar>_<coef>' for categorical models). A level or a
+  # coefficient can contain commas, so try the longest names first
+  coefs <- sub("^sd_.+?__", "", nms[grepl("^sd_", nms)], perl = TRUE)
+  coefs <- unique(c(coefs, sub("^[^_]*_", "", coefs)))
+  is_sd_cor <- grepl("^(sd|cor)_", nms)
+  nms[is_sd_cor] <- rename(nms[is_sd_cor])
   is_r <- grepl("^r_", nms)
-  nms[is_r] <- gsub("[ \t\r\n](?=.*,)", ".", nms[is_r], perl = TRUE)
+  for (coef in coefs[order(-nchar(coefs))]) {
+    end <- paste0(",", coef, "]")
+    i <- is_r & endsWith(nms, end)
+    start <- substr(nms[i], 1, nchar(nms[i]) - nchar(end))
+    nms[i] <- paste0(gsub("[ \t\r\n]", ".", start), ",", rename(coef), "]")
+    is_r <- is_r & !i
+  }
   nms
 }
 

@@ -1440,6 +1440,33 @@ test_that(paste(
   expect_equal(as_draws_matrix(fit_prj), as_draws_matrix(fit_small))
 })
 
+test_that("as_brmsfit() renames levels as brms in group-level parameters", {
+  # levels with whitespace and commas in the grouping factor 'g' and in the
+  # factor 'f2' with group-level slopes
+  set.seed(321)
+  dat_lv <- expand.grid(g = c("a b", "c, d", "e", "f"), f2 = c("u", "v w, x"),
+                        rep = 1:10)
+  dat_lv$x1 <- rnorm(nrow(dat_lv))
+  dat_lv$y <- rnorm(nrow(dat_lv))
+  fml <- y ~ x1 + f2 + (f2 | g)
+  nms <- brms:::projection_par_names(SW(brm(fml, data = dat_lv, empty = TRUE)))
+  is_aux <- grepl("^(sd_|sigma$)", nms)
+  cf <- setNames(rep(c(0.5, -0.4, 0.2), length.out = sum(!is_aux)),
+                 nms[!is_aux])
+  cf[startsWith(names(cf), "cor_")] <- 0
+  aux <- as.list(setNames(rep(0.5, sum(is_aux)), nms[is_aux]))
+  fit_lv <- ref_fit_draws(fml, dat_lv, gaussian(), cf = cf, aux = aux)
+  prj <- SW(SM(projpred::project(fit_lv, predictor_terms = c("f2", "(f2 | g)"),
+                                 ndraws = 10, seed = 45)))
+  fit_prj <- SW(SM(as_brmsfit(prj, loo = FALSE)))
+  expect_true(all(c("sd_g__f2vwx", "cor_g__Intercept__f2vwx",
+                    "r_g[a.b,Intercept]", "r_g[c,.d,f2vwx]") %in%
+                    variables(fit_prj)))
+  keep <- fit_prj$projpred$draw_ids_prj
+  expect_equal(unname(posterior_epred(fit_prj)),
+               sub_rows(projpred::proj_epred(prj), keep))
+})
+
 test_that("the error for draws that do not match lists only non-empty sets", {
   msg_start <- paste("The projected draws do not match the parameters of",
                      "the brms submodel.")
