@@ -769,7 +769,8 @@ posterior_predict_xbeta <- function(i, prep, output = "random", ...) {
                             nu = kappa, ...)
 }
 
-posterior_predict_ordbeta <- function(i, prep, ...) {
+posterior_predict_ordbeta <- function(i, prep, output = "random", ...) {
+  validate_pp_output_support("ordbeta", output)
   # mu is already on response scale (0-1) after brms applies link function
   mu <- get_dpar(prep, "mu", i = i)
   phi <- get_dpar(prep, "phi", i = i)
@@ -1156,15 +1157,15 @@ posterior_predict_mixture <- function(i, prep, output = "random", ...) {
 
 # ------------ predict helper-functions ----------------------
 
-# families that currently only support output = "random"
-# (multivariate, time-series, compositional, and diffusion models)
+# families that currently only support output = "random" (multivariate,
+# time-series, compositional, diffusion, and ordered beta models)
 pp_output_random_only_families <- c(
   "gaussian_mv", "student_mv",
   "gaussian_time", "student_time",
   "gaussian_lagsar", "student_lagsar",
   "gaussian_errorsar", "student_errorsar",
   "gaussian_fcor", "student_fcor",
-  "wiener",
+  "wiener", "ordbeta",
   "multinomial", "dirichlet_multinomial",
   "dirichlet", "dirichlet2", "logistic_normal",
   "mixture"

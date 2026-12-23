@@ -249,6 +249,17 @@ test_that("posterior_predict for ordbeta models works correctly", {
   pred <- brms:::posterior_predict_ordbeta(i, prep = prep)
   expect_equal(length(pred), ns)
   expect_true(all(pred >= 0 & pred <= 1))
+
+  # other outputs are not implemented and must not give random draws
+  expect_error(
+    brms:::posterior_predict_ordbeta(i, prep = prep, output = "pit"),
+    "not yet implemented for family 'ordbeta'"
+  )
+  prep$family$fun <- "ordbeta"
+  expect_error(
+    posterior_predict(prep, output = "pit"),
+    "not yet implemented for family 'ordbeta'"
+  )
 })
 
 test_that("posterior_predict for circular models runs without errors", {
