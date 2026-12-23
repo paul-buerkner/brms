@@ -52,10 +52,6 @@ summary.brmsfit <- function(object, priors = FALSE, prob = 0.95,
 
   stan_args <- object$fit@stan_args[[1]]
   out$sampler <- paste0(stan_args$method, "(", stan_args$algorithm, ")")
-  if (is.brmsfit_projection(object)) {
-    out$sampler <- "projection"
-    out$projection_approach <- object$projpred$approach
-  }
   if (priors) {
     out$prior <- prior_summary(object, all = FALSE)
   }
@@ -333,19 +329,6 @@ print.brmssummary <- function(x, digits = 2,
     cat("\n")
   }
   if (!short) {
-    if (identical(x$sampler, "projection")) {
-      approach <- str_if(
-        length(x$projection_approach) > 0L,
-        paste0(" (", x$projection_approach, " projection)")
-      )
-      cat(paste0(
-        "Draws were projected from the reference model", approach, ".\n",
-        "For each parameter, Bulk_ESS and Tail_ESS are effective sample size\n",
-        "measures, and Rhat is the potential scale reduction factor on split\n",
-        "chains (at convergence, Rhat = 1).\n"
-      ))
-      return(invisible(x))
-    }
     cat(paste0("Draws were sampled using ", x$sampler, ". "))
     if (x$algorithm == "sampling") {
       if (isTRUE(x$has_rhat)) {

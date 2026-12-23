@@ -39,7 +39,6 @@ loo_subsample.brmsfit <- function(x, ..., compare = TRUE, resp = NULL,
 # compute 'loo_subsample' criterion using the 'loo' package
 # @param model_name ignored but included to avoid being passed to '...'
 .loo_subsample <- function(x, newdata, resp, model_name, ...) {
-  stop_if_projection(x, "loo_subsample() of a further model")
   loo_args <- prepare_loo_args(
     x, newdata = newdata, resp = resp,
     pointwise = TRUE, ...

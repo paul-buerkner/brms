@@ -11,27 +11,52 @@ test_that("projpred methods can be run", suppressWarnings({
   vs <- varsel(fit)
   expect_is(vs, "vsel")
 
-  # convert a submodel into a brmsfit
+  # convert a submodel to a brmsfit
+  fit_prj <- as_brmsfit(vs, nterms = 2, ndraws = 100)
   prj <- project(vs, nterms = 2, ndraws = 100)
-  fit_prj <- SM(as_brmsfit(prj))
-  check_projection(fit_prj, prj)
-  expect_equal(nchains(fit_prj), nchains(fit))
-  fit_vs <- SM(as_brmsfit(vs, nterms = 2, ndraws = 100))
-  expect_equal(fit_vs$projpred$predictor_terms, ranking(vs)$fulldata[1:2])
-
-  # latent projection. Without the lost signal, the log likelihood of the
-  # result is that of projpred (the reference model keeps the option)
-  old_opts <- options(projpred.latent_lost = "none")
-  vs_lat <- varsel(fit, latent = TRUE)
-  options(old_opts)
-  prj_lat <- project(vs_lat, nterms = 2, ndraws = 100)
-  fit_lat <- SM(as_brmsfit(prj_lat))
-  check_projection(fit_lat, prj_lat)
+  expect_equivalent(posterior_epred(fit_prj), unclass(proj_epred(prj)))
+  expect_ggplot(pp_check(fit_prj, type = "loo_pit_qq"))
 
   # perform variable selection with cross-validation
   # takes very long and hence commented out
   # cv_vs <- cv_varsel(fit)
   # expect_is(vs, "vsel")
+}))
+
+test_that("as_brmsfit() gives the parameters of brms", suppressWarnings({
+  set.seed(1234)
+  N <- 100
+  dat <- data.frame(
+    x1 = rnorm(N), x2 = rnorm(N), z = runif(N), m = sample(0:3, N, TRUE),
+    f = factor(rep(c("u", "v w"), length.out = N)),
+    g = factor(rep(c("a b", "c, d", "e", "f", "g"), each = N / 5))
+  )
+  dat$y <- dat$x1 + sin(6 * dat$z) + as.integer(dat$g) + rnorm(N)
+  dat$ord <- cut(dat$x1 + 0.5 * dat$m + rnorm(N), c(-Inf, 0, 1, Inf),
+                 labels = FALSE)
+  dat$cat <- factor(sample(c("a", "b", "c"), N, TRUE))
+
+  fits <- list(
+    gaussian = brm(y ~ x1 + x2 + s(z) + (f | g), dat, refresh = 0),
+    cumulative = brm(ord ~ x1 + x2 + mo(m), dat, cumulative(), refresh = 0),
+    categorical = brm(cat ~ x1 + x2 + (1 | p | g), dat, categorical(),
+                      refresh = 0)
+  )
+  terms <- list(
+    gaussian = c("x1", "s(z)", "(f | g)"), cumulative = c("x1", "mo(m)"),
+    categorical = c("x1", "(1 | g)")
+  )
+  for (i in names(fits)) {
+    prj <- projpred::project(
+      fits[[i]], predictor_terms = terms[[i]], ndraws = 20,
+      latent = i == "cumulative"
+    )
+    fit <- as_brmsfit(prj)
+    # the submodels have all terms but 'x2'
+    pars <- variables(fits[[i]])
+    pars <- pars[!grepl("x2$|^disc$|^(Intercept|lprior|lp__)", pars)]
+    expect_setequal(variables(fit), pars)
+  }
 }))
 
 test_that("projpred K-fold reference models use the 'dis' of their refit",
@@ -228,39 +253,6 @@ test_that("projpred latent projection supports zero-inflated and hurdle counts",
       fit <- fits[[fam]]
       out <- check_latent_oscale(fit, cens = cens[[fam]], info = fam)
       expect_true(all(out$ppd == round(out$ppd)), info = fam)
-    }
-}))
-
-test_that("as_brmsfit() converts latent projections of zi and hurdle counts",
-  suppressWarnings({
-    set.seed(1234)
-    dat <- sim_latent_data()
-    N <- nrow(dat)
-    dat$y_zip <- ifelse(runif(N) < 0.2, 0, rpois(N, exp(1 + dat$eta)))
-    dat$y_hnb <- ifelse(runif(N) < 0.2, 0,
-                        1 + rnbinom(N, size = 2, mu = exp(1 + dat$eta)))
-    fits <- list(
-      zero_inflated_poisson = brm(y_zip ~ x1 + x2 + x3, data = dat,
-                                  family = zero_inflated_poisson(),
-                                  refresh = 0),
-      hurdle_negbinomial = brm(y_hnb ~ x1 + x2 + x3, data = dat,
-                               family = hurdle_negbinomial(), refresh = 0)
-    )
-    for (fam in names(fits)) {
-      # without the lost signal, the predictions and the log likelihood of the
-      # result are those of projpred (the reference model keeps the option)
-      old_opts <- options(projpred.latent_lost = "none")
-      prj <- projpred::project(fits[[fam]], latent = TRUE,
-                               predictor_terms = "x1", ndraws = 40)
-      options(old_opts)
-      fit_prj <- SM(as_brmsfit(prj))
-      check_projection(fit_prj, prj)
-      # with the lost signal, the submodel does not include it
-      prj_lost <- projpred::project(fits[[fam]], latent = TRUE,
-                                    predictor_terms = "x1", ndraws = 40)
-      expect_message(fit_lost <- as_brmsfit(prj_lost, loo = FALSE),
-                     "does not include the signal", fixed = TRUE)
-      expect_equal(family(fit_lost)$family, fam)
     }
 }))
 

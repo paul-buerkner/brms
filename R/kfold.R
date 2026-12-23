@@ -172,7 +172,6 @@ kfold.brmsfit <- function(x, ..., K = 10, Ksub = NULL, folds = NULL,
                    newdata, resp, model_name, recompile = NULL,
                    future_args = list(), newdata2 = NULL, ...) {
   stopifnot(is.brmsfit(x), is.list(future_args))
-  stop_if_projection(x, "kfold() of a further model")
   if (is.brmsfit_multiple(x)) {
     warn_brmsfit_multiple(x)
     class(x) <- "brmsfit"

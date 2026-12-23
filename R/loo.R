@@ -256,10 +256,12 @@ compute_loo <- function(x, criterion, newdata = NULL, resp = NULL,
   criterion <- match.arg(criterion, loo_criteria())
   model_name <- as_one_character(model_name)
   use_stored <- as_one_logical(use_stored)
+  if (is.brmsfit_projection(x) && is.null(newdata)) {
+    # the stored loo of projected draws cannot be recomputed
+    use_stored <- TRUE
+  }
   out <- get_criterion(x, criterion)
-  # .loo() of a brmsfit_projection returns the stored LOO and recomputes
-  # nothing
-  if (is.loo(out) && !use_stored && !is.brmsfit_projection(x)) {
+  if (is.loo(out) && !use_stored) {
     message("Recomputing '", criterion, "' for model '", model_name, "'")
   }
   if (!is.loo(out) || !use_stored) {
@@ -280,14 +282,6 @@ loo_criteria <- function() {
 .loo <- function(x, pointwise, k_threshold, moment_match, reloo,
                  moment_match_args, reloo_args, newdata,
                  resp, model_name, save_psis, ...) {
-  if (is.brmsfit_projection(x)) {
-    # the stored LOO of a projection (see as_brmsfit())
-    if (!is.null(x$criteria[["loo"]]) && is.null(newdata) &&
-        !isTRUE(moment_match) && !isTRUE(reloo)) {
-      return(projection_stored_loo(x))
-    }
-    stop_projection("loo() of a further model")
-  }
   loo_args <- prepare_loo_args(
     x, newdata = newdata, resp = resp,
     pointwise = pointwise, save_psis = save_psis,
@@ -315,7 +309,6 @@ loo_criteria <- function() {
 # compute 'waic' criterion using the 'loo' package
 # @param model_name ignored but included to avoid being passed to '...'
 .waic <- function(x, pointwise, newdata, resp, model_name, ...) {
-  stop_if_projection(x, "waic() of a further model")
   loo_args <- prepare_loo_args(
     x, newdata = newdata, resp = resp,
     pointwise = pointwise, ...
@@ -325,7 +318,6 @@ loo_criteria <- function() {
 
 # alias of psis for convenient use in compute_loo()
 .psis <- function(x, newdata, resp, model_name, ...) {
-  stop_if_projection(x, "psis() of a further model")
   psis(x, newdata = newdata, resp = resp, model_name = model_name, ...)
 }
 
@@ -783,9 +775,7 @@ r_eff_log_lik <- function(x, ...) {
 
 #' @export
 r_eff_log_lik.matrix <- function(x, fit, allow_na = FALSE, ...) {
-  stop_if_projection(
-    fit, "A LOO-based function (loo_R2(), model_weights(), ...)"
-  )
+  stop_if_projection(fit)
   if (is.brmsfit_multiple(fit)) {
     # due to stacking of chains from multiple models
     # efficiency computations will likely be incorrect
@@ -798,9 +788,7 @@ r_eff_log_lik.matrix <- function(x, fit, allow_na = FALSE, ...) {
 
 #' @export
 r_eff_log_lik.function <- function(x, fit, draws, allow_na = FALSE, ...) {
-  stop_if_projection(
-    fit, "A LOO-based function (loo_R2(), model_weights(), ...)"
-  )
+  stop_if_projection(fit)
   if (is.brmsfit_multiple(fit)) {
     # due to stacking of chains from multiple models
     # efficiency computations will likely be incorrect

@@ -94,6 +94,7 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
                                  cvfun = NULL, dis = NULL, latent = FALSE,
                                  brms_seed = NULL, cvrefbuilder = NULL, ...) {
   require_package("projpred")
+  stop_if_projection(object)
   object <- restructure(object)
   stopifnot_resp(object, resp)
   resp <- validate_resp(resp, object, multiple = FALSE)
@@ -221,18 +222,9 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
       if (family$family == "gaussian") {
         dis <- paste0("sigma", usc(resp))
         dis <- as.data.frame(object, variable = dis)[[dis]]
-      } else if (family$family == "Gamma") {
+      } else if (family$family %in% c("Gamma", "negbinomial")) {
         dis <- paste0("shape", usc(resp))
         dis <- as.data.frame(object, variable = dis)[[dis]]
-      } else if (family$family == "negbinomial") {
-        # for the negative binomial family, 'dis' holds the shape draws
-        shape_fix <- bterms$fdpars$shape$value
-        if (!is.null(shape_fix)) {
-          dis <- rep(as.numeric(shape_fix), ndraws(object))
-        } else {
-          dis <- paste0("shape", usc(resp))
-          dis <- as.data.frame(object, variable = dis)[[dis]]
-        }
       }
     }
   }

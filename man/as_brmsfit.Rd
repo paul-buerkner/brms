@@ -5,177 +5,80 @@
 \alias{as_brmsfit.projection}
 \alias{as_brmsfit.vsel}
 \alias{is.brmsfit_projection}
-\title{Convert an object into a \code{brmsfit}}
+\title{Convert \pkg{projpred} Projections to \code{brmsfit} Objects}
 \usage{
 as_brmsfit(x, ...)
 
-\method{as_brmsfit}{projection}(x, loo = TRUE, ...)
-
 \method{as_brmsfit}{vsel}(x, nterms = NULL, ndraws = NULL, loo = TRUE, ...)
+
+\method{as_brmsfit}{projection}(x, loo = TRUE, ...)
 
 is.brmsfit_projection(x)
 }
 \arguments{
-\item{x}{For \code{as_brmsfit}, a \code{projection} object (output of
-\code{\link[projpred:project]{projpred::project}}) or a \code{vsel} object
-(output of \code{\link[projpred:varsel]{projpred::varsel}} or
-\code{\link[projpred:cv_varsel]{projpred::cv_varsel}}), with a
-\code{brmsfit} as the reference model fit. For a \code{projection}, use
-\code{ndraws} (not \code{nclusters}) in \code{project}. For
+\item{x}{For \code{as_brmsfit}, the output of
+\code{\link[projpred:project]{projpred::project}},
+\code{\link[projpred:varsel]{projpred::varsel}}, or
+\code{\link[projpred:cv_varsel]{projpred::cv_varsel}}. For
 \code{is.brmsfit_projection}, an \R object.}
 
-\item{...}{For the \code{vsel} method, further arguments passed to
-\code{\link[projpred:project]{projpred::project}}. If they include
-\code{predictor_terms}, these terms replace \code{nterms};
-\pkg{projpred} drops the terms that are not in the predictor ranking of
-\code{x}, with a warning. \code{nclusters} and \code{refit_prj = FALSE}
-are not supported. The \code{projection} method does not use
-\code{...}.}
+\item{...}{Further arguments passed to
+\code{\link[projpred:project]{projpred::project}} if \code{x} is the
+output of \code{varsel} or \code{cv_varsel}.}
 
-\item{loo}{Logical. If \code{TRUE} (the default), store a LOO object of
-the submodel in the result (as \code{\link{add_criterion}} does).}
+\item{nterms}{Number of predictor terms of the submodel. By default,
+\code{\link[projpred:suggest_size]{projpred::suggest_size}} chooses it.}
 
-\item{nterms}{Number of predictor terms of the submodel (the first
-\code{nterms} terms of the predictor ranking of \code{x}). If \code{NULL}
-(the default), \code{\link[projpred:suggest_size]{projpred::suggest_size}}
-gives it.}
+\item{ndraws}{Number of projected draws. By default, all draws of the
+reference model are projected, which can take a long time. Some projected
+draws are dropped if the chains would have different numbers of draws.}
 
-\item{ndraws}{Number of projected draws. If \code{NULL} (the default), all
-draws of the reference model are projected. Otherwise, the draws are a
-thinned subset of the reference model draws. The computation time and
-the memory use grow with the number of draws: each draw is one submodel
-fit. For multilevel or additive submodels and many observations, a
-smaller value (for example 400) is faster.}
+\item{loo}{Logical. Store the LOO of the submodel (see 'Details')?}
 }
 \value{
-An object of class \code{c("brmsfit_projection", "brmsfit")}, or,
-  for the submodel with all terms of the reference model (see Details),
-  the reference model fit.
-  \code{summary} and \code{print} of it name the projection approach of
-  the submodel (latent, traditional or augmented-data).
+An object of class \code{c("brmsfit_projection", "brmsfit")}. If
+  the submodel has all terms of the reference model, \code{as_brmsfit}
+  returns the reference model.
 }
 \description{
-The methods for \pkg{projpred} objects convert the projected draws of a
-submodel into a \code{brmsfit}, if the reference model is a
-\code{brmsfit}. The result has class \code{brmsfit_projection}, so
-\code{summary}, \code{predict}, \code{conditional_effects},
-\code{pp_check} and other \pkg{brms} functions work on the projected
-draws.
+The projected draws of a \pkg{projpred} submodel become the draws of a
+\code{brmsfit} object. Then \code{summary}, \code{predict},
+\code{conditional_effects}, \code{pp_check}, \code{loo}, and other
+\pkg{brms} functions work for the submodel. The reference model has to be a
+\code{brmsfit}.
 }
 \details{
-Each projected draw comes from one draw of the reference model
-  (its reference draw) and keeps the chain of that draw. Rhat and ESS of
-  the result describe the MCMC error of the projected draws.
-  \code{as_brmsfit} sets up the submodel with the default priors and
-  \code{\link{brmsformula}} options of \pkg{brms}. It does not copy them
-  from the reference model.
+The submodel can have population-level and group-level terms,
+  \code{s}, \code{t2}, and \code{mo} terms, and offsets. The supported
+  families are \code{gaussian}, \code{bernoulli}, \code{binomial},
+  \code{poisson}, \code{negbinomial}, \code{categorical}, and
+  \code{cumulative}. The latent projection (\code{latent = TRUE} in
+  \pkg{projpred}) does not support \code{categorical}. It also supports
+  \code{weibull}, \code{lognormal}, \code{cox}, \code{beta_binomial},
+  zero-inflated binomial families, zero-inflated and hurdle count families,
+  and censored and truncated responses.
 
-  For the submodel with all terms of the reference model, \pkg{projpred}
-  can return the results of the reference model. \code{as_brmsfit} then
-  returns the reference model fit with all its draws and gives a message.
+  \code{loo} returns the stored LOO. It uses the importance weights of the
+  reference model and does not account for the selection of the predictor
+  terms. The \code{summary} of a \code{\link[projpred:cv_varsel]{cv_varsel}}
+  result with validated search accounts for it. Functions that need draws
+  from the posterior distribution of the submodel, for example \code{waic},
+  \code{kfold}, \code{bridge_sampler}, and \code{update}, stop with an
+  error.
 
-  \bold{Stored cross-validation results}
-
-  With \code{loo = TRUE}, the result stores the LOO without validated
-  search as the \code{"loo"} criterion: a LOO of the submodel, computed
-  with the importance ratios of the reference model. It does not include
-  the selection of the predictor terms, and \code{print()} of it says so.
-  \code{\link[projpred:cv_varsel]{cv_varsel}} with
-  \code{validate_search = TRUE} computes an elpd that includes the
-  selection. \code{summary} of the \code{vsel} object gives it;
-  \code{as_brmsfit} does not store it.
-
-  \bold{Methods}
-
-  \code{loo} returns the stored LOO. \code{loo_predict},
-  \code{loo_epred}, \code{loo_linpred} and the LOO-PIT use its importance
-  ratios, and \code{model_weights} with \code{weights = "loo"} uses its
-  elpd. The following functions stop with an error, also when the
-  \code{brmsfit_projection} is a further model in the call:
-  \code{update}, \code{waic}, \code{psis}, \code{kfold},
-  \code{loo_subsample}, \code{reloo}, \code{loo_moment_match},
-  \code{loo_R2}, \code{loo_model_weights}, \code{bridge_sampler},
-  \code{post_prob}, \code{bayes_factor}, and \code{model_weights} with
-  other \code{weights}.
-
-  \bold{Supported models}
-
-  \itemize{
-  \item Families \code{gaussian}, \code{bernoulli}, \code{binomial},
-  \code{poisson}, \code{negbinomial}, \code{categorical} and
-  \code{cumulative}, with the traditional or augmented-data projection.
-  For \code{negbinomial} with the traditional projection, the
-  \code{shape} of the submodel is the projected shape (element
-  \code{dis} of the projection), also if the reference model has a fixed
-  \code{shape}.
-  \item Families \code{gaussian}, \code{bernoulli}, \code{binomial},
-  \code{poisson}, \code{cumulative}, \code{negbinomial}, \code{weibull},
-  \code{lognormal}, \code{cox}, \code{beta_binomial},
-  \code{zero_inflated_binomial}, \code{zero_inflated_beta_binomial},
-  \code{zero_inflated_poisson}, \code{zero_inflated_negbinomial},
-  \code{hurdle_poisson} and \code{hurdle_negbinomial}, with the latent
-  projection.
-  \item Addition terms \code{trials} and \code{weights}.
-  \item Addition terms \code{cens}, \code{trunc} and \code{bhaz} (without
-  argument \code{gr}), with the latent projection only.
-  \item Smooth terms \code{s} and \code{t2}.
-  \item Monotonic terms \code{mo}, also in interactions, except terms
-  with more than one \code{mo} call, terms of a variable with two levels
-  and the augmented-data projection.
-  For the projected coefficients \eqn{\beta_1, \ldots, \beta_D} of a
-  term, \code{bsp} is \eqn{\sum_k \beta_k / D} and \code{simo} is
-  \eqn{\beta / \sum_k \beta_k}, as
-  \code{\link[projpred:mo_effects]{projpred::mo_effects}} gives them. If
-  the coefficients sum to 0 in a draw, \code{as_brmsfit} stops with an
-  error. If \pkg{projpred}
-  projects without the monotonicity constraint (for example with
-  \code{options(projpred.mo_monotone = FALSE)}), \code{simo} can be
-  outside the simplex; the predictions are still those of the
-  projection. \pkg{projpred} ignores the argument \code{id} of \code{mo},
-  so \code{as_brmsfit} stops with an error for submodels with \code{mo}
-  terms that have the same \code{id}.
-  }
-  \code{as_brmsfit} stops with an error for multivariate models,
-  \code{cumulative} thresholds other than \code{"flexible"}, projected
-  draws from clustering (\code{nclusters}), and \code{te}, \code{ti},
-  Gaussian-process, \code{me}, \code{mi} and \code{cs} terms.
-
-  \bold{Latent projection}
-
-  The submodel has the family of the reference model. Its regression
-  coefficients and group-level parameters are the projected ones. The
-  other parameters are:
-  \itemize{
-  \item \code{gaussian} and \code{lognormal} (identity link only):
-  \code{sigma} is the projected dispersion \code{dis}. By default,
-  \code{\link[projpred:get_refmodel]{get_refmodel}} gives the \code{sigma}
-  draws of the reference model as \code{dis}.
-  \item Families other than \code{gaussian}, \code{lognormal} and
-  \code{cumulative}: the other distributional parameters (for example
-  \code{shape}, \code{phi} and \code{zi}) are those of the reference
-  draw, or their fixed values.
-  \item \code{cox}: the coefficients \code{sbhaz} of the baseline hazard
-  are those of the reference draw, with the basis of the reference model.
-  \item \code{cumulative}: each threshold is the threshold of the
-  reference draw minus the projected intercept.
-  }
-
-  \pkg{projpred} integrates the response-scale results of a submodel over
-  the signal of the reference model that the submodel does not predict
-  (the lost signal, see argument \code{latent_lost} of
-  \code{\link[projpred:extend_family]{projpred::extend_family}}). The
-  submodel does not include the lost signal, except in the \code{sigma} of
-  \code{gaussian} and \code{lognormal}. \code{as_brmsfit} then gives a
-  message, because the log likelihood and the predictions of the submodel
-  differ from those of \pkg{projpred}.
+  The latent projection does not project parameters such as \code{shape} or
+  \code{phi}, so the submodel has the draws of the reference model for them.
+  By default, \pkg{projpred} adds extra variation to the predictions of a
+  latent projection, for the part of the reference model that the submodel
+  does not explain. \code{as_brmsfit} does not add it, so the predictions
+  can differ from those of \pkg{projpred}.
 }
 \examples{
 \dontrun{
 fit <- brm(count ~ zAge + zBase * Trt + (1 | patient),
            data = epilepsy, family = poisson())
 vs <- projpred::varsel(fit)
-prj <- projpred::project(vs, nterms = 2, ndraws = 400)
-fit_prj <- as_brmsfit(prj)
+fit_prj <- as_brmsfit(vs, nterms = 2, ndraws = 400)
 summary(fit_prj)
 loo(fit_prj)
 }

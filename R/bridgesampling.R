@@ -67,9 +67,6 @@
 #' @export bridge_sampler
 #' @export
 bridge_sampler.brmsfit <- function(samples, recompile = FALSE, ...) {
-  stop_if_projection(
-    samples, "Bridge sampling (bridge_sampler(), post_prob(), bayes_factor())"
-  )
   out <- get_criterion(samples, "marglik")
   if (inherits(out, "bridge") && !is.na(out$logml)) {
     # return precomputed criterion

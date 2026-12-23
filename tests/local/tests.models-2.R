@@ -66,15 +66,6 @@ test_that("categorical models work correctly", suppressWarnings({
 
   ce <- conditional_effects(fit2, categorical = TRUE)
   expect_ggplot(plot(ce, plot = FALSE)[[1]])
-
-  # convert a projpred submodel with a group-level term into a brmsfit
-  prj <- projpred::project(fit2, predictor_terms = c("treat", "(1 | subject)"),
-                           ndraws = 20)
-  fit_prj <- SM(as_brmsfit(prj))
-  check_projection(fit_prj, prj)
-  # one ID for all categories, as in projpred
-  expect_true("cor_subject__mu2_Intercept__mu3_Intercept" %in%
-                variables(fit_prj))
 }))
 
 test_that("multivariate normal models work correctly", suppressWarnings({
