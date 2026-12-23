@@ -32,14 +32,15 @@
 #'   times. With argument \code{horizon}, they are the mean event times up to
 #'   \code{horizon} (the restricted mean survival time). If they depend on the
 #'   baseline hazard after its upper boundary knot, \pkg{brms} gives a
-#'   message, unless both this knot and \code{horizon} were set. Argument
-#'   \code{tail} replaces this part of the baseline hazard (see
-#'   \code{\link[brms:addition-terms]{bhaz}}). Truncated Cox models are not
-#'   yet supported.
+#'   message, unless you set both \code{Boundary.knots} in
+#'   \code{\link[brms:addition-terms]{bhaz}} and \code{horizon}. Argument
+#'   \code{tail} replaces argument \code{tail} of \code{bhaz}. Truncated Cox
+#'   models are not yet supported.
 #'
 #'   The mean event times are computed by numerical integration with package
 #'   \pkg{statmod}. Argument \code{nnodes} sets the number of nodes between
-#'   two knots of the baseline hazard (default \code{32}).
+#'   two knots of the baseline hazard (default \code{32}), which is doubled for
+#'   large cumulative hazards.
 #'
 #' @examples
 #' \dontrun{

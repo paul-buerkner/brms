@@ -93,8 +93,8 @@ via argument \code{sample_new_levels}. Both of these arguments are
 documented in \code{\link{prepare_predictions}} along with several
 other useful arguments to control specific aspects of the predictions.
 
-For family \code{cox}, argument \code{tail} replaces the baseline
-  hazard after its upper boundary knot (see
-  \code{\link[brms:addition-terms]{bhaz}}). The log-likelihood of later
-  observations can then differ from the one of the model fit.
+For family \code{cox}, argument \code{tail} replaces argument
+  \code{tail} of \code{\link[brms:addition-terms]{bhaz}}. The
+  log-likelihood of observations after the upper boundary knot of the
+  baseline hazard can then differ from the one of the model fit.
 }
