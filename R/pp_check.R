@@ -121,6 +121,7 @@ pp_check.brmsfit <- function(object, type, ndraws = NULL, prefix = c("ppc", "ppd
   }
   if (!ndraws_given) {
     aps_types <- c(
+      "calibration", "calibration_grouped",
       "error_scatter_avg", "error_scatter_avg_vs_x",
       "intervals", "intervals_grouped",
       "loo_intervals", "loo_pit", "loo_pit_overlay",
@@ -132,9 +133,11 @@ pp_check.brmsfit <- function(object, type, ndraws = NULL, prefix = c("ppc", "ppd
       "stat", "stat_2d", "stat_freqpoly_grouped", "stat_grouped",
       "violin_grouped"
     )
+    # the LOO types need the importance weights of all draws
+    uses_loo <- any(c("lw", "psis_object") %in% names(formals(ppc_fun)))
     if (!is.null(draw_ids)) {
       ndraws <- NULL
-    } else if (type %in% aps_types) {
+    } else if (type %in% aps_types || uses_loo) {
       ndraws <- NULL
       message("Using all posterior draws for ppc type '",
               type, "' by default.")
