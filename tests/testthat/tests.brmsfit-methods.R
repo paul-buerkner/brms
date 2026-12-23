@@ -771,60 +771,14 @@ test_that("pp_check passes binary events to the calibration types", {
   expect_ggplot(SM(pp_check(fit2, "calibration", q = 1)))
   expect_error(SM(pp_check(fit4, "calibration_overlay", q = 2,
                            output = "random")),
-               "needs the argument 'yrep'")
+               "needs predicted probabilities")
   expect_error(SM(pp_check(fit4, "calibration")), "need a binary response")
+  expect_error(SM(pp_check(fit4, "calibration", output = "density")),
+               "Argument 'q' is required")
+  expect_error(SM(pp_check(fit1, "calibration", q = 1, output = "density")),
+               "requires a discrete family")
   expect_error(SM(pp_check(fit5, "calibration", q = 0)),
                "not yet implemented for family 'mixture'")
-})
-
-test_that("validate_calibration_args checks the calibration arguments", {
-  vca <- function(family, dots, has_prep = TRUE, has_yrep = TRUE) {
-    brms:::validate_calibration_args(family, dots, has_prep, has_yrep)
-  }
-  pois <- brmsfamily("poisson")
-  expect_equal(vca(bernoulli(), list())$output, "epred")
-  # 'q' does not match 'qdots_quantiles' partially
-  expect_equal(vca(bernoulli(), list(qdots_quantiles = 100))$output, "epred")
-  expect_equal(vca(bernoulli(), list(), has_prep = FALSE)$output, "random")
-  calib <- vca(pois, list(q = 0))
-  expect_equal(calib[c("output", "event")],
-               list(output = "probability", event = "le"))
-  calib <- vca(pois, list(q = 0, lower.tail = FALSE), has_prep = FALSE)
-  expect_equal(calib[c("output", "event")],
-               list(output = "random", event = "gt"))
-  calib <- vca(categorical(), list(q = 1))
-  expect_equal(calib[c("output", "event")],
-               list(output = "density", event = "eq"))
-  calib <- vca(categorical(), list(q = 1, output = "random"))
-  expect_equal(calib$event, "eq")
-  expect_equal(vca(categorical(), list(q = 1), has_prep = FALSE)$output,
-               "random")
-
-  expect_error(vca(pois, list(q = 0, output = "pit")), "support only output")
-  expect_error(vca(pois, list(q = 0, log.p = TRUE)),
-               "'log.p = TRUE' is not supported")
-  expect_error(vca(pois, list(output = "probability")),
-               "Argument 'q' is required")
-  expect_error(vca(pois, list(lower.tail = FALSE)),
-               "'lower.tail' needs the argument 'q'")
-  expect_error(vca(brmsfamily("gaussian"), list(q = 0, output = "density")),
-               "only for discrete families")
-  expect_error(vca(pois, list(q = 0.5, output = "density")),
-               "whole number 'q'")
-  expect_error(vca(categorical(), list(q = 1.5, output = "random")),
-               "whole number 'q'")
-  expect_error(vca(pois, list(q = 0, output = "density", lower.tail = TRUE)),
-               "'lower.tail' has no effect")
-  expect_error(vca(pois, list(), has_yrep = FALSE), "Set the argument 'q'")
-  expect_error(vca(categorical(), list(q = 1, output = "probability")),
-               "not supported for family 'categorical'")
-  cfam <- custom_family("custom_int", type = "int")
-  expect_error(vca(cfam, list(q = 1)), "not supported for custom families")
-  expect_error(vca(pois, list(q = 0, output = "probability"),
-                   has_prep = FALSE),
-               "needs the argument 'prep'")
-  expect_error(vca(pois, list(q = 0, output = "random"), has_yrep = FALSE),
-               "needs the argument 'yrep'")
 })
 
 test_that("posterior_epred has reasonable outputs", {

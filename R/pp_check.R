@@ -27,9 +27,7 @@
 #'  Only used for ppc types having an \code{x} argument
 #'  and ignored otherwise.
 #' @param ... Further arguments passed to \code{\link{predict.brmsfit}}
-#'   as well as to the PPC function specified in \code{type}. The
-#'   calibration types use \code{q}, \code{output}, \code{lower.tail} and
-#'   \code{log.p} themselves (see 'Details').
+#'   as well as to the PPC function specified in \code{type}.
 #' @inheritParams prepare_predictions.brmsfit
 #'
 #' @return A ggplot object that can be further
@@ -40,30 +38,14 @@
 #' documentation of the \pkg{\link[bayesplot:bayesplot-package]{bayesplot}}
 #' package.
 #'
-#' For the calibration types of \code{bernoulli} models (for example
-#' \code{type = "calibration"}), \code{pp_check} passes the predicted
-#' probabilities of \code{\link{posterior_epred.brmsfit}} to the argument
-#' \code{prep} of the \pkg{bayesplot} function, if the function has this
-#' argument. Otherwise, or with \code{output = "random"}, it passes the
-#' predicted responses to \code{yrep}. With \code{prep}, the uncertainty
-#' band of \code{type = "calibration"} comes from the posterior draws of
-#' the probabilities.
-#'
-#' With the argument \code{q}, the calibration types show the calibration
-#' of the event \eqn{y \le q}, or of the event \eqn{y > q} with
-#' \code{lower.tail = FALSE}. Responses that are not 0 or 1 need this
-#' argument. \code{pp_check} passes the probabilities of the event from
-#' \code{\link{posterior_predict.brmsfit}} with
-#' \code{output = "probability"} to \code{prep}. For discrete families,
-#' \code{output = "density"} gives the event \eqn{y = q} and its
-#' probabilities. For \code{categorical} models, \code{q} is the number of
-#' a category, the event is always \eqn{y = q}, and the default output is
-#' \code{"density"}. With \code{output = "random"}, \code{pp_check} passes
-#' the events of the predicted responses to \code{yrep}. The types
-#' \code{"calibration_overlay"} and \code{"calibration_overlay_grouped"}
-#' need probabilities and do not accept \code{output = "random"}. If the
-#' \pkg{bayesplot} function has no argument \code{prep}, \code{pp_check}
-#' uses \code{output = "random"} when you do not specify \code{output}.
+#' The calibration types, for example \code{type = "calibration"}, compare
+#' binary events with their predicted probabilities. For \code{bernoulli}
+#' models, the event is \eqn{y = 1}. For other models, argument \code{q}
+#' defines the event \eqn{y \le q}, or \eqn{y > q} with
+#' \code{lower.tail = FALSE}. For discrete families, \code{output = "density"}
+#' gives the event \eqn{y = q}, which is the only event for \code{categorical}
+#' models. With \code{output = "random"}, \code{pp_check} uses random events
+#' instead of the predicted probabilities.
 #'
 #' @examples
 #' \dontrun{
@@ -143,25 +125,19 @@ pp_check.brmsfit <- function(object, type, ndraws = NULL, prefix = c("ppc", "ppd
       stop2("Variable '", x, "' could not be found in the data.")
     }
   }
-  # the calibration types get the predicted probabilities of binary events
-  # instead of predicted binary events, if the bayesplot function permits
-  is_calibration <- prefix == "ppc" && grepl("calibration", type) &&
-    !"prep" %in% names(dots)
-  calib <- list(output = "random", q = NULL)
-  if (is_calibration) {
-    calib <- validate_calibration_args(
-      family, dots, has_prep = "prep" %in% names(formals(ppc_fun)),
-      has_yrep = "yrep" %in% names(formals(ppc_fun))
-    )
+  # the calibration types compare binary events with their probabilities
+  calib <- NULL
+  if (prefix == "ppc" && grepl("calibration", type) &&
+      !"prep" %in% names(dots)) {
+    calib <- calibration_args(family, dots, ppc_fun)
     dots[c("output", "q", "lower.tail", "log.p")] <- NULL
   }
-  use_prep <- calib$output %in% c("epred", "probability", "density")
   if (type == "error_binned") {
     if (is_polytomous(family)) {
       stop2("Type '", type, "' is not available for polytomous models.")
     }
     method <- "posterior_epred"
-  } else if (calib$output == "epred") {
+  } else if (identical(calib$output, "epred")) {
     method <- "posterior_epred"
   } else {
     method <- "posterior_predict"
@@ -200,7 +176,7 @@ pp_check.brmsfit <- function(object, type, ndraws = NULL, prefix = c("ppc", "ppd
     # y is ignored in prefix 'ppd' plots
     y <- get_y(object, resp = resp, newdata = newdata, ...)
   }
-  if (is_calibration && is.null(calib$q) && !all(y %in% c(0, 1, NA))) {
+  if (!is.null(calib) && is.null(calib$q) && !all(y %in% c(0, 1, NA))) {
     stop2("The calibration types need a binary response. Set the ",
           "argument 'q' to plot the events 'y <= q'.")
   }
@@ -209,7 +185,10 @@ pp_check.brmsfit <- function(object, type, ndraws = NULL, prefix = c("ppc", "ppd
     list(object, newdata = newdata, resp = resp, draw_ids = draw_ids),
     dots
   )
-  yrep <- do_call(method, c(pred_args, calib$pred_args))
+  if (isTRUE(calib$output %in% c("probability", "density"))) {
+    c(pred_args) <- calib[c("output", "q", "lower.tail")]
+  }
+  yrep <- do_call(method, pred_args)
 
   if (anyNA(y)) {
     warning2("NA responses are not shown in 'pp_check'.")
@@ -217,7 +196,7 @@ pp_check.brmsfit <- function(object, type, ndraws = NULL, prefix = c("ppc", "ppd
     y <- y[take]
     yrep <- yrep[, take, drop = FALSE]
   }
-  if (is_calibration && !is.null(calib$q)) {
+  if (!is.null(calib$q)) {
     y <- calibration_event(y, calib)
     if (calib$output == "random") {
       yrep <- calibration_event(yrep, calib)
@@ -292,7 +271,7 @@ pp_check.brmsfit <- function(object, type, ndraws = NULL, prefix = c("ppc", "ppd
     ppc_args$status_y <- rep(1, length(ppc_args$y))
   }
 
-  if (use_prep) {
+  if (!is.null(calib) && calib$output != "random") {
     # TODO: with 'moment_match = TRUE', the LOO weights belong to the moment
     # matched draws, but the probabilities come from the original draws
     ppc_args$prep <- ppc_args$yrep
@@ -306,104 +285,62 @@ pp_check.brmsfit <- function(object, type, ndraws = NULL, prefix = c("ppc", "ppd
   do_call(ppc_fun, ppc_args)
 }
 
-# validate the arguments that define the binary events of the calibration
-# types and choose the predictions that 'pp_check' passes to bayesplot
+# choose the binary event of the calibration types and its predictions
 # @param family family of the response
 # @param dots list of the '...' arguments of 'pp_check'
-# @param has_prep does the bayesplot function have the argument 'prep'?
-# @param has_yrep does the bayesplot function have the argument 'yrep'?
-# @return a list with the elements 'output' ("epred", "random",
-#   "probability" or "density"), 'q', 'event' ("le", "gt" or "eq") and
-#   'pred_args'
-validate_calibration_args <- function(family, dots, has_prep, has_yrep) {
+# @param ppc_fun the bayesplot function
+# @return a list with the elements 'q', 'lower.tail', 'event' ("le", "gt" or
+#   "eq") and 'output' ("epred", "probability", "density" or "random")
+calibration_args <- function(family, dots, ppc_fun) {
   # '[[' avoids partial matching, for example of 'q' with 'qdots_quantiles'
   q <- dots[["q"]]
   if (!is.null(q)) {
     q <- as_one_numeric(q)
   }
-  lower.tail <- dots[["lower.tail"]]
-  if (!is.null(lower.tail) && is.null(q)) {
-    stop2("Argument 'lower.tail' needs the argument 'q' in the ",
-          "calibration types.")
-  }
-  lower.tail <- as_one_logical(lower.tail %||% TRUE)
-  if (as_one_logical(dots[["log.p"]] %||% FALSE)) {
-    stop2("Argument 'log.p = TRUE' is not supported for the ",
-          "calibration types.")
-  }
+  lower.tail <- as_one_logical(dots[["lower.tail"]] %||% TRUE)
   output <- dots[["output"]]
-  output_given <- !is.null(output)
-  if (output_given) {
-    output <- as_one_character(output)
-    if (!output %in% c("random", "probability", "density")) {
-      stop2("The calibration types support only output 'random', ",
-            "'probability' and 'density'.")
-    }
-  } else if (!has_prep) {
-    output <- "random"
-  } else if (!is.null(q)) {
-    output <- if (is_categorical(family)) "density" else "probability"
-  } else if (family$family == "bernoulli") {
-    output <- "epred"
+  if (!is.null(output)) {
+    output <- match.arg(output, c("probability", "density", "random"))
   } else {
-    output <- "random"
-  }
-  if (output %in% c("probability", "density")) {
-    if (is.null(q)) {
-      stop2("Argument 'q' is required for output '", output, "' ",
-            "in the calibration types.")
-    }
-    if (is.customfamily(family)) {
-      stop2("Output '", output, "' is not supported for custom families ",
-            "in the calibration types. Use output = 'random'.")
-    }
-    is_discrete <- identical(family_info(family, "type"), "int")
-    if (output == "density" && !is_discrete) {
-      stop2("Output 'density' is supported only for discrete families ",
-            "in the calibration types.")
-    }
-    if (output == "probability" && is_categorical(family)) {
-      stop2("Output 'probability' is not supported for family ",
-            "'categorical'. Use output = 'density'.")
-    }
-    if (!has_prep) {
-      stop2("Output '", output, "' needs the argument 'prep' ",
-            "of the bayesplot function of this type.")
+    # older versions of bayesplot do not support predicted probabilities
+    has_prep <- "prep" %in% names(formals(ppc_fun))
+    if (has_prep && !is.null(q) && !is.customfamily(family)) {
+      output <- "probability"
+    } else if (has_prep && is.null(q) && family$family == "bernoulli") {
+      output <- "epred"
+    } else {
+      output <- "random"
     }
   }
-  if (output == "random" && !has_yrep) {
-    if (!output_given && is.null(q)) {
-      stop2("This type needs predicted probabilities. Set the argument 'q'.")
-    }
-    stop2("Output 'random' needs the argument 'yrep' ",
-          "of the bayesplot function of this type.")
+
+  if (output == "random" && !"yrep" %in% names(formals(ppc_fun))) {
+    stop2("This type needs predicted probabilities. Set argument 'q', and ",
+          "do not use output = 'random'.")
   }
+  if (output %in% c("probability", "density") && is.null(q)) {
+    stop2("Argument 'q' is required for output '", output, "'.")
+  }
+  if (output == "density" && !identical(family_info(family, "type"), "int")) {
+    stop2("Output 'density' requires a discrete family.")
+  }
+
   # the categories of a categorical model have no order
   if (output == "density" || is_categorical(family)) {
     event <- "eq"
+    if (output == "probability") {
+      output <- "density"
+    }
   } else if (lower.tail) {
     event <- "le"
   } else {
     event <- "gt"
   }
-  if (event == "eq" && !is.null(q) && q != round(q)) {
-    stop2("The event 'y == q' needs a whole number 'q'.")
-  }
-  if (event == "eq" && !is.null(q) && !is.null(dots[["lower.tail"]])) {
-    stop2("Argument 'lower.tail' has no effect for the event 'y == q'.")
-  }
-  pred_args <- list()
-  if (output == "probability") {
-    pred_args <- nlist(output, q, lower.tail)
-  } else if (output == "density") {
-    pred_args <- nlist(output, q)
-  }
-  nlist(output, q, event, pred_args)
+  nlist(q, lower.tail, event, output)
 }
 
 # binary events of the calibration types
 # @param x vector or matrix of responses
-# @param calib output of 'validate_calibration_args'
+# @param calib output of 'calibration_args'
 # @return integer vector or matrix with the dimensions of 'x'
 calibration_event <- function(x, calib) {
   out <- switch(calib$event,
