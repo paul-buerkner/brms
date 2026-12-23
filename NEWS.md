@@ -7,6 +7,9 @@
 Vehtari. (#1998)
 * Fix missing prior draws of `sample_prior = "yes"` when `normalize = FALSE`.
 Thanks to Aki Vehtari. (#1991)
+* Fix infinite log probabilities of `posterior_predict` with
+`output = "probability"` for small tail probabilities in models without
+truncation. Thanks to Aki Vehtari. (#2001)
 
 # brms 2.24.1
 
