@@ -89,10 +89,9 @@ so that the average weight equals one. Defaults to \code{FALSE}.}
 \item{df}{Degrees of freedom of baseline hazard splines for Cox models
 (see 'Details').}
 
-\item{tail}{Rule for the baseline hazard of Cox models after the upper
-boundary knot of its spline: \code{"constant"} (the default) or
-\code{"loglinear"} (see 'Details'). Post-processing methods use this
-rule.}
+\item{tail}{Baseline hazard of Cox models after the upper boundary knot of
+its spline: \code{"constant"} (the default) or \code{"loglinear"} (see
+'Details').}
 
 \item{...}{For \code{resp_vreal}, vectors of real values.
 For \code{resp_vint}, vectors of integer values. In Stan,
@@ -142,22 +141,16 @@ These functions are almost solely useful when
 
   For Cox models, the knots of the baseline hazard splines are placed at
   the quantiles of the event times. The boundary knots span all times,
-  truncation bounds, and right ends of interval censoring. In \pkg{brms}
-  versions 2.24.1 and earlier, the boundary knots spanned only the times.
-  In \pkg{brms} versions 2.23.1 and earlier, the knots were placed at the
-  quantiles of both event and censoring times, which is generally not
-  recommended. For backwards compatibility, models fitted with those older
-  versions keep their knots and boundary knots in post-processing.
+  truncation bounds, and right ends of interval censoring. Models fitted
+  with \pkg{brms} versions before 2.24.2 keep their old knots in
+  post-processing.
 
   For Cox models, argument \code{tail} of \code{bhaz} sets the baseline
-  hazard after the upper boundary knot of its spline. With
-  \code{"constant"}, the baseline hazard stays at its value at this knot.
-  With \code{"loglinear"}, the log cumulative baseline hazard is linear in
-  log time with the slope at this knot, as in a Weibull model. For observed
-  times and bounds after the upper boundary knot, the model fit uses a
-  constant baseline hazard. For this reason, \code{"loglinear"} requires
-  boundary knots that span all observed times, truncation bounds and right
-  ends of interval censoring, as the default knots do.
+  hazard after the upper boundary knot, which matters for the predictions
+  of late events. \code{"constant"} keeps the value at this knot, and
+  \code{"loglinear"} continues the baseline hazard as in a Weibull model.
+  \code{"loglinear"} requires boundary knots that span all observed times
+  and bounds, as the default knots do.
 }
 \examples{
 \dontrun{
