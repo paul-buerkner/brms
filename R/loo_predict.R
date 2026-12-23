@@ -17,16 +17,8 @@
 #' @param psis_object An optional object returned by \code{\link[loo]{psis}}.
 #'   If \code{psis_object} is missing then \code{\link[loo]{psis}} is executed
 #'   internally, which may be time consuming for models fit to very large datasets.
-#'   It must come from the same posterior draws as the predictions. Use the
-#'   same \code{draw_ids} here and in \code{\link[brms:loo.brmsfit]{loo}}.
-#' @param ndraws Positive integer indicating how many posterior draws should
-#'   be used. If \code{NULL} (the default) all draws are used. Ignored if
-#'   \code{draw_ids} is not \code{NULL}. The PSIS weights and the predictions
-#'   use the same draws.
-#' @param draw_ids An integer vector specifying the posterior draws to be used.
-#'   If \code{NULL} (the default), all draws are used.
-#' @param nsamples Deprecated alias of \code{ndraws}.
-#' @param subset Deprecated alias of \code{draw_ids}.
+#'   It must come from the same posterior draws as the predictions, for example
+#'   from \code{\link[brms:loo.brmsfit]{loo}} with the same \code{draw_ids}.
 #' @param ... Optional arguments passed to the underlying methods that is
 #'   \code{\link[brms:log_lik.brmsfit]{log_lik}}, as well as
 #'   \code{\link[brms:posterior_predict.brmsfit]{posterior_predict}},
@@ -70,13 +62,12 @@
 #' @export
 loo_predict.brmsfit <- function(object, type = c("mean", "var", "quantile"),
                                 probs = 0.5, psis_object = NULL, resp = NULL,
-                                ndraws = NULL, draw_ids = NULL,
-                                nsamples = NULL, subset = NULL, ...) {
+                                ndraws = NULL, draw_ids = NULL, ...) {
   type <- match.arg(type)
   .loo_predictions(
     object, fun = posterior_predict, type = type, probs = probs,
     psis_object = psis_object, resp = resp, ndraws = ndraws,
-    draw_ids = draw_ids, nsamples = nsamples, subset = subset, ...
+    draw_ids = draw_ids, ...
   )
 }
 
@@ -87,13 +78,12 @@ loo_predict.brmsfit <- function(object, type = c("mean", "var", "quantile"),
 #' @export
 loo_epred.brmsfit <- function(object, type = c("mean", "var", "quantile"),
                               probs = 0.5, psis_object = NULL, resp = NULL,
-                              ndraws = NULL, draw_ids = NULL,
-                              nsamples = NULL, subset = NULL, ...) {
+                              ndraws = NULL, draw_ids = NULL, ...) {
   type <- match.arg(type)
   .loo_predictions(
     object, fun = posterior_epred, type = type, probs = probs,
     psis_object = psis_object, resp = resp, ndraws = ndraws,
-    draw_ids = draw_ids, nsamples = nsamples, subset = subset, ...
+    draw_ids = draw_ids, ...
   )
 }
 
@@ -111,13 +101,12 @@ loo_epred <- function(object, ...) {
 #' @export
 loo_linpred.brmsfit <- function(object, type = c("mean", "var", "quantile"),
                                 probs = 0.5, psis_object = NULL, resp = NULL,
-                                ndraws = NULL, draw_ids = NULL,
-                                nsamples = NULL, subset = NULL, ...) {
+                                ndraws = NULL, draw_ids = NULL, ...) {
   type <- match.arg(type)
   .loo_predictions(
     object, fun = posterior_linpred, type = type, probs = probs,
     psis_object = psis_object, resp = resp, ndraws = ndraws,
-    draw_ids = draw_ids, nsamples = nsamples, subset = subset, ...
+    draw_ids = draw_ids, ...
   )
 }
 
@@ -144,14 +133,11 @@ loo_predictive_interval.brmsfit <- function(object, prob = 0.9,
 # of the same posterior draws as the predictions
 # @param object an object of class 'brmsfit'
 # @param fun the prediction method, for example 'posterior_epred'
-# @param type,probs,psis_object,resp see loo_predict.brmsfit
-# @param ndraws,draw_ids,nsamples,subset see loo_predict.brmsfit
+# @param type,probs,psis_object,resp,ndraws,draw_ids see loo_predict.brmsfit
 # @param ... further arguments passed to 'loo' and to 'fun'
 # @return the output of 'E_loo_value'
 .loo_predictions <- function(object, fun, type, probs, psis_object, resp,
-                             ndraws, draw_ids, nsamples, subset, ...) {
-  ndraws <- use_alias(ndraws, nsamples)
-  draw_ids <- use_alias(draw_ids, subset)
+                             ndraws, draw_ids, ...) {
   # select the draws once so that weights and predictions use the same draws
   draw_ids <- validate_draw_ids(object, draw_ids, ndraws)
   if (is.null(psis_object)) {
@@ -169,15 +155,8 @@ loo_predictive_interval.brmsfit <- function(object, prob = 0.9,
 # convenient wrapper around loo::E_loo
 E_loo_value <- function(x, psis_object, type = "mean", probs = 0.5) {
   if (!is_equal(dim(psis_object), dim(x)[1:2])) {
-    dim_psis <- as.integer(dim(psis_object))
-    dim_preds <- dim(x)[1:2]
-    stop2(
-      "The PSIS weights have ", dim_psis[1], " draws and ", dim_psis[2],
-      " observations, but the predictions have ", dim_preds[1], " draws and ",
-      dim_preds[2], " observations. Compute 'psis_object' from the same ",
-      "draws and data as the predictions, for example with the same ",
-      "'draw_ids'."
-    )
+    stop2("'psis_object' and the predictions must have the same draws and ",
+          "observations, for example from the same 'draw_ids'.")
   }
   .E_loo_value <- function(x) {
     y <- loo::E_loo(x, psis_object, type = type, probs = probs)$value
@@ -211,20 +190,13 @@ E_loo_value <- function(x, psis_object, type = "mean", probs = 0.5) {
 #' @aliases loo_R2
 #'
 #' @inheritParams bayes_R2.brmsfit
+#' @inheritParams posterior_predict.brmsfit
 #' @param seed Optional integer used to initialize the random number
 #'   generator.
 #' @param args_epred A named list of further arguments passed only to
 #'   \code{\link[brms:posterior_epred.brmsfit]{posterior_epred}}.
 #' @param args_loglik A named list of further arguments passed only to
 #'   \code{\link[brms:log_lik.brmsfit]{log_lik}}.
-#' @param ndraws Positive integer indicating how many posterior draws should
-#'   be used. If \code{NULL} (the default) all draws are used. Ignored if
-#'   \code{draw_ids} is not \code{NULL}. The PSIS weights and the predictions
-#'   use the same draws.
-#' @param draw_ids An integer vector specifying the posterior draws to be used.
-#'   If \code{NULL} (the default), all draws are used.
-#' @param nsamples Deprecated alias of \code{ndraws}.
-#' @param subset Deprecated alias of \code{draw_ids}.
 #' @param ... Further arguments passed to both
 #'   \code{\link[brms:posterior_epred.brmsfit]{posterior_epred}} and
 #'   \code{\link[brms:log_lik.brmsfit]{log_lik}}.
@@ -270,8 +242,7 @@ loo_R2.brmsfit <- function(object, resp = NULL, summary = TRUE,
                            robust = FALSE, probs = c(0.025, 0.975),
                            seed = NULL, args_epred = list(),
                            args_loglik = list(), ndraws = NULL,
-                           draw_ids = NULL, nsamples = NULL, subset = NULL,
-                           ...) {
+                           draw_ids = NULL, ...) {
   contains_draws(object)
   object <- restructure(object)
   resp <- validate_resp(resp, object)
@@ -308,8 +279,6 @@ loo_R2.brmsfit <- function(object, resp = NULL, summary = TRUE,
     set.seed(seed)
   }
 
-  ndraws <- use_alias(ndraws, nsamples)
-  draw_ids <- use_alias(draw_ids, subset)
   # select the draws once so that weights and predictions use the same draws
   draw_ids <- validate_draw_ids(object, draw_ids, ndraws)
   args_y <- list(object, warn = TRUE, ...)

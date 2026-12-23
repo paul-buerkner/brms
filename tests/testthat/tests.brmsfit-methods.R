@@ -572,9 +572,6 @@ test_that("loo_* methods use the same draws for PSIS weights and predictions", {
     SW(loo_epred(fit1, draw_ids = ids)),
     SW(brms:::E_loo_value(preds, psis))
   )
-  warns <- capture_warnings(llp <- SM(loo_epred(fit1, subset = ids)))
-  expect_true(any(grepl("Argument 'subset' is deprecated", warns)))
-  expect_equal(llp, SW(loo_epred(fit1, draw_ids = ids)))
 
   # 'ndraws' selects the draws with the first call of sample()
   nd <- 15
@@ -585,9 +582,6 @@ test_that("loo_* methods use the same draws for PSIS weights and predictions", {
   draw_ids <- get_draw_ids()
   set.seed(1234)
   llp <- SW(loo_epred(fit1, ndraws = nd))
-  expect_equal(llp, SW(loo_epred(fit1, draw_ids = draw_ids)))
-  set.seed(1234)
-  llp <- SW(loo_epred(fit1, nsamples = nd))
   expect_equal(llp, SW(loo_epred(fit1, draw_ids = draw_ids)))
   set.seed(1234)
   llp <- SW(loo_linpred(fit1, ndraws = nd))
@@ -607,7 +601,7 @@ test_that("loo_* methods use the same draws for PSIS weights and predictions", {
   expect_equal(SW(loo_epred(fit1, psis_object = psis)), SW(loo_epred(fit1)))
   expect_error(
     loo_epred(fit1, psis_object = psis, ndraws = nd),
-    "The PSIS weights have 25 draws and 40 observations, but the predictions"
+    "must have the same draws and observations"
   )
 })
 
@@ -628,10 +622,6 @@ test_that("loo_R2 uses the same draws for PSIS weights and predictions", {
   # after the seed is set, and the Bayesian bootstrap draws follow it
   nd <- 15
   R2 <- SW(loo_R2(fit1, ndraws = nd, seed = 1234, summary = FALSE))
-  set.seed(1234)
-  draw_ids <- sample(seq_len(ndraws(fit1)), nd)
-  expect_equal(R2, SW(loo_R2(fit1, draw_ids = draw_ids, summary = FALSE)))
-  R2 <- SW(loo_R2(fit1, nsamples = nd, seed = 1234, summary = FALSE))
   set.seed(1234)
   draw_ids <- sample(seq_len(ndraws(fit1)), nd)
   expect_equal(R2, SW(loo_R2(fit1, draw_ids = draw_ids, summary = FALSE)))

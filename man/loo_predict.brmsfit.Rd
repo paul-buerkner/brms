@@ -19,8 +19,6 @@
   resp = NULL,
   ndraws = NULL,
   draw_ids = NULL,
-  nsamples = NULL,
-  subset = NULL,
   ...
 )
 
@@ -32,8 +30,6 @@
   resp = NULL,
   ndraws = NULL,
   draw_ids = NULL,
-  nsamples = NULL,
-  subset = NULL,
   ...
 )
 
@@ -47,8 +43,6 @@ loo_epred(object, ...)
   resp = NULL,
   ndraws = NULL,
   draw_ids = NULL,
-  nsamples = NULL,
-  subset = NULL,
   ...
 )
 
@@ -67,23 +61,18 @@ Only used if \code{type = quantile}.}
 \item{psis_object}{An optional object returned by \code{\link[loo]{psis}}.
 If \code{psis_object} is missing then \code{\link[loo]{psis}} is executed
 internally, which may be time consuming for models fit to very large datasets.
-It must come from the same posterior draws as the predictions. Use the
-same \code{draw_ids} here and in \code{\link[brms:loo.brmsfit]{loo}}.}
+It must come from the same posterior draws as the predictions, for example
+from \code{\link[brms:loo.brmsfit]{loo}} with the same \code{draw_ids}.}
 
 \item{resp}{Optional names of response variables. If specified, predictions
 are performed only for the specified response variables.}
 
 \item{ndraws}{Positive integer indicating how many posterior draws should
 be used. If \code{NULL} (the default) all draws are used. Ignored if
-\code{draw_ids} is not \code{NULL}. The PSIS weights and the predictions
-use the same draws.}
+\code{draw_ids} is not \code{NULL}.}
 
 \item{draw_ids}{An integer vector specifying the posterior draws to be used.
 If \code{NULL} (the default), all draws are used.}
-
-\item{nsamples}{Deprecated alias of \code{ndraws}.}
-
-\item{subset}{Deprecated alias of \code{draw_ids}.}
 
 \item{...}{Optional arguments passed to the underlying methods that is
 \code{\link[brms:log_lik.brmsfit]{log_lik}}, as well as
