@@ -2029,11 +2029,8 @@ bhaz_at_times <- function(t, sbhaz, basis, tail) {
 # @param tail rule after the upper boundary knot (see 'bhaz_tail')
 # @param lower.tail are the probabilities P(T <= t) or P(T > t)?
 # @param log.p are the probabilities given on the log scale?
-# @param tol tolerance of the quantiles relative to the width of the
-#   spline domain
 # @return a vector of quantiles with one value per row of 'sbhaz'
-qcox <- function(p, mu, sbhaz, basis, tail, lower.tail = TRUE, log.p = FALSE,
-                 tol = 1e-10) {
+qcox <- function(p, mu, sbhaz, basis, tail, lower.tail = TRUE, log.p = FALSE) {
   lower_knot <- attr(basis, "Boundary.knots")[1]
   upper_knot <- attr(basis, "Boundary.knots")[2]
   if (lower.tail) {
@@ -2074,13 +2071,12 @@ qcox <- function(p, mu, sbhaz, basis, tail, lower.tail = TRUE, log.p = FALSE,
     lo <- ifelse(resid < 0, x, lo)
     hi <- ifelse(resid > 0, x, hi)
     x_new <- x - resid / haz_x$bhaz
-    # a Newton step below the floating-point spacing gives 'x_new' == 'x'
-    # the root is then found, so accept this step at an end of the bracket
+    # if 'x_new' equals 'x', the root is found, also at an end of the bracket
     outside <- !is.finite(x_new) |
       ((x_new <= lo | x_new >= hi) & x_new != x)
     x_new[outside] <- (lo[outside] + hi[outside]) / 2
     out[todo] <- x_new
-    keep <- which(abs(x_new - x) > tol * (upper_knot - lower_knot))
+    keep <- which(abs(x_new - x) > 1e-10 * (upper_knot - lower_knot))
     todo <- todo[keep]
     lo <- lo[keep]
     hi <- hi[keep]

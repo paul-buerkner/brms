@@ -575,9 +575,8 @@ bhaz_basis_matrix <- function(y, args = list(), integrate = FALSE,
     stopifnot(inherits(basis, "MSpline"))
     lower_knot <- attr(basis, "Boundary.knots")[1]
     upper_knot <- attr(basis, "Boundary.knots")[2]
-    # splines2 stops if all values are missing, as in new data without
-    # the response, so missing values are evaluated at the lower boundary
-    # knot and then set to NA
+    # splines2 stops if all values are missing (new data without response),
+    # so evaluate missing values at the lower knot and set them to NA below
     miss <- is.na(y)
     y[miss] <- lower_knot
     # the baseline hazard is zero before the lower boundary knot and stays
