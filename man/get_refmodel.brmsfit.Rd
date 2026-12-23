@@ -40,9 +40,8 @@ based on \code{\link{kfold.brmsfit}}.}
 
 \item{latent}{See argument \code{latent} of
 \code{\link[projpred:extend_family]{extend_family}}. Setting this to
-\code{TRUE} requires a \pkg{projpred} version >= 3.1.0. For some
-families, \pkg{brms} defines the functions for response-scale analyses
-(see 'Details').}
+\code{TRUE} requires a \pkg{projpred} version >= 3.1.0. See 'Details'
+for the supported families.}
 
 \item{brms_seed}{A seed used to infer seeds for \code{\link{kfold.brmsfit}}
 and for sampling group-level effects for new levels (in multilevel models).
@@ -87,30 +86,18 @@ The \code{extract_model_data} function used internally by
   \code{\link[projpred:predict.refmodel]{predict.refmodel}} are passed to
   \code{wrhs} and \code{orhs}, respectively.
 
-  With \code{latent = TRUE}, \pkg{brms} defines the functions for
-  response-scale analyses (see the latent-projection vignette of
-  \pkg{projpred}) for the families \code{gaussian}, \code{binomial},
-  \code{poisson}, \code{negbinomial}, \code{zero_inflated_poisson},
-  \code{zero_inflated_negbinomial}, \code{hurdle_poisson},
-  \code{hurdle_negbinomial}, \code{weibull}, \code{lognormal},
-  \code{beta_binomial}, \code{zero_inflated_binomial}, and
-  \code{zero_inflated_beta_binomial}. These functions support the addition
-  terms \code{cens} (except interval censoring), \code{trunc} (with the same
-  bounds for all observations; not for the beta-binomial, zero-inflated, and
-  hurdle families), and \code{trials}. For \code{binomial} models with one
-  trial per observation and without \code{cens} and \code{trunc}, for
-  \code{bernoulli} models, and for \code{poisson} models without addition
-  terms, \pkg{projpred} defines the functions instead. For other families and
-  addition terms, \pkg{brms} gives a warning, and the response-scale results
-  are \code{NA} or not valid. For \code{binomial} models, it gives an error
-  instead, unless the user passes all of \code{latent_ilink},
-  \code{latent_ll_oscale}, and \code{latent_ppd_oscale}.
+  With \code{latent = TRUE}, results on the response scale are available for
+  the families \code{gaussian}, \code{bernoulli}, \code{binomial},
+  \code{beta_binomial}, \code{poisson}, \code{negbinomial}, \code{weibull},
+  \code{lognormal}, and \code{cumulative}, for the zero-inflated versions of
+  the binomial and count families, and for the hurdle versions of the count
+  families. The addition terms \code{trials}, \code{cens}, and \code{trunc}
+  are supported. \pkg{brms} gives a warning if it does not support the
+  response scale for a model.
 
   With \code{latent = FALSE}, \pkg{projpred} ignores the addition terms
-  \code{se}, \code{mi} (with argument \code{sdy}), \code{trunc},
-  \code{cens}, and \code{rate}, and \pkg{brms} gives a warning. Models with
-  \code{se(sigma = FALSE)} and \code{latent = FALSE} and models with missing
-  response values (\code{mi()}) give an error.
+  \code{se}, \code{mi}, \code{trunc}, \code{cens}, and \code{rate}, and
+  \pkg{brms} gives a warning.
 }
 \examples{
 \dontrun{

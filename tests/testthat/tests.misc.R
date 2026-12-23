@@ -98,16 +98,3 @@ test_that("lsp works correctly", {
     c("inv_logit", "inv_logit_scaled")
   )
 })
-
-test_that("projpred helper names the columns of 'data_oscale'", {
-  # the names of the columns of 'data_oscale' are those of deparse1() in
-  # projpred, also for expressions longer than the width of deparse()
-  x <- quote(I(n_trials_a + n_trials_b + n_trials_c + n_trials_d +
-                 n_trials_e + n_trials_f + n_trials_g + n_trials_h))
-  expect_true(length(deparse(x)) > 1L)
-  expect_equal(
-    brms:::oscale_var_label(x),
-    paste0("I(n_trials_a + n_trials_b + n_trials_c + n_trials_d + ",
-           "n_trials_e + n_trials_f + n_trials_g + n_trials_h)")
-  )
-})
