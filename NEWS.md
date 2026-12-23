@@ -5,6 +5,14 @@
 * Fix `posterior_epred` of truncated `gaussian` and `student` models with
 `se()`, and of `gaussian` models truncated far in the tails. Thanks to Aki
 Vehtari. (#1998)
+* Fix missing prior draws of `sample_prior = "yes"` when `normalize = FALSE`.
+Thanks to Aki Vehtari. (#1991)
+
+# brms 2.24.1
+
+* Minor release to fix some errors in CRAN checks.
+* Recognize namespace-qualified autocorrelation terms such as `brms::ar()`.
+(#1749)
 
 # brms 2.24.0
 

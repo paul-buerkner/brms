@@ -837,6 +837,18 @@ test_that("Stan code for ARMA models is correct", {
   expect_match2(scode, "sderr = scales[(1+Kc):(Kc+1)][1];")
 })
 
+test_that("namespace-qualified autocorrelation terms generate the same Stan code", {
+  dat <- data.frame(y = rep(1:4, 2), x = 1:8, time = 1:8)
+  scode <- as.character(stancode(y ~ x + ar(time, p = 2), dat))
+  separate <- bf(y ~ x, autocor = ~brms::ar(time, p = 2))
+  helper <- bf(y ~ x) + acformula(~brms::ar(time, p = 2))
+
+  expect_equal(as.character(stancode(y ~ x + brms::ar(time, p = 2), dat)), scode)
+  expect_equal(as.character(stancode(separate, dat)), scode)
+  expect_equal(as.character(stancode(helper, dat)), scode)
+  expect_error(acformula(~stats::ar(p = 2)), "must contain at least one")
+})
+
 test_that("Stan code for compound symmetry models is correct", {
   dat <- data.frame(y = rep(1:4, 2), x = 1:8, time = 1:8)
   scode <- stancode(
@@ -2584,6 +2596,19 @@ test_that("centering design matrices can be changed correctly", {
   bform <- bf(y ~ eta, nl = TRUE) + lf(eta ~ x, center = TRUE)
   scode <- stancode(bform, data = dat)
   expect_match2(scode, "nlp_eta += Intercept_eta + Xc_eta * b_eta;")
+})
+
+test_that("priors can be sampled with normalize = FALSE", {
+  dat <- data.frame(y = rnorm(40), g = rep(1:8, 5), x = rnorm(40))
+  bprior <- prior(normal(0, 1), class = b) +
+    prior(normal(0, 2), class = sd)
+  scode <- stancode(y ~ x + (1 + x | g), dat, prior = bprior,
+                    sample_prior = TRUE, normalize = FALSE)
+  expect_match2(scode, "lprior += normal_lupdf(b | 0, 1);")
+  expect_match2(scode, "real prior_b = normal_rng(0,1);")
+  expect_match2(scode, "real prior_sigma = student_t_rng(3,")
+  expect_match2(scode, "real prior_sd_1 = normal_rng(0,2);")
+  expect_match2(scode, "real prior_cor_1 = lkj_corr_rng(M_1,1)[1, 2];")
 })
 
 test_that("to_vector() is correctly removed from prior of SD parameters", {
