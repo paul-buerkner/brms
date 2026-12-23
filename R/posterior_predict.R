@@ -87,10 +87,9 @@
 #'   outputs other than \code{"random"} yet; requesting an unsupported
 #'   combination raises an error.
 #'
-#'   For family \code{cox}, argument \code{tail} replaces the baseline hazard
-#'   after its upper boundary knot (see
-#'   \code{\link[brms:addition-terms]{bhaz}}). For a censored observation,
-#'   \code{output = "pit"} gives the CDF at the censoring time.
+#'   For family \code{cox}, argument \code{tail} replaces argument
+#'   \code{tail} of \code{\link[brms:addition-terms]{bhaz}}. For a censored
+#'   observation, \code{output = "pit"} gives the CDF at the censoring time.
 #'
 #'   For truncated discrete models only: In the absence of any general
 #'   algorithm to sample from truncated discrete distributions, rejection
