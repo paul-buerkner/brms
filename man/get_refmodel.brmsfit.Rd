@@ -92,8 +92,8 @@ The \code{extract_model_data} function used internally by
   \code{lognormal}, and \code{cumulative}, for the zero-inflated versions of
   the binomial and count families, and for the hurdle versions of the count
   families. The addition terms \code{trials}, \code{cens}, and \code{trunc}
-  are supported. \pkg{brms} gives a warning if it does not support the
-  response scale for a model.
+  are supported for most of these families. \pkg{brms} gives a warning if it
+  does not support the response scale for a model.
 
   With \code{latent = FALSE}, \pkg{projpred} ignores the addition terms
   \code{se}, \code{mi}, \code{trunc}, \code{cens}, and \code{rate}, and
