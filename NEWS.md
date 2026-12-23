@@ -1,5 +1,10 @@
 # brms (development version)
 
+### New Features
+
+* Support latent projective predictions for `projpred` methods.
+Thanks to Aki Vehtari. (#1980)
+
 ### Bug Fixes
 
 * Fix `posterior_epred` of truncated `gaussian` and `student` models with
