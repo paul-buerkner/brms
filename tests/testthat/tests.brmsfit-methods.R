@@ -777,6 +777,8 @@ test_that("pp_check passes binary events to the calibration types", {
                "Argument 'q' is required")
   expect_error(SM(pp_check(fit1, "calibration", q = 1, output = "density")),
                "requires a discrete family")
+  expect_error(SM(pp_check(fit4, "calibration", q = 1.5, output = "density")),
+               "needs a whole number")
   expect_error(SM(pp_check(fit5, "calibration", q = 0)),
                "not yet implemented for family 'mixture'")
 })

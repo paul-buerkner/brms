@@ -43,9 +43,11 @@
 #' models, the event is \eqn{y = 1}. For other models, argument \code{q}
 #' defines the event \eqn{y \le q}, or \eqn{y > q} with
 #' \code{lower.tail = FALSE}. For discrete families, \code{output = "density"}
-#' gives the event \eqn{y = q}, which is the only event for \code{categorical}
-#' models. With \code{output = "random"}, \code{pp_check} uses random events
-#' instead of the predicted probabilities.
+#' gives the event \eqn{y = q}. This is the only event for \code{categorical}
+#' models, where \code{q} is the number of a category. With
+#' \code{output = "random"}, \code{pp_check} uses random events instead of the
+#' predicted probabilities. This is the default for custom families and for
+#' types that do not support probabilities in \pkg{bayesplot}.
 #'
 #' @examples
 #' \dontrun{
@@ -299,23 +301,26 @@ calibration_args <- function(family, dots, ppc_fun) {
   }
   lower.tail <- as_one_logical(dots[["lower.tail"]] %||% TRUE)
   output <- dots[["output"]]
+  # does the type support predicted probabilities or random events?
+  has_prep <- "prep" %in% names(formals(ppc_fun))
+  has_yrep <- "yrep" %in% names(formals(ppc_fun))
   if (!is.null(output)) {
     output <- match.arg(output, c("probability", "density", "random"))
+  } else if (has_prep && !is.null(q) && !is.customfamily(family)) {
+    output <- "probability"
+  } else if (has_prep && is.null(q) && family$family == "bernoulli") {
+    output <- "epred"
   } else {
-    # older versions of bayesplot do not support predicted probabilities
-    has_prep <- "prep" %in% names(formals(ppc_fun))
-    if (has_prep && !is.null(q) && !is.customfamily(family)) {
-      output <- "probability"
-    } else if (has_prep && is.null(q) && family$family == "bernoulli") {
-      output <- "epred"
-    } else {
-      output <- "random"
-    }
+    output <- "random"
   }
 
-  if (output == "random" && !"yrep" %in% names(formals(ppc_fun))) {
-    stop2("This type needs predicted probabilities. Set argument 'q', and ",
-          "do not use output = 'random'.")
+  if (output == "random" && !has_yrep) {
+    stop2("This type needs predicted probabilities. Set argument 'q' and ",
+          "output = 'probability' or 'density'.")
+  }
+  if (output != "random" && !has_prep) {
+    stop2("This type supports only output = 'random' in this version of ",
+          "bayesplot.")
   }
   if (output %in% c("probability", "density") && is.null(q)) {
     stop2("Argument 'q' is required for output '", output, "'.")
@@ -329,6 +334,9 @@ calibration_args <- function(family, dots, ppc_fun) {
     event <- "eq"
     if (output == "probability") {
       output <- "density"
+    }
+    if (!is.null(q) && !is_wholenumber(q)) {
+      stop2("The event 'y == q' needs a whole number 'q'.")
     }
   } else if (lower.tail) {
     event <- "le"

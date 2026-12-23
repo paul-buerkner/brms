@@ -87,9 +87,11 @@ binary events with their predicted probabilities. For \code{bernoulli}
 models, the event is \eqn{y = 1}. For other models, argument \code{q}
 defines the event \eqn{y \le q}, or \eqn{y > q} with
 \code{lower.tail = FALSE}. For discrete families, \code{output = "density"}
-gives the event \eqn{y = q}, which is the only event for \code{categorical}
-models. With \code{output = "random"}, \code{pp_check} uses random events
-instead of the predicted probabilities.
+gives the event \eqn{y = q}. This is the only event for \code{categorical}
+models, where \code{q} is the number of a category. With
+\code{output = "random"}, \code{pp_check} uses random events instead of the
+predicted probabilities. This is the default for custom families and for
+types that do not support probabilities in \pkg{bayesplot}.
 }
 \examples{
 \dontrun{
