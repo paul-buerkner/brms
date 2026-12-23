@@ -2,6 +2,9 @@
 
 ### Bug Fixes
 
+* Fix `posterior_epred` of truncated `gaussian` and `student` models with
+`se()`, and of `gaussian` models truncated far in the tails. Thanks to Aki
+Vehtari. (#1998)
 * Fix missing prior draws of `sample_prior = "yes"` when `normalize = FALSE`.
 Thanks to Aki Vehtari. (#1991)
 * Fix infinite log probabilities of `posterior_predict` with
