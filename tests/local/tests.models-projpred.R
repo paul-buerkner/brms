@@ -518,6 +518,8 @@ test_that("projpred latent projection supports Gaussian 'se'",
 
     fit <- brm(y | se(se_y, sigma = TRUE) + cens(c_y) + trunc(lb = 9) ~
                  x1 + x2 + x3, data = dat, refresh = 0)
+    expect_warning(projpred::get_refmodel(fit),
+                   "Use 'latent = TRUE'", fixed = TRUE)
     out <- check_latent_oscale(fit, cens = dat$c_y,
                                data_oscale = data.frame(dat$se_y))
     expect_equal(out$ref$dis, as.data.frame(fit, variable = "sigma")$sigma)
