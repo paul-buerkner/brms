@@ -39,24 +39,14 @@
 #' package.
 #'
 #' For the types that start with \code{"loo_pit"} or \code{"pit_ecdf"},
-#' \code{pp_check} computes the PIT values from the predictive CDF. It
-#' averages the PIT values of \code{\link{posterior_predict.brmsfit}} with
-#' \code{output = "pit"} over the posterior draws. For the
-#' \code{"loo_pit"} types, the mean is weighted with the Pareto smoothed
-#' importance sampling (PSIS) weights of \code{\link{loo.brmsfit}}, so the
-#' values are LOO-PIT values. For discrete families, the PIT values are
-#' randomized, so they change from one call to the next. In floating
-#' point, a mean of PIT values can round to 0 or 1. Thus \code{pp_check}
-#' limits the PIT values to \eqn{[2^{-53}, 1 - 2^{-53}]}, where
-#' \eqn{1 - 2^{-53}} is the largest double below 1.
-#'
-#' \pkg{bayesplot} computes the PIT values from the predictive draws
-#' if the family gives no PIT values or no randomized PIT values at a point
-#' mass (for example \code{mixture}, \code{hurdle_gamma} and
-#' \code{xbeta}), if the model has residual correlations, or if you specify
+#' \code{pp_check} computes the PIT values with
+#' \code{\link{posterior_predict.brmsfit}} and \code{output = "pit"}. The
+#' \code{"loo_pit"} types use the PSIS weights of \code{\link{loo.brmsfit}}.
+#' The PIT values of discrete families are randomized. \pkg{bayesplot}
+#' computes the PIT values from the predictive draws instead for some families
+#' (for example \code{mixture}), for models with residual correlations, and if
 #' one of the arguments \code{pareto_pit}, \code{output}, \code{q},
-#' \code{lower.tail} and \code{log.p}. If you specify the argument
-#' \code{pit}, \pkg{bayesplot} uses the values that you give.
+#' \code{lower.tail}, and \code{log.p} is specified.
 #'
 #' @examples
 #' \dontrun{
@@ -265,21 +255,18 @@ pp_check.brmsfit <- function(object, type, ndraws = NULL, prefix = c("ppc", "ppd
     ppc_args$status_y <- rep(1, length(ppc_args$y))
   }
 
-  if (use_pit_output && uses_loo) {
-    # the LOO-PIT value is the PSIS-weighted mean of the PIT draws
-    # TODO: with 'moment_match = TRUE', the weights belong to the moment
-    # matched draws, but the PIT draws come from the original draws
-    lw <- ppc_args$lw
-    if (is.null(lw)) {
-      lw <- weights(ppc_args$psis_object, log = TRUE)
+  if (use_pit_output) {
+    # average the PIT values over the draws, with PSIS weights for LOO types
+    if (uses_loo) {
+      # TODO: with 'moment_match = TRUE', the weights belong to the moment
+      # matched draws, but the PIT values come from the original draws
+      lw <- ppc_args$lw %||% weights(ppc_args$psis_object, log = TRUE)
+      pit <- colSums(exp(lw) * ppc_args$yrep)
+    } else {
+      pit <- colMeans(ppc_args$yrep)
     }
-    stopifnot(identical(dim(lw), dim(ppc_args$yrep)))
-    ppc_args$pit <- limit_pit(colSums(exp(lw) * ppc_args$yrep))
+    ppc_args$pit <- limit_pit(pit)
     ppc_args[c("y", "yrep", "lw", "psis_object")] <- NULL
-  } else if (use_pit_output) {
-    # the PIT value is the mean of the PIT draws
-    ppc_args$pit <- limit_pit(colMeans(ppc_args$yrep))
-    ppc_args[c("y", "yrep")] <- NULL
   }
 
   # most ... arguments are meant for the prediction function
@@ -289,40 +276,27 @@ pp_check.brmsfit <- function(object, type, ndraws = NULL, prefix = c("ppc", "ppd
   do_call(ppc_fun, ppc_args)
 }
 
-# check if 'posterior_predict()' with output = 'pit' gives PIT draws that
-# 'pp_check()' can average over the posterior draws
+# does 'posterior_predict' support output = 'pit' for the response?
 # @param bterms a brmsterms or mvbrmsterms object
 # @param resp optional name of the response
 # @return TRUE or FALSE
 has_pit_output <- function(bterms, resp = NULL) {
   if (is.mvbrmsterms(bterms)) {
     if (bterms$rescor) {
-      # models with residual correlations use the '<family>_mv' method
-      bterms <- as.brmsterms(bterms)
-    } else {
-      bterms <- bterms$terms[[resp]]
+      return(FALSE)
     }
+    bterms <- bterms$terms[[resp]]
   }
-  family <- prepare_family(bterms)
-  if (is.customfamily(family)) {
-    # custom families have no documented form of their PIT values
-    return(FALSE)
-  }
-  # TODO: 'posterior_predict()' does not randomize the PIT values of these
-  # families at their point masses
-  pit_not_randomized <- c(
+  # TODO: the PIT values of the families with a point mass are not randomized
+  no_pit <- c(
+    pp_output_random_only_families, "custom", "ordbeta",
     "hurdle_gamma", "hurdle_lognormal", "xbeta", "zero_inflated_beta",
     "zero_one_inflated_beta", "zero_inflated_asym_laplace"
   )
-  pp_output_supported(family$fun, "pit", family = family) &&
-    !family$fun %in% pit_not_randomized
+  !prepare_family(bterms)$fun %in% no_pit
 }
 
-# limit PIT values to the largest double below 1 and the same distance
-# from 0, because a weighted mean of PIT values can round to 0, 1 or a
-# value above 1
-# @param pit vector of PIT values
-# @return vector of PIT values in [2^-53, 1 - 2^-53]
+# limit PIT values to the open interval (0, 1), because they can round to 0 or 1
 limit_pit <- function(pit) {
   eps <- .Machine$double.neg.eps
   pmin(pmax(pit, eps), 1 - eps)

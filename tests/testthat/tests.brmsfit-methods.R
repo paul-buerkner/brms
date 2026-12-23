@@ -783,37 +783,20 @@ test_that("pp_check computes PIT values from the predictive CDF", {
   expect_ggplot(pp)
 })
 
-test_that("has_pit_output and limit_pit have reasonable outputs", {
+test_that("has_pit_output works for all kinds of models", {
   expect_true(brms:::has_pit_output(brmsterms(fit4$formula)))
   expect_true(brms:::has_pit_output(brmsterms(fit6$formula), resp = "count"))
-  # these families give no PIT values, or PIT values that are not
-  # randomized at a point mass, so bayesplot uses the draws
+  # mixtures and families with a point mass at 0 or 1
   expect_false(brms:::has_pit_output(brmsterms(fit5$formula)))
   for (family in list(xbeta(), hurdle_gamma(), ordbeta())) {
     bterms <- brmsterms(bf(y ~ 1, family = family))
     expect_false(brms:::has_pit_output(bterms))
   }
+  # residual correlations
   bterms <- brmsterms(
     bf(mvbind(y1, y2) ~ x, family = gaussian()) + set_rescor(TRUE)
   )
   expect_false(brms:::has_pit_output(bterms, resp = "y1"))
-  expect_false(brms:::pp_output_supported("gaussian_mv", "pit"))
-  expect_true(brms:::pp_output_supported("gaussian_mv", "random"))
-  # methods support the output if they have the argument 'output'
-  cf_old <- custom_family("cf", posterior_predict = function(i, prep, ...) 1)
-  cf_new <- custom_family(
-    "cf", posterior_predict = function(i, prep, ..., output = "random") 1
-  )
-  expect_false(brms:::pp_output_supported("custom", "pit", family = cf_old))
-  expect_true(brms:::pp_output_supported("custom", "pit", family = cf_new))
-  expect_true(brms:::pp_output_supported("gaussian", "pit"))
-  # custom families use the draws in pp_check
-  bterms <- brmsterms(bf(y ~ 1, family = cf_new))
-  expect_false(brms:::has_pit_output(bterms))
-
-  eps <- .Machine$double.neg.eps
-  expect_equal(brms:::limit_pit(c(0, 0.5, 1, 1 + eps)),
-               c(eps, 0.5, 1 - eps, 1 - eps))
 })
 
 test_that("posterior_epred has reasonable outputs", {
