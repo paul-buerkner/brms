@@ -237,6 +237,7 @@ test_that("the stored LOO of a projection uses the reference ratios", {
   lo <- loo(fit_prj)
   expect_s3_class(lo, FIXED_TERMS_LOO_CLASS, exact = TRUE)
   expect_identical(lo, fit_prj$criteria$loo)
+  expect_visible(loo(fit_prj))
   # independent computation with loo::E_loo() and the reference draws
   ll_sub <- log_lik(fit_prj)
   ll_ref <- log_lik(fit_gauss, draw_ids = fit_prj$projpred$draw_ids_ref)
