@@ -779,7 +779,8 @@ posterior_predict_xbeta <- function(i, prep, output = "random", ...) {
                             nu = kappa, ...)
 }
 
-posterior_predict_ordbeta <- function(i, prep, ...) {
+posterior_predict_ordbeta <- function(i, prep, output = "random", ...) {
+  validate_pp_output_support("ordbeta", output)
   # mu is already on response scale (0-1) after brms applies link function
   mu <- get_dpar(prep, "mu", i = i)
   phi <- get_dpar(prep, "phi", i = i)
@@ -1185,15 +1186,15 @@ posterior_predict_mixture <- function(i, prep, output = "random", ...) {
 
 # ------------ predict helper-functions ----------------------
 
-# families that currently only support output = "random"
-# (multivariate, time-series, compositional, and diffusion models)
+# families that currently only support output = "random" (multivariate,
+# time-series, compositional, diffusion, and ordered beta models)
 pp_output_random_only_families <- c(
   "gaussian_mv", "student_mv",
   "gaussian_time", "student_time",
   "gaussian_lagsar", "student_lagsar",
   "gaussian_errorsar", "student_errorsar",
   "gaussian_fcor", "student_fcor",
-  "wiener",
+  "wiener", "ordbeta",
   "multinomial", "dirichlet_multinomial",
   "dirichlet", "dirichlet2", "logistic_normal",
   "mixture"
@@ -1441,7 +1442,7 @@ predict_discrete_helper <- function(i, prep, output, distribution, ntrys = 5,
 # @param lb optional lower truncation bound
 # @param ub optional upper truncation bound
 # @param randomized logical indicating whether to use the randomized PIT
-# @param lower.tail logical; if TRUE (default) probabilities are P(X < x)
+# @param lower.tail logical; if TRUE (default) probabilities are P(X <= x)
 # otherwise, P(X > x)
 # @param log.p logical; if TRUE probabilities p are given as log(p)
 # @param ... additional arguments passed to the distribution functions
@@ -1455,6 +1456,15 @@ pp_cdf <- function(q, distribution, lb, ub, randomized, lower.tail = TRUE,
   int_response <- as_one_logical(int_response)
   args <- validate_distribution_args(distribution, fun_prefix = "p", ...)
   pdist <- paste0("p", distribution)
+  if (is.null(lb) && is.null(ub) && !randomized) {
+    pdist_formals <- names(formals(match.fun(pdist)))
+    if (all(c("lower.tail", "log.p") %in% pdist_formals)) {
+      # the distribution function computes the upper tail and the log itself,
+      # which keeps the precision of probabilities close to 0 or 1
+      return(do_call(pdist, c(list(q), args, lower.tail = lower.tail,
+                              log.p = log.p)))
+    }
+  }
   # the lower bound is inclusive for integer responses, and ceiling() keeps
   # a non-integer bound on the support it admits, as log_lik does; see #1923
   lb_internal <- if (int_response && !is.null(lb)) ceiling(lb) - 1 else lb
