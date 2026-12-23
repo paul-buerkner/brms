@@ -685,6 +685,12 @@ stan_log_lik_com_poisson <- function(bterms, ...) {
   sdist(lpdf, p$mu, p$shape, vec = FALSE)
 }
 
+stan_log_lik_gen_poisson1 <- function(bterms, ...) {
+  p <- stan_log_lik_dpars(bterms, reqn = TRUE)
+  p$mu <- stan_log_lik_multiply_rate_denom(p$mu, bterms, reqn = TRUE, ...)
+  sdist("gen_poisson1", p$mu, p$sigma, vec = FALSE)
+}
+
 stan_log_lik_gamma <- function(bterms, ...) {
   reqn <- stan_log_lik_adj(bterms)
   p <- stan_log_lik_dpars(bterms, reqn = reqn)

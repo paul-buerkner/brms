@@ -174,6 +174,11 @@ test_that("posterior_predict for count and survival models runs without errors",
   pred <- brms:::posterior_predict_com_poisson(i, prep = prep)
   expect_equal(length(pred), ns)
 
+  prep_gp <- prep
+  prep_gp$dpars$sigma <- runif(ns, 1, 2)
+  pred <- brms:::posterior_predict_gen_poisson1(i, prep = prep_gp)
+  expect_equal(length(pred), ns)
+
   pred <- brms:::posterior_predict_exponential(i, prep = prep)
   expect_equal(length(pred), ns)
 

@@ -129,6 +129,9 @@ expect_pp_output_matches_dist <- function(entry, i = 1L, tol = 1e-7,
   com_poisson = function(prep, i) {
     list(mu = prep$dpars$mu[, i], shape = prep$dpars$shape)
   },
+  gen_poisson1 = function(prep, i) {
+    list(mu = prep$dpars$mu[, i], sigma = prep$dpars$sigma)
+  },
   discrete_weibull = function(prep, i) {
     list(mu = prep$dpars$mu[, i], shape = prep$dpars$shape)
   },
