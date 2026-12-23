@@ -1,3 +1,11 @@
+# brms (development version)
+
+### Bug Fixes
+
+* Fix `posterior_epred` of truncated `gaussian` and `student` models with
+`se()`, and of `gaussian` models truncated far in the tails. Thanks to Aki
+Vehtari. (#1998)
+
 # brms 2.24.0
 
 ### New Features
