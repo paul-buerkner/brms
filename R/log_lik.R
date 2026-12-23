@@ -30,11 +30,10 @@
 #' @template details-newdata-na
 #' @template details-allow_new_levels
 #'
-#' @details For family \code{cox}, argument \code{tail}, passed via
-#'   \code{...}, replaces the rule of \code{\link[brms:addition-terms]{bhaz}}
-#'   after the upper boundary knot of the baseline hazard. For observations
-#'   after this knot, a \code{tail} that differs from the rule of the fitted
-#'   model gives a log-likelihood that the model fit did not use.
+#' @details For family \code{cox}, argument \code{tail} replaces argument
+#'   \code{tail} of \code{\link[brms:addition-terms]{bhaz}}. The
+#'   log-likelihood of observations after the upper boundary knot of the
+#'   baseline hazard can then differ from the one of the model fit.
 #'
 #' @aliases log_lik
 #' @method log_lik brmsfit

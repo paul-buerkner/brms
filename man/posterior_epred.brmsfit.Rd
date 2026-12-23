@@ -94,24 +94,18 @@ documented in \code{\link{prepare_predictions}} along with several
 other useful arguments to control specific aspects of the predictions.
 
 For family \code{cox}, the expected values are the mean event
-  times. With argument \code{horizon}, passed via \code{...}, they are
-  the mean event times restricted to \code{horizon} (the restricted
-  mean survival time). After the upper boundary knot of the spline of
-  the baseline hazard, the baseline hazard follows argument \code{tail}
-  of \code{\link[brms:addition-terms]{bhaz}}. Argument \code{tail},
-  passed via \code{...}, replaces this rule (\code{"constant"} or
-  \code{"loglinear"}). The mean event time without \code{horizon}
-  depends on this rule. If the integral extends after the upper boundary
-  knot, \pkg{brms} gives a message, unless the user set both the boundary
-  knots in \code{bhaz} and \code{horizon}. For truncated Cox models, the
-  expected values are conditional on the truncation bounds.
+  times. With argument \code{horizon}, they are the mean event times up to
+  \code{horizon} (the restricted mean survival time). If they depend on the
+  baseline hazard after its upper boundary knot, \pkg{brms} gives a
+  message, unless you set both \code{Boundary.knots} in
+  \code{\link[brms:addition-terms]{bhaz}} and \code{horizon}. Argument
+  \code{tail} replaces argument \code{tail} of \code{bhaz}. For truncated
+  Cox models, the expected values are conditional on the truncation bounds.
 
-  \pkg{brms} integrates the survival function with Gauss-Legendre
-  quadrature in each interval between two knots. Argument \code{nnodes},
-  passed via \code{...}, sets the number of nodes per interval (default
-  \code{32}). If the cumulative hazard over the integral exceeds 100,
-  \pkg{brms} uses twice as many nodes. The integration requires package
-  \pkg{statmod}.
+  The mean event times are computed by numerical integration with package
+  \pkg{statmod}. Argument \code{nnodes} sets the number of nodes between
+  two knots of the baseline hazard (default \code{32}), which is doubled for
+  large cumulative hazards.
 }
 \examples{
 \dontrun{
