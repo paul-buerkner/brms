@@ -1,3 +1,10 @@
+# brms (development version)
+
+### Bug Fixes
+
+* Fix missing prior draws of `sample_prior = "yes"` when `normalize = FALSE`.
+Thanks to Aki Vehtari. (#1991)
+
 # brms 2.24.1
 
 * Minor release to fix some errors in CRAN checks.
