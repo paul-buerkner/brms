@@ -1,3 +1,10 @@
+# brms (development version)
+
+### Bug Fixes
+
+* Fix missing prior draws of `sample_prior = "yes"` when `normalize = FALSE`.
+Thanks to Aki Vehtari. (#1991)
+
 # brms 2.24.0
 
 ### New Features
@@ -17,8 +24,6 @@ Thanks to Robert Kubinec. (#1852)
 
 ### Bug Fixes
 
-* Fix missing prior draws of `sample_prior = "yes"` when `normalize = FALSE`.
-Thanks to Aki Vehtari. (#1991)
 * Fix predictions of `gp` terms with a factor `by` variable in models
 with other `gp` terms. Thanks to Nicholas Clark. (#1979)
 * Evaluate the Stan functions of ordinal models on the log scale, as `log_lik`
