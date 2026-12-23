@@ -333,10 +333,12 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
         object = object, family = family, bterms = bterms, resp = resp,
         warn = !from_cvrefbuilder
       )
-    } else if (has_ad_terms(bterms, "trials") &&
-               !"latent_oscale_vars" %in% names(args)) {
-      stop2("For models with 'trials', the response-scale functions also need ",
-            "argument 'latent_oscale_vars' (see ?projpred::extend_family).")
+    }
+    if (has_ad_terms(bterms, "trials") &&
+        !"latent_oscale_vars" %in% names(args)) {
+      # without the numbers of trials, the results would be wrong
+      stop2("Models with 'trials' need response-scale functions and argument ",
+            "'latent_oscale_vars' (see ?projpred::extend_family).")
     }
     # TODO: If requested by users, add response-scale support for more families.
     # Ordinal families other than cumulative() need a `latent_ilink` function
