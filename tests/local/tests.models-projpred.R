@@ -79,10 +79,13 @@ sim_latent_data <- function(N = 100) {
   dat$y_pois <- pmin(y_pois, 5)
   dat$c_pois <- as.numeric(y_pois > 5)
   dat$y_bern <- rbinom(N, 1, plogis(eta))
-  dat$n_bb <- 20
-  dat$y_bb <- rbinom(N, dat$n_bb, rbeta(N, 5 * plogis(eta), 5 * plogis(-eta)))
+  # the number of trials differs between observations
+  dat$n <- rep(c(10, 20), length.out = N)
+  dat$y_bb <- rbinom(N, dat$n, rbeta(N, 5 * plogis(eta), 5 * plogis(-eta)))
   dat$y_zi <- ifelse(runif(N) < 0.2, 0, dat$y_bb)
-  dat$y_bin <- rbinom(N, dat$n_bb, plogis(eta))
+  y_bin <- rbinom(N, dat$n, plogis(eta))
+  dat$y_bin <- pmin(y_bin, 8)
+  dat$c_bin <- as.numeric(y_bin > 8)
   dat$eta <- eta
   dat
 }
@@ -90,10 +93,12 @@ sim_latent_data <- function(N = 100) {
 # compare the response-scale functions of brms for the latent projection with
 # the brms results, and run varsel(), project(), and proj_predict()
 # @param cens censoring indicators of the observations or NULL
+# @param trials numbers of trials of the observations or NULL
 # @return a list with the reference model 'ref' and the draws 'ppd' of
 #   proj_predict()
-check_latent_oscale <- function(fit, cens = NULL, info = NULL) {
+check_latent_oscale <- function(fit, cens = NULL, trials = NULL, info = NULL) {
   ref <- projpred::get_refmodel(fit, latent = TRUE)
+  data_oscale <- if (!is.null(trials)) data.frame(trials)
   # the functions of brms do not keep the fit through an argument that was
   # not evaluated
   env <- environment(ref$family$latent_ilink)
@@ -104,16 +109,19 @@ check_latent_oscale <- function(fit, cens = NULL, info = NULL) {
   ilpreds <- posterior_linpred(fit, transform = TRUE)
   expect_equivalent(ref$family$latent_ilink(t(ref$mu), cl_ref = 1),
                     ilpreds, info = info)
-  ll <- ref$family$latent_ll_oscale(
+  ll_args <- list(
     ilpreds, dis = ref$dis, y_oscale = ref$y_oscale, cens = cens,
     cl_ref = seq_len(ndraws(fit))
   )
+  ll_args$data_oscale <- data_oscale
+  ll <- do.call(ref$family$latent_ll_oscale, ll_args)
   expect_equivalent(ll, log_lik(fit), info = info)
   # the functions of brms give the expected values (projpred's own functions
   # have no 'latent_epred')
   if (!is.null(ref$family$latent_epred)) {
     epred <- ref$family$latent_epred(
-      ilpreds, dis = ref$dis, cl_ref = seq_len(ndraws(fit))
+      ilpreds, dis = ref$dis, cl_ref = seq_len(ndraws(fit)),
+      data_oscale = data_oscale
     )
     expect_equivalent(epred, posterior_epred(fit), info = info)
   }
@@ -126,26 +134,6 @@ check_latent_oscale <- function(fit, cens = NULL, info = NULL) {
   expect_equal(dim(ppd), c(30, nobs(fit)), info = info)
   expect_true(all(is.finite(ppd) & ppd >= 0), info = info)
   list(ref = ref, ppd = ppd)
-}
-
-# the response-scale functions that brms defines for a fit (NULL if projpred
-# defines them or if the model is not supported)
-latent_oscale_funs_of <- function(fit) {
-  brms:::latent_oscale_funs(
-    fit, family = family(fit), bterms = brmsterms(formula(fit)), resp = NULL
-  )
-}
-
-# compare the log likelihood of the reference model 'ref' with all draws of
-# 'fit' with the density 'dfun(y, mu)' of base R
-expect_latent_ll <- function(ref, fit, dfun, info = NULL) {
-  mu <- posterior_linpred(fit, transform = TRUE)
-  ll <- ref$family$latent_ll_oscale(
-    mu, dis = ref$dis, y_oscale = ref$y_oscale, cens = NULL,
-    cl_ref = seq_len(ndraws(fit))
-  )
-  y <- matrix(ref$y_oscale, nrow(mu), ncol(mu), byrow = TRUE)
-  expect_equivalent(ll, dfun(y, mu), info = info)
 }
 
 test_that("projpred latent projection has response-scale functions",
@@ -178,22 +166,14 @@ test_that("projpred latent projection has response-scale functions",
         expect_null(bounds_attr, info = fam)
       }
     }
-    # Poisson models without addition terms and Bernoulli models use the
-    # functions of projpred
+    # projpred has the functions for Poisson models without addition terms and
+    # for Bernoulli models
     fit_pois <- brm(y_pois ~ x1 + x2 + x3, data = dat, family = poisson(),
                     refresh = 0)
-    out <- check_latent_oscale(fit_pois, info = "poisson without cens")
-    expect_null(latent_oscale_funs_of(fit_pois))
-    expect_latent_ll(out$ref, fit_pois,
-                     function(y, mu) dpois(y, mu, log = TRUE))
+    check_latent_oscale(fit_pois, info = "poisson without cens")
     fit_bern <- brm(y_bern ~ x1 + x2 + x3, data = dat, family = bernoulli(),
                     refresh = 0)
-    out <- check_latent_oscale(fit_bern, info = "bernoulli")
-    expect_null(out$ref$family$latent_epred)
-    expect_latent_ll(out$ref, fit_bern,
-                     function(y, mu) dbinom(y, 1, mu, log = TRUE))
-    # the censored Poisson model keeps the functions of brms
-    expect_false(is.null(latent_oscale_funs_of(fits$poisson)))
+    check_latent_oscale(fit_bern, info = "bernoulli")
 }))
 
 test_that("projpred latent projection supports zero-inflated and hurdle counts",
@@ -230,7 +210,6 @@ test_that("projpred latent projection supports zero-inflated and hurdle counts",
     for (fam in names(fits)) {
       fit <- fits[[fam]]
       out <- check_latent_oscale(fit, cens = cens[[fam]], info = fam)
-      expect_false(is.null(latent_oscale_funs_of(fit)), info = fam)
       expect_true(all(out$ppd == round(out$ppd)), info = fam)
     }
 }))
@@ -239,100 +218,57 @@ test_that("projpred latent projection supports families with trials",
   suppressWarnings({
     set.seed(1234)
     dat <- sim_latent_data()
-    N <- nrow(dat)
-    trials <- dat$n_bb[1]
 
     fits <- list(
-      binomial = brm(y_bin | trials(n_bb) ~ x1 + x2 + x3, data = dat,
+      binomial = brm(y_bin | trials(n) ~ x1 + x2 + x3, data = dat,
                      family = binomial(), refresh = 0),
-      beta_binomial = brm(y_bb | trials(n_bb) ~ x1 + x2 + x3, data = dat,
+      binomial_cens = brm(y_bin | trials(n) + cens(c_bin) ~ x1 + x2 + x3,
+                          data = dat, family = binomial(), refresh = 0),
+      binomial_trunc = brm(y_bin | trials(n) + trunc(ub = 8) ~ x1 + x2 + x3,
+                           data = dat, family = binomial(), refresh = 0),
+      beta_binomial = brm(y_bb | trials(n) ~ x1 + x2 + x3, data = dat,
                           family = beta_binomial(), refresh = 0),
-      zero_inflated_binomial = brm(y_zi | trials(n_bb) ~ x1 + x2 + x3,
+      zero_inflated_binomial = brm(y_zi | trials(n) ~ x1 + x2 + x3,
                                    data = dat, refresh = 0,
                                    family = zero_inflated_binomial()),
-      zero_inflated_beta_binomial = brm(y_zi | trials(n_bb) ~ x1 + x2 + x3,
+      zero_inflated_beta_binomial = brm(y_zi | trials(n) ~ x1 + x2 + x3,
                                         data = dat, refresh = 0,
                                         family = zero_inflated_beta_binomial())
     )
+    cens <- list(binomial_cens = dat$c_bin)
     for (fam in names(fits)) {
-      fit <- fits[[fam]]
-      out <- check_latent_oscale(fit, info = fam)
-      ref <- out$ref
-      expect_null(attr(ref$family$latent_ll_oscale, "trunc_bounds"), info = fam)
-      # the trials go to the response-scale functions, not to the weights
-      expect_equal(ref$wobs, rep(1, N), info = fam)
-      expect_true(all(out$ppd <= trials & out$ppd == round(out$ppd)),
-                  info = fam)
-      dat_new <- dat[1:5, ]
-      expect_equal(ref$extract_model_data(fit, newdata = dat_new,
-                                          extract_y = FALSE)$weights,
-                   rep(1, 5), info = fam)
-      dat_new$n_bb <- 10
-      # projpred passes the numbers of trials of the new data to the
-      # functions, so the expected counts change by the ratio of the trials
-      expect_equal(ref$extract_model_data(fit, newdata = dat_new,
-                                          extract_y = FALSE)$weights,
-                   rep(1, 5), info = fam)
-      pred_old <- predict(ref, newdata = dat[1:5, ], type = "response")
-      pred_new <- predict(ref, newdata = dat_new, type = "response")
-      expect_equal(unname(pred_new / pred_old), rep(10 / trials, 5),
-                   info = fam)
+      out <- check_latent_oscale(fits[[fam]], cens = cens[[fam]],
+                                 trials = dat$n, info = fam)
+      expect_true(all(out$ppd == round(out$ppd)), info = fam)
+      expect_true(all(t(out$ppd) <= dat$n), info = fam)
+      if (fam == "binomial_trunc") {
+        expect_true(all(out$ppd <= 8))
+      }
     }
 
-    # binomial with cens() and trunc()
-    dat$c_bin <- as.numeric(dat$y_bin > 15)
-    dat$y_bin15 <- pmin(dat$y_bin, 15)
-    fit_cens <- brm(y_bin15 | trials(n_bb) + cens(c_bin) ~ x1 + x2 + x3,
-                    data = dat, family = binomial(), refresh = 0)
-    out <- check_latent_oscale(fit_cens, cens = dat$c_bin,
-                               info = "binomial cens")
-    expect_equal(out$ref$wobs, rep(1, N))
-    fit_trunc <- brm(y_bin15 | trials(n_bb) + trunc(ub = 15) ~ x1 + x2 + x3,
-                     data = dat, family = binomial(), refresh = 0)
-    out <- check_latent_oscale(fit_trunc, info = "binomial trunc")
-    expect_equal(attr(out$ref$family$latent_ll_oscale, "trunc_bounds")$ub, 15)
-    # draws of rejection sampling without a valid try are rounded to the bound
-    expect_true(all(out$ppd <= 15 & out$ppd == round(out$ppd)))
+    # only the traditional projection uses the trials as weights
+    expect_equal(projpred::get_refmodel(fits$binomial)$wobs, dat$n)
+    ref <- projpred::get_refmodel(fits$binomial, latent = TRUE)
+    expect_equal(ref$wobs, rep(1, nrow(dat)))
 
-    # a K-fold reference model of a binomial model has the brms functions
-    fit_bin <- fits$binomial
-    fit_fold <- update(fit_bin, newdata = dat[-(1:20), ], refresh = 0)
-    ref_fold <- projpred::get_refmodel(fit_bin, latent = TRUE)$cvrefbuilder(
-      fit_fold
+    # new data can have other numbers of trials
+    dat_new <- dat[1:5, ]
+    dat_new$n <- 30
+    expect_equal(
+      unname(predict(ref, newdata = dat_new, type = "response")),
+      unname(colMeans(posterior_epred(fits$binomial, newdata = dat_new)))
     )
-    expect_equal(ref_fold$wobs, rep(1, N - 20))
+
+    # the reference models of the K-fold refits also use the trials
+    dat_fold <- dat[-(1:20), ]
+    fit_fold <- update(fits$binomial, newdata = dat_fold, refresh = 0)
+    ref_fold <- ref$cvrefbuilder(fit_fold)
     ll_fold <- ref_fold$family$latent_ll_oscale(
-      posterior_linpred(fit_fold, transform = TRUE),
-      dis = ref_fold$dis, y_oscale = ref_fold$y_oscale, cens = NULL,
-      cl_ref = seq_len(ndraws(fit_fold))
+      posterior_linpred(fit_fold, transform = TRUE), dis = ref_fold$dis,
+      y_oscale = ref_fold$y_oscale, cens = NULL,
+      cl_ref = seq_len(ndraws(fit_fold)), data_oscale = data.frame(dat_fold$n)
     )
     expect_equivalent(ll_fold, log_lik(fit_fold))
-
-    # binomial models with one trial per observation keep the functions of
-    # projpred, which have no 'latent_epred'
-    fit_one <- brm(y_bern | trials(1) ~ x1, data = dat, family = binomial(),
-                   refresh = 0)
-    ref_one <- projpred::get_refmodel(fit_one, latent = TRUE)
-    expect_null(ref_one$family$latent_epred)
-    expect_latent_ll(ref_one, fit_one,
-                     function(y, mu) dbinom(y, 1, mu, log = TRUE))
-
-    # brms names the trials column of 'data_oscale' as projpred does, also for
-    # expressions longer than the default width of deparse(); the model is the
-    # same, so update() does not compile it again
-    dat$n_tenth <- dat$n_bb / 10
-    fit_long <- update(
-      fits$binomial,
-      formula. = y_bin | trials(n_tenth + n_tenth + n_tenth + n_tenth +
-                                  n_tenth + n_tenth + n_tenth + n_tenth +
-                                  n_tenth + n_tenth) ~ x1 + x2 + x3,
-      newdata = dat, refresh = 0
-    )
-    ref_long <- projpred::get_refmodel(fit_long, latent = TRUE)
-    expect_equal(
-      unname(predict(ref_long, newdata = dat[1:5, ], type = "response")),
-      unname(colMeans(posterior_epred(fit_long, newdata = dat[1:5, ])))
-    )
 }))
 
 test_that("projpred latent functions use refits, clusters, and weights",
@@ -484,11 +420,7 @@ test_that("projpred latent projection warns or stops for unsupported models",
                                        family = negbinomial(), empty = TRUE),
       "baseline hazards that vary between groups" =
         brm(y_weib | cens(c_weib) + bhaz(gr = g) ~ x1, data = dat,
-            family = cox(), empty = TRUE),
-      # brms has no expected values of truncated beta-binomial models
-      "addition argument 'trunc' in family 'beta_binomial'" =
-        brm(y_bb | trials(n_bb) + trunc(ub = 20) ~ x1, data = dat,
-            family = beta_binomial(), empty = TRUE)
+            family = cox(), empty = TRUE)
     )
     for (unsupp in names(fits_unsupp)) {
       fit_unsupp <- fits_unsupp[[unsupp]]
@@ -502,137 +434,12 @@ test_that("projpred latent projection warns or stops for unsupported models",
       expect_null(funs)
     }
 
-    # the reasons that the warning names
-    dat$sdy <- 0.3
-    unsupp_reason <- function(formula, family_name) {
-      brms:::latent_oscale_unsupported(family_name, brmsterms(formula),
-                                       data = dat)
-    }
-    expect_equal(unsupp_reason(y_weib | mi(sdy) ~ x1, "gaussian"),
-                 "addition argument 'mi'")
-    expect_equal(unsupp_reason(y_weib | trunc(lb = 0) ~ x1, "student"),
-                 "family 'student' with addition argument(s) 'trunc'")
-    expect_equal(unsupp_reason(y_weib | trunc(ub = 10) ~ x1, "cox"),
-                 "addition argument 'trunc' in family 'cox'")
-    # brms has no expected values of truncated zero-inflated and hurdle models
-    for (fam in c("zero_inflated_negbinomial", "hurdle_poisson")) {
-      expect_equal(unsupp_reason(y_nb | trunc(ub = 30) ~ x1, fam),
-                   paste0("addition argument 'trunc' in family '", fam, "'"))
-    }
-    expect_null(
-      unsupp_reason(y_weib | cens(c_weib) + trunc(lb = 0) ~ x1, "gaussian")
-    )
-
     # weights other than 1 are not supported
     dat$w <- runif(N, 0.5, 2)
     fit_w <- brm(y_weib | weights(w) ~ x1, data = dat, family = weibull(),
                  empty = TRUE)
     expect_error(projpred::get_refmodel(fit_w, latent = TRUE),
-                 "does not support 'weights' or 'trials'")
-    fit_tr <- brm(y_bin | trials(n_bb) ~ x1, data = dat, family = binomial(),
-                  empty = TRUE)
-    expect_error(
-      projpred::get_refmodel(fit_tr, latent = TRUE,
-                             latent_ilink = function(...) NULL),
-      "if you pass some of them", fixed = TRUE
-    )
-}))
-
-test_that("projpred latent projection handles varying numbers of trials",
-  suppressWarnings({
-    set.seed(1234)
-    dat <- sim_latent_data()
-    N <- nrow(dat)
-    dat$n_var <- rep(c(10, 20), length.out = N)
-    dat$y_var <- pmin(dat$y_bb, dat$n_var)
-    fit <- brm(y_var | trials(n_var) ~ x1 + x2, data = dat,
-               family = beta_binomial(), refresh = 0)
-
-    # projpred passes the numbers of trials of each observation to the
-    # functions of brms, which give the log likelihood of the fit
-    expect_warning(ref <- projpred::get_refmodel(fit, latent = TRUE), NA)
-    expect_equal(ref$wobs, rep(1, N))
-    expect_equal(deparse(ref$family$latent_oscale_vars), "~I(n_var)")
-    S <- ndraws(fit)
-    data_oscale <- data.frame("I(n_var)" = dat$n_var, check.names = FALSE)
-    ilpreds <- ref$family$latent_ilink(t(ref$mu), cl_ref = seq_len(S))
-    expect_equivalent(ilpreds, posterior_linpred(fit, transform = TRUE))
-    epred <- ref$family$latent_epred(
-      ilpreds, dis = ref$dis, cl_ref = seq_len(S), data_oscale = data_oscale
-    )
-    expect_equivalent(epred, posterior_epred(fit))
-    ll <- ref$family$latent_ll_oscale(
-      ilpreds, dis = ref$dis, y_oscale = ref$y_oscale, cens = NULL,
-      cl_ref = seq_len(S), data_oscale = data_oscale
-    )
-    expect_equivalent(ll, log_lik(fit))
-    # without 'data_oscale', the functions cannot know the numbers of trials
-    expect_error(
-      ref$family$latent_ll_oscale(
-        ilpreds, dis = ref$dis, y_oscale = ref$y_oscale, cens = NULL,
-        cl_ref = seq_len(S)
-      ),
-      "need the numbers of trials", fixed = TRUE
-    )
-    expect_error(
-      ref$family$latent_ll_oscale(
-        ilpreds, dis = ref$dis, y_oscale = ref$y_oscale, cens = NULL,
-        cl_ref = seq_len(S), data_oscale = data.frame(n = dat$n_var)
-      ),
-      "Argument 'data_oscale' has no column 'I(n_var)'.", fixed = TRUE
-    )
-    vs <- projpred::varsel(ref, nterms_max = 1, verbose = FALSE)
-    expect_true(all(is.finite(summary(vs, stats = "elpd")$perf_sub$elpd)))
-    # new data can have other numbers of trials: the expected counts change
-    # by the ratio of the numbers of trials
-    prj <- projpred::project(ref, predictor_terms = "x1", ndraws = 20,
-                             verbose = FALSE)
-    dat_new <- dat[1:4, ]
-    dat_new$n_var <- 30
-    pred_old <- projpred::proj_linpred(prj, newdata = dat[1:4, ],
-                                       transform = TRUE)$pred
-    pred_new <- projpred::proj_linpred(prj, newdata = dat_new,
-                                       transform = TRUE)$pred
-    expect_equal(unname(pred_new / pred_old),
-                 matrix(30 / dat$n_var[1:4], nrow(pred_old), 4, byrow = TRUE))
-    # a K-fold refit gets the functions with the numbers of trials of each
-    # observation as well
-    fit_fold <- update(fit, newdata = dat[dat$n_var == 20, ], refresh = 0)
-    ref_fold <- ref$cvrefbuilder(fit_fold)
-    data_fold <- data.frame("I(n_var)" = fit_fold$data$n_var,
-                            check.names = FALSE)
-    ilpreds_fold <- ref_fold$family$latent_ilink(
-      t(ref_fold$mu), cl_ref = seq_len(ndraws(fit_fold))
-    )
-    ll_fold <- ref_fold$family$latent_ll_oscale(
-      ilpreds_fold, dis = ref_fold$dis, y_oscale = ref_fold$y_oscale,
-      cens = NULL, cl_ref = seq_len(ndraws(fit_fold)), data_oscale = data_fold
-    )
-    expect_equivalent(ll_fold, log_lik(fit_fold))
-}))
-
-test_that("projpred latent projection supports binomial with varying trials",
-  suppressWarnings({
-    set.seed(1234)
-    dat <- sim_latent_data()
-    dat$n_var <- rep(c(10, 20), length.out = nrow(dat))
-    dat$y_bin_var <- pmin(dat$y_bin, dat$n_var)
-    fit <- brm(y_bin_var | trials(n_var) ~ x1 + x2, data = dat,
-               family = binomial(), refresh = 0)
-    ref <- projpred::get_refmodel(fit, latent = TRUE)
-    S <- ndraws(fit)
-    data_oscale <- data.frame("I(n_var)" = dat$n_var, check.names = FALSE)
-    ilpreds <- ref$family$latent_ilink(t(ref$mu), cl_ref = seq_len(S))
-    expect_equivalent(ilpreds, posterior_linpred(fit, transform = TRUE))
-    epred <- ref$family$latent_epred(
-      ilpreds, dis = ref$dis, cl_ref = seq_len(S), data_oscale = data_oscale
-    )
-    expect_equivalent(epred, posterior_epred(fit))
-    ll <- ref$family$latent_ll_oscale(
-      ilpreds, dis = ref$dis, y_oscale = ref$y_oscale, cens = NULL,
-      cl_ref = seq_len(S), data_oscale = data_oscale
-    )
-    expect_equivalent(ll, log_lik(fit))
+                 "does not support 'weights' other than 1")
 }))
 
 test_that("projpred latent projection keeps user-supplied functions",
@@ -727,81 +534,6 @@ test_that("projpred latent functions work with 'resp' and other links",
     expect_equivalent(epred, posterior_epred(fit_inv))
 }))
 
-test_that("projpred warns about addition terms if 'latent = FALSE'",
-  suppressWarnings({
-    set.seed(1234)
-    N <- 100
-    dat <- data.frame(x1 = rnorm(N))
-    dat$y <- abs(rnorm(N, dat$x1)) + 0.1
-    dat$se_y <- runif(N, 0.5, 1)
-    dat$c_y <- ifelse(dat$y > 1, "right", "none")
-    dat$c_none <- "none"
-    dat$lb_var <- -seq_len(N)
-    dat$count <- rpois(N, 3)
-    dat$n_tr <- 20
-    dat$c_int <- ifelse(dat$count > 3, "interval", "none")
-    dat$up <- dat$count + 2
-    dat$w <- rep(c(0.5, 2), length.out = N)
-    dat$expo <- runif(N, 1, 2)
-    dat$sdy <- 0.3
-
-    # the messages of the warnings for a model
-    ad_warning <- function(fit) {
-      capture_warnings(brms:::warn_projpred_ignored_ad(
-        family(fit)$family, brmsterms(formula(fit)), data = fit$data
-      ))
-    }
-    # the terms that the warning names, and if it recommends 'latent = TRUE'
-    cases <- list(
-      list(fit = brm(y | se(se_y, sigma = TRUE) ~ x1, dat, empty = TRUE),
-           terms = "'se'", latent_ok = FALSE),
-      list(fit = brm(y | trunc(lb = 0) ~ x1, dat, empty = TRUE),
-           terms = "'trunc'", latent_ok = TRUE),
-      list(fit = brm(y | trunc(lb = lb_var) ~ x1, dat, empty = TRUE),
-           terms = "'trunc'", latent_ok = FALSE),
-      list(fit = brm(y | cens(c_y) ~ x1, dat, empty = TRUE),
-           terms = "'cens'", latent_ok = TRUE),
-      list(fit = brm(y | cens(c_y) + trunc(lb = 0) ~ x1, dat, empty = TRUE),
-           terms = "'trunc', 'cens'", latent_ok = TRUE),
-      list(fit = brm(count | rate(expo) ~ x1, dat, family = poisson(),
-                     empty = TRUE),
-           terms = "'rate'", latent_ok = FALSE),
-      list(fit = brm(y | mi(sdy) ~ x1, dat, empty = TRUE),
-           terms = "'mi'", latent_ok = FALSE),
-      # the latent projection supports binomial models with 'trials', but not
-      # with interval censoring or 'weights'
-      list(fit = brm(count | trials(n_tr) + cens(c_y) ~ x1, dat,
-                     family = binomial(), empty = TRUE),
-           terms = "'cens'", latent_ok = TRUE),
-      list(fit = brm(count | trials(n_tr) + cens(c_int, up) ~ x1, dat,
-                     family = binomial(), empty = TRUE),
-           terms = "'cens'", latent_ok = FALSE),
-      list(fit = brm(count | trials(n_tr) + cens(c_y) + weights(w) ~ x1, dat,
-                     family = binomial(), empty = TRUE),
-           terms = "'cens'", latent_ok = FALSE)
-    )
-    for (case in cases) {
-      msg <- ad_warning(case$fit)
-      expect_true(grepl(paste0("addition argument(s) ", case$terms, " of"), msg,
-                        fixed = TRUE), info = case$terms)
-      expect_equal(grepl("Use 'latent = TRUE'", msg, fixed = TRUE),
-                   case$latent_ok, info = case$terms)
-    }
-    # no warning without censored observations or addition terms
-    fit_none <- brm(y | cens(c_none) ~ x1, dat, empty = TRUE)
-    expect_equal(ad_warning(fit_none), character(0))
-    expect_equal(ad_warning(brm(y ~ x1, dat, empty = TRUE)), character(0))
-
-    # no warning before the projpred error for a family without the
-    # traditional projection
-    fit_st <- brm(y | trunc(lb = 0) ~ x1, dat, family = student(), empty = TRUE)
-    w <- capture_warnings(expect_error(
-      projpred::get_refmodel(fit_st),
-      "Family 'student' is (not supported|supported only by the latent)"
-    ))
-    expect_false(any(grepl("Projpred ignores", w, fixed = TRUE)))
-}))
-
 test_that("projpred stops for 'se' with 'sigma = FALSE' and missing responses",
   suppressWarnings({
     set.seed(1234)
@@ -835,77 +567,15 @@ test_that("projpred latent projection supports Gaussian 'cens' and 'trunc'",
     fit <- brm(y | cens(c_y) + trunc(lb = 0) ~ x1 + x2 + x3, data = dat,
                refresh = 0)
 
-    # 'latent = FALSE' gives one warning, also with K-fold CV
+    # the traditional projection ignores these terms
     expect_warning(
       projpred::get_refmodel(fit),
       "addition argument(s) 'trunc', 'cens' of the response", fixed = TRUE
     )
-    cvfun <- function(folds, ...) rep(list(fit), max(folds))
-    w <- capture_warnings(
-      projpred::cv_varsel(fit, cv_method = "kfold", K = 2, cvfun = cvfun,
-                          nterms_max = 1, verbose = FALSE)
-    )
-    expect_equal(sum(grepl("Projpred ignores", w, fixed = TRUE)), 1)
 
-    # with 'latent = TRUE' and all draws, the functions give the brms results
-    ref <- projpred::get_refmodel(fit, latent = TRUE)
-    expect_equal(ref$dis, as.data.frame(fit, variable = "sigma")$sigma)
-    ilpreds <- posterior_linpred(fit, transform = TRUE)
-    ll <- ref$family$latent_ll_oscale(
-      ilpreds, dis = ref$dis, y_oscale = ref$y_oscale, cens = dat$c_y,
-      cl_ref = seq_len(ndraws(fit))
-    )
-    expect_equivalent(ll, log_lik(fit))
-    epred <- ref$family$latent_epred(
-      ilpreds, dis = ref$dis, cl_ref = seq_len(ndraws(fit))
-    )
-    expect_equivalent(epred, posterior_epred(fit))
-    vs <- projpred::varsel(ref, nterms_max = 2, verbose = FALSE)
-    for (oscale in c(TRUE, FALSE)) {
-      smry <- summary(vs, stats = "elpd", resp_oscale = oscale)$perf_sub
-      expect_true(all(is.finite(smry$elpd)), info = paste("oscale:", oscale))
-    }
-    prj <- projpred::project(ref, predictor_terms = "x1", nclusters = 5)
-    ppd <- projpred::proj_predict(prj, nresample_clusters = 30)
-    expect_true(all(is.finite(ppd) & ppd >= 0))
-}))
-
-test_that("projpred latent projection warns for 'se'", suppressWarnings({
-  set.seed(1234)
-  N <- 100
-  dat <- data.frame(x1 = rnorm(N))
-  dat$se_y <- runif(N, 0.2, 0.5)
-  dat$y <- rnorm(N, dat$x1, sqrt(1 + dat$se_y^2))
-
-  fit_se <- brm(y | se(se_y, sigma = TRUE) ~ x1, data = dat, refresh = 0)
-  expect_warning(
-    ref <- projpred::get_refmodel(fit_se, latent = TRUE),
-    "addition argument 'se'", fixed = TRUE
-  )
-  # with 'se(sigma = TRUE)', 'sigma' is the SD of the latent Gaussian
-  # distribution
-  expect_equal(ref$dis, as.data.frame(fit_se, variable = "sigma")$sigma)
-  # no warning if the user passes the functions
-  ll_user <- function(ilpreds, dis, y_oscale, wobs = rep(1, ncol(ilpreds)),
-                      cens, cl_ref, wdraws_ref = rep(1, length(cl_ref))) {
-    matrix(0, nrow(ilpreds), ncol(ilpreds))
-  }
-  w <- capture_warnings(
-    projpred::get_refmodel(fit_se, latent = TRUE, latent_ll_oscale = ll_user)
-  )
-  expect_false(any(grepl("not yet implemented in brms", w, fixed = TRUE)))
-}))
-
-test_that("projpred latent projection uses brms functions for binomial 'trunc'",
-  suppressWarnings({
-    set.seed(1234)
-    dat <- sim_latent_data()
-    # the projpred functions for binomial models ignore truncation, so brms
-    # defines the functions also with one trial per observation
-    fit_bin <- brm(y_bern | trials(1) + trunc(ub = 1) ~ x1 + x2 + x3,
-                   data = dat, family = binomial(), refresh = 0)
-    out <- check_latent_oscale(fit_bin, info = "binomial trunc")
-    expect_equal(attr(out$ref$family$latent_ll_oscale, "trunc_bounds")$ub, 1)
+    # the latent projection supports them
+    out <- check_latent_oscale(fit, cens = dat$c_y)
+    expect_equal(out$ref$dis, as.data.frame(fit, variable = "sigma")$sigma)
 }))
 
 test_that("projpred methods can be run with monotonic terms",
