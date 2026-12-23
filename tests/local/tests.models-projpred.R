@@ -420,7 +420,10 @@ test_that("projpred latent projection warns or stops for unsupported models",
                                        family = negbinomial(), empty = TRUE),
       "baseline hazards that vary between groups" =
         brm(y_weib | cens(c_weib) + bhaz(gr = g) ~ x1, data = dat,
-            family = cox(), empty = TRUE)
+            family = cox(), empty = TRUE),
+      "addition argument 'trunc' in family 'cox'" =
+        brm(y_weib | trunc(ub = 10) ~ x1, data = dat, family = cox(),
+            empty = TRUE)
     )
     for (unsupp in names(fits_unsupp)) {
       fit_unsupp <- fits_unsupp[[unsupp]]

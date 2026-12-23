@@ -53,8 +53,8 @@
 #'   \code{lognormal}, \code{cox}, and \code{cumulative}, for the zero-inflated
 #'   versions of the binomial and count families, and for the hurdle versions
 #'   of the count families. The addition terms \code{trials}, \code{cens}, and
-#'   \code{trunc} are supported. \pkg{brms} gives a warning if it does not
-#'   support the response scale for a model.
+#'   \code{trunc} are supported for most of these families. \pkg{brms} gives a
+#'   warning if it does not support the response scale for a model.
 #'
 #'   For \code{cox} models, \pkg{projpred} gets relative hazards and not event
 #'   times as predictions, so use only the performance statistics ELPD, MLPD,
@@ -339,6 +339,10 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
         object = object, family = family, bterms = bterms, resp = resp,
         warn = !from_cvrefbuilder
       )
+    } else if (has_ad_terms(bterms, "trials") &&
+               !"latent_oscale_vars" %in% names(args)) {
+      stop2("For models with 'trials', the response-scale functions also need ",
+            "argument 'latent_oscale_vars' (see ?projpred::extend_family).")
     }
     # TODO: If requested by users, add response-scale support for more families.
     # Ordinal families other than cumulative() need a `latent_ilink` function
@@ -547,7 +551,7 @@ latent_oscale_unsupported <- function(family_name, bterms, data) {
   if (!family_name %in% names(latent_oscale_families())) {
     return(paste0("family '", family_name, "'"))
   }
-  # the functions do not get these values for new observations
+  # brms does not pass these values to the functions
   for (ad in c("se", "mi", "rate")) {
     if (has_ad_terms(bterms, ad)) {
       return(paste0("addition argument '", ad, "'"))
