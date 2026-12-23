@@ -88,9 +88,10 @@ For the types that start with \code{"loo_pit"} or \code{"pit_ecdf"},
 \code{"loo_pit"} types use the PSIS weights of \code{\link{loo.brmsfit}}.
 The PIT values of discrete families are randomized. \pkg{bayesplot}
 computes the PIT values from the predictive draws instead for some families
-(for example \code{mixture}), for models with residual correlations, and if
-one of the arguments \code{pareto_pit}, \code{output}, \code{q},
-\code{lower.tail}, and \code{log.p} is specified.
+(for example \code{mixture} and custom families), for models with residual
+correlations or autocorrelation, and if one of the arguments
+\code{pareto_pit}, \code{output}, \code{q}, \code{lower.tail}, and
+\code{log.p} is specified.
 }
 \examples{
 \dontrun{

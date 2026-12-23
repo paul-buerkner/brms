@@ -44,9 +44,10 @@
 #' \code{"loo_pit"} types use the PSIS weights of \code{\link{loo.brmsfit}}.
 #' The PIT values of discrete families are randomized. \pkg{bayesplot}
 #' computes the PIT values from the predictive draws instead for some families
-#' (for example \code{mixture}), for models with residual correlations, and if
-#' one of the arguments \code{pareto_pit}, \code{output}, \code{q},
-#' \code{lower.tail}, and \code{log.p} is specified.
+#' (for example \code{mixture} and custom families), for models with residual
+#' correlations or autocorrelation, and if one of the arguments
+#' \code{pareto_pit}, \code{output}, \code{q}, \code{lower.tail}, and
+#' \code{log.p} is specified.
 #'
 #' @examples
 #' \dontrun{
@@ -276,7 +277,7 @@ pp_check.brmsfit <- function(object, type, ndraws = NULL, prefix = c("ppc", "ppd
   do_call(ppc_fun, ppc_args)
 }
 
-# does 'posterior_predict' support output = 'pit' for the response?
+# can 'pp_check' use the PIT values of 'posterior_predict' for the response?
 # @param bterms a brmsterms or mvbrmsterms object
 # @param resp optional name of the response
 # @return TRUE or FALSE
@@ -287,7 +288,8 @@ has_pit_output <- function(bterms, resp = NULL) {
     }
     bterms <- bterms$terms[[resp]]
   }
-  # TODO: the PIT values of the families with a point mass are not randomized
+  # TODO: the PIT values of continuous families with a point mass are not
+  # randomized
   no_pit <- c(
     pp_output_random_only_families, "custom", "ordbeta",
     "hurdle_gamma", "hurdle_lognormal", "xbeta", "zero_inflated_beta",
@@ -296,7 +298,7 @@ has_pit_output <- function(bterms, resp = NULL) {
   !prepare_family(bterms)$fun %in% no_pit
 }
 
-# limit PIT values to the open interval (0, 1), because they can round to 0 or 1
+# limit PIT values to the open interval (0, 1), which rounding can leave
 limit_pit <- function(pit) {
   eps <- .Machine$double.neg.eps
   pmin(pmax(pit, eps), 1 - eps)
