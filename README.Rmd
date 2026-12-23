@@ -57,7 +57,7 @@ predictive checks, cross-validation, and Bayes factors.
 ## Resources
 
 * [Introduction to brms](https://doi.org/10.18637/jss.v080.i01) (Journal of Statistical Software)
-* [Advanced multilevel modeling with brms](https://journal.r-project.org/archive/2018/RJ-2018-017/index.html) (The R Journal)
+* [Advanced multilevel modeling with brms](https://journal.r-project.org/articles/RJ-2018-017/index.html) (The R Journal)
 * [Website](https://paulbuerkner.com/brms/) (Website of brms with documentation and vignettes)
 * [Blog posts](http://paulbuerkner.com/software/brms-blogposts.html) (List of blog posts about brms)
 * [Ask a question](https://discourse.mc-stan.org/) (Stan Forums on Discourse)

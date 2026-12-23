@@ -837,6 +837,18 @@ test_that("Stan code for ARMA models is correct", {
   expect_match2(scode, "sderr = scales[(1+Kc):(Kc+1)][1];")
 })
 
+test_that("namespace-qualified autocorrelation terms generate the same Stan code", {
+  dat <- data.frame(y = rep(1:4, 2), x = 1:8, time = 1:8)
+  scode <- as.character(stancode(y ~ x + ar(time, p = 2), dat))
+  separate <- bf(y ~ x, autocor = ~brms::ar(time, p = 2))
+  helper <- bf(y ~ x) + acformula(~brms::ar(time, p = 2))
+
+  expect_equal(as.character(stancode(y ~ x + brms::ar(time, p = 2), dat)), scode)
+  expect_equal(as.character(stancode(separate, dat)), scode)
+  expect_equal(as.character(stancode(helper, dat)), scode)
+  expect_error(acformula(~stats::ar(p = 2)), "must contain at least one")
+})
+
 test_that("Stan code for compound symmetry models is correct", {
   dat <- data.frame(y = rep(1:4, 2), x = 1:8, time = 1:8)
   scode <- stancode(
@@ -994,6 +1006,14 @@ test_that("Stan code for xbeta models is correct", {
   scode <- stancode(y ~ x, dat, family = xbeta())
   expect_match2(scode, "target += xbeta_lpdf(Y | mu, phi, kappa);")
   expect_match2(scode, "lprior += gamma_lpdf(kappa | 0.01, 0.01);")
+})
+
+test_that("Stan code for ordbeta models is correct", {
+  dat <- data.frame(y = c(0, 0.3, 0.5, 0.7, 1, 0.2, 0.8, 0.4, 0.6, 0.1),
+                    x = rnorm(10))
+  scode <- stancode(y ~ x, dat, family = ordbeta())
+  expect_match2(scode, "target += ordbeta_lpdf(Y[n] | mu[n], phi, xi, kappa);")
+  expect_match2(scode, "real ordbeta_lpdf")
 })
 
 test_that("ordinal disc parameters appear in the Stan code", {
@@ -2578,6 +2598,19 @@ test_that("centering design matrices can be changed correctly", {
   expect_match2(scode, "nlp_eta += Intercept_eta + Xc_eta * b_eta;")
 })
 
+test_that("priors can be sampled with normalize = FALSE", {
+  dat <- data.frame(y = rnorm(40), g = rep(1:8, 5), x = rnorm(40))
+  bprior <- prior(normal(0, 1), class = b) +
+    prior(normal(0, 2), class = sd)
+  scode <- stancode(y ~ x + (1 + x | g), dat, prior = bprior,
+                    sample_prior = TRUE, normalize = FALSE)
+  expect_match2(scode, "lprior += normal_lupdf(b | 0, 1);")
+  expect_match2(scode, "real prior_b = normal_rng(0,1);")
+  expect_match2(scode, "real prior_sigma = student_t_rng(3,")
+  expect_match2(scode, "real prior_sd_1 = normal_rng(0,2);")
+  expect_match2(scode, "real prior_cor_1 = lkj_corr_rng(M_1,1)[1, 2];")
+})
+
 test_that("to_vector() is correctly removed from prior of SD parameters", {
   # see https://discourse.mc-stan.org/t/prior-for-sd-generate-parsing-text-error/12292/5
   dat <- data.frame(
@@ -2601,6 +2634,72 @@ test_that("to_vector() is correctly removed from prior of SD parameters", {
   )
   expect_match2(scode, "prior_sd_1__1 = normal_rng(0,0.1);")
   expect_match2(scode, "prior_sd_1__2 = normal_rng(0,0.01);")
+})
+
+test_that("priors with tags can be sampled", {
+  dat <- data.frame(y = rnorm(10), x1 = rnorm(10), x2 = rnorm(10))
+  bprior <- prior(normal(0, 1), class = b, coef = x1, tag = "t1") +
+    prior(normal(0, 5), class = b, coef = x2) +
+    prior(student_t(3, 0, 2), class = sigma, tag = "t2")
+  scode <- stancode(y ~ x1 + x2, dat, prior = bprior, sample_prior = TRUE)
+  expect_match2(scode, "lprior_t1 += normal_lpdf(b[1] | 0, 1);")
+  expect_match2(scode, "real prior_b__1 = normal_rng(0,1);")
+  expect_match2(scode, "real prior_b__2 = normal_rng(0,5);")
+  expect_match2(scode, "real prior_sigma = student_t_rng(3,0,2);")
+  expect_true(!grepl("= _rng(", scode, fixed = TRUE))
+
+  # tagged priors of a whole class, of SDs and of correlations
+  bprior <- prior(normal(0, 1), class = sd, tag = "t1") +
+    prior(normal(0, 5), class = b, tag = "t2") +
+    prior(normal(0, 10), class = "Intercept", tag = "t3") +
+    prior(lkj_corr_cholesky(3), class = "L", group = "visit", tag = "t4")
+  scode <- stancode(
+    count ~ zBase * Trt + (1 | patient) + (1 + Trt | visit),
+    data = epilepsy, family = poisson(), prior = bprior,
+    sample_prior = TRUE
+  )
+  expect_match2(scode, "real prior_b = normal_rng(0,5);")
+  expect_match2(scode, "real prior_Intercept = normal_rng(0,10);")
+  expect_match2(scode, "real prior_sd_1 = normal_rng(0,1);")
+  expect_match2(scode, "real prior_cor_2 = lkj_corr_rng(M_2,3)[1, 2];")
+  expect_true(!grepl("= _rng(", scode, fixed = TRUE))
+})
+
+test_that("tags of SD priors are kept for SDs of the same ID", {
+  dat <- data.frame(y = rnorm(40), g = rep(1:8, 5), x = rnorm(40))
+  bform <- bf(y ~ x + (1 | p | g), sigma ~ (1 | p | g))
+  # different priors with different tags
+  bprior <- prior(normal(0, 1), class = sd, tag = "a") +
+    prior(normal(0, 2), class = sd, dpar = sigma, tag = "b")
+  scode <- stancode(bform, dat, prior = bprior)
+  expect_match2(scode, "lprior_a += normal_lpdf(sd_1[1] | 0, 1)")
+  expect_match2(scode, "lprior_b += normal_lpdf(sd_1[2] | 0, 2)")
+
+  # equal priors with different tags
+  bprior <- prior(normal(0, 1), class = sd, tag = "a") +
+    prior(normal(0, 1), class = sd, dpar = sigma, tag = "b")
+  scode <- stancode(bform, dat, prior = bprior)
+  expect_match2(scode, "lprior_a += normal_lpdf(sd_1[1] | 0, 1)")
+  expect_match2(scode, "lprior_b += normal_lpdf(sd_1[2] | 0, 1)")
+
+  # equal priors with a tag on the second prior only
+  bprior <- prior(normal(0, 1), class = sd) +
+    prior(normal(0, 1), class = sd, dpar = sigma, tag = "b")
+  scode <- stancode(bform, dat, prior = bprior)
+  expect_match2(scode, "lprior += normal_lpdf(sd_1[1] | 0, 1)")
+  expect_match2(scode, "lprior_b += normal_lpdf(sd_1[2] | 0, 1)")
+
+  # different priors with a tag on the first prior only
+  bprior <- prior(normal(0, 1), class = sd, tag = "a") +
+    prior(normal(0, 2), class = sd, dpar = sigma)
+  scode <- stancode(bform, dat, prior = bprior)
+  expect_match2(scode, "lprior_a += normal_lpdf(sd_1[1] | 0, 1)")
+  expect_match2(scode, "lprior += normal_lpdf(sd_1[2] | 0, 2)")
+
+  # one group-level prior with a tag
+  bprior <- prior(normal(0, 1), class = sd, group = g, tag = "a")
+  scode <- stancode(bform, dat, prior = bprior)
+  expect_match2(scode, "lprior_a += normal_lpdf(sd_1 | 0, 1)")
 })
 
 test_that("Dirichlet priors can be flexibly included", {
