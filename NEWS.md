@@ -3,7 +3,7 @@
 ### New Features
 
 * Support latent projective predictions for `projpred` methods.
-Thanks to Aki Vehtari. (#1980)
+Thanks to Aki Vehtari. (#1980, #1981)
 
 ### Bug Fixes
 
