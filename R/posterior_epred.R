@@ -420,6 +420,10 @@ posterior_epred_weibull <- function(prep) {
   prep$dpars$mu
 }
 
+posterior_epred_weibull_ph <- function(prep) {
+  with(prep$dpars, mu^(-1 / shape) * gamma(1 + 1 / shape))
+}
+
 posterior_epred_frechet <- function(prep) {
   prep$dpars$mu
 }
@@ -852,6 +856,12 @@ posterior_epred_trunc_weibull <- function(prep, lb, ub) {
     m1 / (pweibull(ub, shape, scale = scale) -
           pweibull(lb, shape, scale = scale))
   )
+}
+
+posterior_epred_trunc_weibull_ph <- function(prep, lb, ub) {
+  # reuse the mean parameterization of the weibull family
+  prep$dpars$mu <- posterior_epred_weibull_ph(prep)
+  posterior_epred_trunc_weibull(prep, lb = lb, ub = ub)
 }
 
 posterior_epred_trunc_binomial <- function(prep, lb, ub) {

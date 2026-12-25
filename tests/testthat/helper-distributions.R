@@ -899,6 +899,30 @@ dist_registry_populate <- function(reset = TRUE) {
     flags = list(truncation = TRUE)
   ))
 
+  # proportional hazards form: scale = mu^(-1 / shape)
+  weibull_ph_scale <- 2
+  weibull_ph_mu <- weibull_ph_scale^(-weibull_shape)
+  dist_registry_add(dist_entry(
+    name = "weibull_ph",
+    backend = "weibull",
+    type = "continuous",
+    d = stats::dweibull,
+    p = stats::pweibull,
+    q = stats::qweibull,
+    r = stats::rweibull,
+    params = list(shape = weibull_shape, scale = weibull_ph_scale),
+    support = c(0, Inf),
+    pp_fun = brms:::posterior_predict_weibull_ph,
+    prep_builder = function(ns = 25, nobs = 4, ...) {
+      make_prep_positive(
+        ns = ns, nobs = nobs, mu = weibull_ph_mu, shape = weibull_shape,
+        Y = rep(weibull_ph_scale, nobs), ...
+      )
+    },
+    q_ref = 2,
+    flags = list(truncation = TRUE)
+  ))
+
   frechet_nu <- 3
   frechet_scale <- 1
   frechet_mu <- frechet_scale * gamma(1 - 1 / frechet_nu)

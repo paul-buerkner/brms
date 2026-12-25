@@ -705,6 +705,14 @@ stan_log_lik_weibull <- function(bterms, ...) {
   sdist("weibull", p$shape, p$scale)
 }
 
+stan_log_lik_weibull_ph <- function(bterms, ...) {
+  p <- stan_log_lik_dpars(bterms)
+  # the hazard mu * shape * y^(shape - 1) implies the Stan Weibull scale
+  # mu^(-1 / shape); written via exp and log to stay vectorized
+  p$scale <- paste0("exp(-log(", p$mu, ") ./ ", p$shape, ")")
+  sdist("weibull", p$shape, p$scale)
+}
+
 stan_log_lik_frechet <- function(bterms, ...) {
   p <- stan_log_lik_dpars(bterms)
   # Stan uses shape-scale parameterization for frechet

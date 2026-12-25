@@ -130,6 +130,14 @@ test_that("overall intercept priors are adjusted for the intercept", {
   expect_equal(int_prior, "student_t(3, -8, 2.5)")
 })
 
+test_that("default intercept priors of weibull_ph models are on the hazard scale", {
+  dat <- data.frame(y = rep(c(10, 1000), each = 5))
+  prior1 <- default_prior(y ~ 1, dat, family = weibull_ph())
+  int_prior <- prior1$prior[prior1$class == "Intercept"]
+  # log hazard of an exponential model: -log(y) rather than log(y)
+  expect_equal(int_prior, "student_t(3, -4.6, 3.4)")
+})
+
 test_that("as.brmsprior works correctly", {
   dat <- data.frame(prior = "normal(0,1)", x = "test", coef = c("a", "b"))
   bprior <- as.brmsprior(dat)

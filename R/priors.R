@@ -1190,6 +1190,10 @@ def_scale_prior.brmsterms <- function(x, center = TRUE, df = 3,
                                       location = 0, scale = 2.5,
                                       dpar = NULL, ...) {
   y <- unname(x$frame$resp$values)
+  if (identical(x$family$family, "weibull_ph")) {
+    # mu is a hazard rate rather than a mean, that is 1 / E(y) if shape = 1
+    y <- 1 / y
+  }
   link <- x$family$link
   if (has_logscale(x$family)) {
     link <- "log"

@@ -12,6 +12,7 @@
 \alias{skew_normal}
 \alias{exponential}
 \alias{weibull}
+\alias{weibull_ph}
 \alias{frechet}
 \alias{gen_extreme_value}
 \alias{exgaussian}
@@ -87,6 +88,8 @@ skew_normal(link = "identity", link_sigma = "log", link_alpha = "identity")
 exponential(link = "log")
 
 weibull(link = "log", link_shape = "log")
+
+weibull_ph(link = "log", link_shape = "log")
 
 frechet(link = "log", link_nu = "logm1")
 
@@ -180,7 +183,7 @@ supported: \code{gaussian}, \code{student}, \code{binomial},
 \code{geometric}, \code{Gamma}, \code{skew_normal}, \code{lognormal},
 \code{shifted_lognormal}, \code{exgaussian}, \code{wiener},
 \code{inverse.gaussian}, \code{exponential}, \code{weibull},
-\code{frechet}, \code{Beta}, \code{dirichlet}, \code{von_mises},
+\code{weibull_ph}, \code{frechet}, \code{Beta}, \code{dirichlet}, \code{von_mises},
 \code{asym_laplace}, \code{gen_extreme_value}, \code{categorical},
 \code{multinomial}, \code{dirichlet_multinomial}, \code{cumulative}, \code{cratio}, \code{sratio},
 \code{acat}, \code{hurdle_poisson}, \code{hurdle_negbinomial},
@@ -285,6 +288,15 @@ Below, we list common use cases for the different families.
   (Cox proportional hazards model) can be used (among others) for
   time-to-event regression also known as survival regression.}
 
+  \item{Family \code{weibull_ph} is the Weibull distribution in the
+  proportional hazards parameterization with hazard function
+  \eqn{h(y) = \mu \alpha y^{\alpha - 1}}, where \eqn{\alpha} is the
+  \code{shape} parameter. With the default \code{log} link, regression
+  coefficients on \code{mu} are log hazard ratios. They have the opposite
+  sign of the coefficients of family \code{weibull}, which predicts the
+  mean (an accelerated failure time model): \eqn{\beta_{PH} = -\alpha
+  \beta_{AFT}}.}
+
   \item{Families \code{weibull}, \code{frechet}, and \code{gen_extreme_value}
   ('generalized extreme value') allow for modeling extremes.}
 
@@ -374,6 +386,10 @@ Below, we list common use cases for the different families.
 
   \item{Family \code{cox} supports \code{log}, \code{identity},
   and \code{softplus} for the proportional hazards parameter.}
+
+  \item{Family \code{weibull_ph} supports \code{log}, \code{identity},
+  \code{softplus}, and \code{squareplus} for the proportional hazards
+  parameter.}
 
   \item{Family \code{wiener} supports \code{identity}, \code{log},
   and \code{softplus} for the main parameter which represents the
