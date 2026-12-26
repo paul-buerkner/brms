@@ -1708,7 +1708,7 @@ conv_cats_dpars <- function(family) {
 # check if mixtures of the given families are allowed
 no_mixture <- function(family) {
   is_categorical(family) || is_multinomial(family) || is_simplex(family) ||
-    is_cont_hurdle(family)
+    is_cont_hurdle(family) || is_cox(family)
 }
 
 # indicate if the response should consist of multiple columns

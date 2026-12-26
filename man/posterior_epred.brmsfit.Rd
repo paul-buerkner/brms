@@ -92,6 +92,20 @@ New levels can be sampled in multiple ways, which can be controlled
 via argument \code{sample_new_levels}. Both of these arguments are
 documented in \code{\link{prepare_predictions}} along with several
 other useful arguments to control specific aspects of the predictions.
+
+For family \code{cox}, the expected values are the mean event
+  times. With argument \code{horizon}, they are the mean event times up to
+  \code{horizon} (the restricted mean survival time). If they depend on the
+  baseline hazard after its upper boundary knot, \pkg{brms} gives a
+  message, unless you set both \code{Boundary.knots} in
+  \code{\link[brms:addition-terms]{bhaz}} and \code{horizon}. Argument
+  \code{tail} replaces argument \code{tail} of \code{bhaz}. For truncated
+  Cox models, the expected values are conditional on the truncation bounds.
+
+  The mean event times are computed by numerical integration with package
+  \pkg{statmod}. Argument \code{nnodes} sets the number of nodes between
+  two knots of the baseline hazard (default \code{32}), which is doubled for
+  large cumulative hazards.
 }
 \examples{
 \dontrun{

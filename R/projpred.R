@@ -50,12 +50,18 @@
 #'   With \code{latent = TRUE}, results on the response scale are available for
 #'   the families \code{gaussian}, \code{bernoulli}, \code{binomial},
 #'   \code{beta_binomial}, \code{poisson}, \code{negbinomial}, \code{weibull},
-#'   \code{lognormal}, and \code{cumulative}, for the zero-inflated versions of
-#'   the binomial and count families, and for the hurdle versions of the count
-#'   families. The addition terms \code{se}, \code{trials}, \code{cens}, and
-#'   \code{trunc} are supported for most of these families. With \code{se}, use
-#'   only the results on the response scale. \pkg{brms} gives a warning if it
-#'   does not support the response scale for a model.
+#'   \code{lognormal}, \code{cox}, and \code{cumulative}, for the zero-inflated
+#'   versions of the binomial and count families, and for the hurdle versions
+#'   of the count families. The addition terms \code{se}, \code{trials},
+#'   \code{cens}, and \code{trunc} are supported for most of these families.
+#'   With \code{se}, use only the results on the response scale. \pkg{brms}
+#'   gives a warning if it does not support the response scale for a model.
+#'
+#'   For \code{cox} models, \pkg{projpred} gets relative hazards and not event
+#'   times as predictions, so use only the performance statistics ELPD, MLPD,
+#'   and GMPD. An event before the lower boundary knot of the baseline hazard,
+#'   for example in \eqn{K}-fold cross-validation, has a log-likelihood of
+#'   \code{-Inf}.
 #'
 #'   With \code{latent = FALSE}, \pkg{projpred} ignores the addition terms
 #'   \code{se}, \code{mi}, \code{trunc}, \code{cens}, and \code{rate}, and
@@ -503,6 +509,7 @@ latent_ilink_cumulative <- function(object, family, bterms, resp) {
 # replaced by the (projected) predictions. A family can be added here if these
 # functions use only `mu`, dpars that are not predicted, and the data elements
 # set in latent_oscale_funs() (`Y`, `cens`, `lb`, `ub`, `trials`, and `se`).
+# The functions of Cox models also use the baseline hazard.
 # Element `dis` names a dpar that is the SD of the latent Gaussian distribution
 # if the link is the identity (see latent_dis_dpar()).
 latent_oscale_families <- function() {
@@ -516,6 +523,7 @@ latent_oscale_families <- function() {
     hurdle_negbinomial = list(),
     weibull = list(),
     lognormal = list(dis = "sigma"),
+    cox = list(),
     binomial = list(),
     beta_binomial = list(),
     zero_inflated_binomial = list(),
@@ -559,14 +567,20 @@ latent_oscale_unsupported <- function(family_name, bterms, data) {
   if (has_interval_cens(bterms)) {
     return("interval censoring")
   }
+  if (has_bhaz_groups(bterms)) {
+    # the functions do not get the groups of new observations
+    return("baseline hazards that vary between groups")
+  }
   if (has_ad_terms(bterms, "trunc")) {
     bounds <- trunc_bounds(bterms, data = data)
     if (length(unique(bounds$lb)) > 1L || length(unique(bounds$ub)) > 1L) {
       return("truncation bounds that vary between observations")
     }
-    # brms has no expected values for some truncated families
+    # brms has no expected values for some truncated families, and Cox models
+    # need the baseline hazard at the truncation bounds
     epred_trunc_fun <- paste0("posterior_epred_trunc_", family_name)
-    if (!exists(epred_trunc_fun, asNamespace("brms"), inherits = FALSE)) {
+    if (family_name == "cox" ||
+        !exists(epred_trunc_fun, asNamespace("brms"), inherits = FALSE)) {
       return(paste0("addition argument 'trunc' in family '", family_name, "'"))
     }
   }
@@ -631,6 +645,10 @@ latent_oscale_funs <- function(object, family, bterms, resp, warn = TRUE) {
   }
 
   prep <- prepare_predictions(object, resp = resp)
+  if (is_cox(family)) {
+    # the functions compute the baseline hazard at the times of each call
+    prep$bhaz <- prep$bhaz[c("sbhaz", "basis", "tail")]
+  }
 
   # Free up some memory (keeping `object` would lead to unnecessary memory
   # usage because `object` would continue to live in the environment of the
@@ -679,15 +697,21 @@ latent_oscale_funs <- function(object, family, bterms, resp, warn = TRUE) {
     out$dpars$mu <- ilpreds
     # cl_agg() is slow and not needed if each draw is its own cluster
     is_cl <- !identical(as.integer(cl_ref), seq_len(prep$ndraws))
-    for (dp in names(aux_draws)) {
-      draws <- aux_draws[[dp]]
+    agg_draws <- function(draws) {
       if (is_cl) {
         draws <- projpred::cl_agg(draws, cl = cl_ref, wdraws = wdraws_ref)
       }
       if (!is.null(idxs)) {
         draws <- draws[idxs, , drop = FALSE]
       }
-      out$dpars[[dp]] <- as.vector(draws)
+      return(draws)
+    }
+    for (dp in names(aux_draws)) {
+      out$dpars[[dp]] <- as.vector(agg_draws(aux_draws[[dp]]))
+    }
+    if (is_cox(family)) {
+      out$bhaz$sbhaz <- lapply(prep$bhaz$sbhaz, agg_draws)
+      out$bhaz$Jgrbhaz <- rep(1L, out$nobs)
     }
     if (!is.null(dis_dpar)) {
       out$dpars[[dis_dpar]] <- dis
@@ -705,6 +729,16 @@ latent_oscale_funs <- function(object, family, bterms, resp, warn = TRUE) {
     return(out)
   }
 
+  # add the baseline hazard and the cumulative baseline hazard at times 'y'
+  latent_bhaz_at <- function(bhaz, y) {
+    sbhaz <- bhaz$sbhaz[[1]]
+    Zbhaz <- bhaz_basis_matrix(y, basis = bhaz$basis)
+    Zcbhaz <- bhaz_basis_matrix(y, integrate = TRUE, basis = bhaz$basis)
+    bhaz$bhaz <- tcrossprod(sbhaz, Zbhaz)
+    bhaz$cbhaz <- tcrossprod(sbhaz, Zcbhaz)
+    return(apply_bhaz_tail(bhaz, y = y))
+  }
+
   latent_ilink <- function(lpreds, cl_ref, wdraws_ref = rep(1, length(cl_ref))) {
     return(inv_link(lpreds, family$link))
   }
@@ -718,6 +752,9 @@ latent_oscale_funs <- function(object, family, bterms, resp, warn = TRUE) {
       data_oscale = data_oscale
     )
     prep_ll$data$Y <- y_oscale
+    if (is_cox(family)) {
+      prep_ll$bhaz <- latent_bhaz_at(prep_ll$bhaz, y = y_oscale)
+    }
     if (!is.null(cens)) {
       prep_ll$data$cens <- prepare_cens(cens)
     }
@@ -778,8 +815,14 @@ latent_oscale_funs <- function(object, family, bterms, resp, warn = TRUE) {
     return(posterior_epred_fun(prep_ep))
   }
 
-  nlist(
+  out <- nlist(
     latent_ilink, latent_ll_oscale, latent_ppd_oscale, latent_epred,
     latent_oscale_vars
   )
+  if (is_cox(family)) {
+    # mean event times need a numerical integration in each call, so projpred
+    # uses the relative hazards from 'latent_ilink' instead
+    out$latent_epred <- NULL
+  }
+  out
 }

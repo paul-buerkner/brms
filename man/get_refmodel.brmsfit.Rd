@@ -89,12 +89,18 @@ The \code{extract_model_data} function used internally by
   With \code{latent = TRUE}, results on the response scale are available for
   the families \code{gaussian}, \code{bernoulli}, \code{binomial},
   \code{beta_binomial}, \code{poisson}, \code{negbinomial}, \code{weibull},
-  \code{lognormal}, and \code{cumulative}, for the zero-inflated versions of
-  the binomial and count families, and for the hurdle versions of the count
-  families. The addition terms \code{se}, \code{trials}, \code{cens}, and
-  \code{trunc} are supported for most of these families. With \code{se}, use
-  only the results on the response scale. \pkg{brms} gives a warning if it
-  does not support the response scale for a model.
+  \code{lognormal}, \code{cox}, and \code{cumulative}, for the zero-inflated
+  versions of the binomial and count families, and for the hurdle versions
+  of the count families. The addition terms \code{se}, \code{trials},
+  \code{cens}, and \code{trunc} are supported for most of these families.
+  With \code{se}, use only the results on the response scale. \pkg{brms}
+  gives a warning if it does not support the response scale for a model.
+
+  For \code{cox} models, \pkg{projpred} gets relative hazards and not event
+  times as predictions, so use only the performance statistics ELPD, MLPD,
+  and GMPD. An event before the lower boundary knot of the baseline hazard,
+  for example in \eqn{K}-fold cross-validation, has a log-likelihood of
+  \code{-Inf}.
 
   With \code{latent = FALSE}, \pkg{projpred} ignores the addition terms
   \code{se}, \code{mi}, \code{trunc}, \code{cens}, and \code{rate}, and

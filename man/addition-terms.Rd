@@ -44,7 +44,7 @@ resp_cat(x)
 
 resp_dec(x)
 
-resp_bhaz(gr = NA, df = 5, ...)
+resp_bhaz(gr = NA, df = 5, tail = "constant", ...)
 
 resp_cens(x, y2 = NA)
 
@@ -86,12 +86,12 @@ so that the average weight equals one. Defaults to \code{FALSE}.}
 
 \item{gr}{A vector of grouping indicators.}
 
-\item{df}{Degrees of freedom of baseline hazard splines for Cox models.
-The knots of these splines are placed at the quantiles of the event times.
-In \pkg{brms} versions 2.23.1 and earlier, the knots were placed at the
-quantiles of both event and censoring times, which is generally not
-recommended. For backwards compatibility, models fitted with those older
-versions keep using the old placement in post-processing.}
+\item{df}{Degrees of freedom of baseline hazard splines for Cox models
+(see 'Details').}
+
+\item{tail}{Baseline hazard of Cox models after the upper boundary knot of
+its spline: \code{"constant"} (the default) or \code{"loglinear"} (see
+'Details').}
 
 \item{...}{For \code{resp_vreal}, vectors of real values.
 For \code{resp_vint}, vectors of integer values. In Stan,
@@ -138,6 +138,19 @@ These functions are almost solely useful when
   It is highly recommended to use a single data variable as input
   for \code{x} (instead of a more complicated expression) to make sure all
   post-processing functions work as expected.
+
+  For Cox models, the knots of the baseline hazard splines are placed at
+  the quantiles of the event times. The boundary knots span all times,
+  truncation bounds, and right ends of interval censoring. Models fitted
+  with \pkg{brms} versions before 2.24.2 keep their old knots in
+  post-processing.
+
+  For Cox models, argument \code{tail} of \code{bhaz} sets the baseline
+  hazard after the upper boundary knot, which matters for the predictions
+  of late events. \code{"constant"} keeps the value at this knot, and
+  \code{"loglinear"} continues the baseline hazard as in a Weibull model.
+  \code{"loglinear"} requires boundary knots that span all observed times
+  and bounds, as the default knots do.
 }
 \examples{
 \dontrun{
