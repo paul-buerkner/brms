@@ -46,15 +46,12 @@ prepare_predictions.brmsfit <- function(
     resp = resp, old_reframe = x$ranef,
     sample_new_levels = sample_new_levels,
   )
-  # cox models take 'horizon', 'tail' and 'nnodes' from '...'
-  dots <- list(...)
   prepare_predictions(
     bframe, draws = draws, sdata = sdata,
     prep_re = prep_re, resp = resp,
     sample_new_levels = sample_new_levels, nug = nug,
     new = !is.null(newdata), oos = oos,
-    stanvars = x$stanvars, horizon = dots[["horizon"]],
-    tail = dots[["tail"]], nnodes = dots[["nnodes"]]
+    stanvars = x$stanvars, ...
   )
 }
 
@@ -838,6 +835,7 @@ prepare_predictions_thres <- function(bframe, draws, sdata, ...) {
 }
 
 # prepare predictions of baseline functions for the cox model
+# @param ... other arguments of 'prepare_predictions'
 # @param horizon optional time at which 'posterior_epred' restricts the
 #   event times
 # @param tail optional rule after the upper boundary knot that replaces
@@ -853,27 +851,20 @@ prepare_predictions_bhaz <- function(bframe, draws, sdata, ...,
   out <- list()
   if (!is.null(horizon)) {
     out$horizon <- as_one_numeric(horizon)
-    if (!isTRUE(out$horizon > 0)) {
+    if (out$horizon <= 0) {
       stop2("Argument 'horizon' must be positive.")
     }
   }
   if (!is.null(nnodes)) {
-    nnodes <- as_one_numeric(nnodes)
-    if (!isTRUE(is_wholenumber(nnodes) && nnodes > 0 &&
-                nnodes <= .Machine$integer.max)) {
-      stop2("Argument 'nnodes' must be a positive integer.")
+    out$nnodes <- as_one_integer(nnodes)
+    if (out$nnodes < 1L) {
+      stop2("Argument 'nnodes' must be positive.")
     }
-    out$nnodes <- as.integer(nnodes)
   }
   bhaz_info <- family_info(bframe, "bhaz")
-  # 'posterior_epred' gives a message about the extrapolation of the spline
-  # unless the user set both the boundary knots and 'horizon'
-  out$user_knots <- !is.null(bhaz_info$args$Boundary.knots)
   # argument 'tail' of the post-processing methods replaces the rule of 'bhaz'
-  out$tail <- as_one_character(tail %||% bhaz_info$tail %||% "constant")
-  if (!out$tail %in% c("constant", "loglinear")) {
-    stop2("Argument 'tail' must be 'constant' or 'loglinear'.")
-  }
+  tail <- tail %||% bhaz_info$tail %||% "constant"
+  out$tail <- match.arg(tail, c("constant", "loglinear"))
   p <- usc(combine_prefix(bframe))
   Zbhaz <- sdata[[paste0("Zbhaz", p)]]
   Zcbhaz <- sdata[[paste0("Zcbhaz", p)]]
@@ -918,19 +909,23 @@ prepare_predictions_bhaz <- function(bframe, draws, sdata, ...,
     }
     out[[paste0("cbhaz_", b)]] <- cbhaz_b
   }
-  Y <- sdata[[paste0("Y", p)]]
-  out <- apply_bhaz_tail(out, y = Y)
-  if (out$tail != "constant") {
-    # the tail rule also holds for the truncation bounds and the right ends
-    # of interval censoring
-    upper_knot <- attr(Zbhaz, "Boundary.knots")[2]
+  if (out$tail == "loglinear") {
+    # the basis matrices give a constant baseline hazard after the last knot
+    upper_knot <- attr(out$basis, "Boundary.knots")[2]
+    y <- sdata[[paste0("Y", p)]]
+    for (i in which(y > upper_knot)) {
+      sbhaz <- out$sbhaz[[out$Jgrbhaz[i]]]
+      haz_i <- bhaz_at_times(y[i], sbhaz, out$basis, out$tail)
+      out$bhaz[, i] <- haz_i$bhaz
+      out$cbhaz[, i] <- haz_i$cbhaz
+    }
     for (b in c("lb", "ub", "rcens")) {
       values <- sdata[[paste0(b, p)]]
       name_b <- paste0("cbhaz_", b)
       if (is.null(values) || is.null(out[[name_b]])) {
         next
       }
-      values <- rep_len(values, length(Y))
+      values <- rep_len(values, length(y))
       after <- values > upper_knot & is.finite(values)
       if (b == "rcens") {
         after <- after & sdata[[paste0("cens", p)]] %in% 2
@@ -943,28 +938,6 @@ prepare_predictions_bhaz <- function(bframe, draws, sdata, ...,
     }
   }
   out
-}
-
-# apply the tail rule to the baseline hazard of the cox model at times after
-# the upper boundary knot
-# the basis matrices give a constant baseline hazard after this knot, so the
-# other tail rules replace these values
-# @param bhaz list in the format of the output of 'prepare_predictions_bhaz'
-#   with the elements 'sbhaz', 'Jgrbhaz', 'basis', 'tail', 'bhaz' and 'cbhaz'
-# @param y vector of times with one value per observation
-# @return 'bhaz' with new values of 'bhaz' and 'cbhaz' at these times
-apply_bhaz_tail <- function(bhaz, y) {
-  if (bhaz$tail == "constant") {
-    return(bhaz)
-  }
-  upper_knot <- attr(bhaz$basis, "Boundary.knots")[2]
-  for (i in which(y > upper_knot)) {
-    sbhaz <- bhaz$sbhaz[[bhaz$Jgrbhaz[i]]]
-    haz_i <- bhaz_at_times(y[i], sbhaz, bhaz$basis, bhaz$tail)
-    bhaz$bhaz[, i] <- haz_i$bhaz
-    bhaz$cbhaz[, i] <- haz_i$cbhaz
-  }
-  bhaz
 }
 
 # extract data mainly related to the response variable
@@ -1348,8 +1321,11 @@ is.bprepnl <- function(x) {
 #'   \code{NULL}. How often shall the point estimate's value be repeated?
 #'   Defaults to \code{1}.
 #' @param ... Further arguments passed to \code{\link{validate_newdata}}.
-#'   For family \code{cox}, also \code{horizon}, \code{tail} and
-#'   \code{nnodes} (see \code{\link{posterior_epred.brmsfit}}).
+#'   For family \code{cox}, also \code{horizon} (see
+#'   \code{\link{posterior_epred.brmsfit}}), \code{tail} (see
+#'   \code{\link[brms:addition-terms]{bhaz}}), and \code{nnodes}, the number
+#'   of quadrature nodes between two knots of the baseline hazard in
+#'   \code{posterior_epred} (default \code{32}).
 #'
 #' @return An object of class \code{'brmsprep'} or \code{'mvbrmsprep'},
 #'   depending on whether a univariate or multivariate model is passed.

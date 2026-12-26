@@ -736,7 +736,15 @@ latent_oscale_funs <- function(object, family, bterms, resp, warn = TRUE) {
     Zcbhaz <- bhaz_basis_matrix(y, integrate = TRUE, basis = bhaz$basis)
     bhaz$bhaz <- tcrossprod(sbhaz, Zbhaz)
     bhaz$cbhaz <- tcrossprod(sbhaz, Zcbhaz)
-    return(apply_bhaz_tail(bhaz, y = y))
+    if (bhaz$tail == "loglinear") {
+      # the basis matrices give a constant baseline hazard after the last knot
+      for (i in which(y > attr(bhaz$basis, "Boundary.knots")[2])) {
+        haz_i <- bhaz_at_times(y[i], sbhaz, bhaz$basis, bhaz$tail)
+        bhaz$bhaz[, i] <- haz_i$bhaz
+        bhaz$cbhaz[, i] <- haz_i$cbhaz
+      }
+    }
+    return(bhaz)
   }
 
   latent_ilink <- function(lpreds, cl_ref, wdraws_ref = rep(1, length(cl_ref))) {
