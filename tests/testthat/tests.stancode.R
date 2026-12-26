@@ -1498,7 +1498,10 @@ test_that("weighted, censored, and truncated likelihoods are correct", {
   expect_match2(scode, "  exponential_lccdf(lb[n] | inv(mu[n]));")
 
   scode <- stancode(y | cens(x) + trunc(ub = 30) ~ 1, dat)
-  expect_match2(scode, "target += normal_lccdf(Y[n] | mu[n], sigma) -")
+  expect_match2(scode, paste0(
+    "target += log_diff_exp(normal_lcdf(ub[n] | mu[n], sigma), ",
+    "normal_lcdf(Y[n] | mu[n], sigma)) -"
+  ))
   expect_match2(scode, "  normal_lcdf(ub[n] | mu[n], sigma);")
 
   scode <- stancode(y | weights(x) + trunc(0, 30) ~ 1, dat)
@@ -1517,6 +1520,38 @@ test_that("weighted, censored, and truncated likelihoods are correct", {
     stancode(y | trials(y2) + cens(x, y2) ~ 1, dat, beta_binomial()),
     "beta_binomial_lcdf(rcens[n] | trials[n], mu[n] .* phi,"
   )
+})
+
+test_that("censored Stan likelihoods intersect each tail with truncation", {
+  dat <- data.frame(y = c(1, 1), status = c(1, -1), w = c(2, 1))
+  formula <- y | cens(status) + trunc(0.5, 2) + weights(w) ~ 1
+  scode <- stancode(formula, dat)
+  expect_match2(scode, paste0(
+    "target += weights[n] * (log_diff_exp(normal_lcdf(Y[n] | mu[n], sigma), ",
+    "normal_lcdf(lb[n] | mu[n], sigma)) -"
+  ))
+  expect_match2(scode, paste0(
+    "log_diff_exp(normal_lcdf(ub[n] | mu[n], sigma), ",
+    "normal_lcdf(lb[n] | mu[n], sigma)));"
+  ))
+
+  scode <- stancode(formula, dat, family = mixture(gaussian, gaussian))
+  expect_match2(scode, paste0(
+    "ps[1] = log(theta1) + log_diff_exp(normal_lcdf(ub[n] | mu1[n], sigma1), ",
+    "normal_lcdf(Y[n] | mu1[n], sigma1)) -"
+  ))
+  expect_match2(scode, paste0(
+    "ps[2] = log(theta2) + log_diff_exp(normal_lcdf(Y[n] | mu2[n], sigma2), ",
+    "normal_lcdf(lb[n] | mu2[n], sigma2)) -"
+  ))
+  expect_match2(scode, "target += weights[n] * log_sum_exp(ps);")
+})
+
+test_that("Cox censoring keeps its existing tail likelihoods with truncation", {
+  dat <- data.frame(y = 1:12, status = c(1, -1, rep(0, 10)), x = 1:12)
+  scode <- stancode(y | cens(status) + trunc(0.5, 16) ~ x, dat, family = cox())
+  expect_match2(scode, "target += cox_log_lccdf(Y[n] | mu[n], bhaz[n], cbhaz[n]) -")
+  expect_match2(scode, "target += cox_log_lcdf(Y[n] | mu[n], bhaz[n], cbhaz[n]) -")
 })
 
 test_that("noise-free terms appear in the Stan code", {
