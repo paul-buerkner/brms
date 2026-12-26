@@ -46,15 +46,12 @@ prepare_predictions.brmsfit <- function(
     resp = resp, old_reframe = x$ranef,
     sample_new_levels = sample_new_levels,
   )
-  # cox models take 'horizon', 'tail' and 'nnodes' from '...'
-  dots <- list(...)
   prepare_predictions(
     bframe, draws = draws, sdata = sdata,
     prep_re = prep_re, resp = resp,
     sample_new_levels = sample_new_levels, nug = nug,
     new = !is.null(newdata), oos = oos,
-    stanvars = x$stanvars, horizon = dots[["horizon"]],
-    tail = dots[["tail"]], nnodes = dots[["nnodes"]]
+    stanvars = x$stanvars, ...
   )
 }
 
