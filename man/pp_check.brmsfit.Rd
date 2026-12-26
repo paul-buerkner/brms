@@ -81,6 +81,17 @@ For a detailed explanation of each of the ppc functions,
 see the \code{\link[bayesplot:PPC-overview]{PPC}}
 documentation of the \pkg{\link[bayesplot:bayesplot-package]{bayesplot}}
 package.
+
+The calibration types, for example \code{type = "calibration"}, compare
+binary events with their predicted probabilities. For \code{bernoulli}
+models, the event is \eqn{y = 1}. For other models, argument \code{q}
+defines the event \eqn{y \le q}, or \eqn{y > q} with
+\code{lower.tail = FALSE}. For discrete families, \code{output = "density"}
+gives the event \eqn{y = q}. This is the only event for \code{categorical}
+models, where \code{q} is the number of a category. With
+\code{output = "random"}, \code{pp_check} uses random events instead of the
+predicted probabilities. This is the default for custom families and for
+types that do not support probabilities in \pkg{bayesplot}.
 }
 \examples{
 \dontrun{
@@ -94,6 +105,11 @@ pp_check(fit, type = "scatter_avg", ndraws = 100)
 pp_check(fit, type = "stat_2d")
 pp_check(fit, type = "rootogram")
 pp_check(fit, type = "loo_pit")
+
+## calibration of the predicted probabilities of zero counts
+pp_check(fit, type = "calibration", q = 0)
+## calibration of the predicted probabilities of the count 2
+pp_check(fit, type = "calibration", q = 2, output = "density")
 
 ## get an overview of all valid types
 pp_check(fit, type = "xyz")
