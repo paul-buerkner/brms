@@ -30,6 +30,11 @@
 #' @template details-newdata-na
 #' @template details-allow_new_levels
 #'
+#' @details For family \code{cox}, argument \code{tail} replaces argument
+#'   \code{tail} of \code{\link[brms:addition-terms]{bhaz}}. The
+#'   log-likelihood of observations after the upper boundary knot of the
+#'   baseline hazard can then differ from the one of the model fit.
+#'
 #' @aliases log_lik
 #' @method log_lik brmsfit
 #' @export
@@ -695,13 +700,26 @@ log_lik_zero_inflated_asym_laplace <- function(i, prep, ...) {
 }
 
 log_lik_cox <- function(i, prep, ...) {
+  bhaz <- prep$bhaz
   args <- list(
     mu = get_dpar(prep, "mu", i),
-    bhaz = prep$bhaz$bhaz[, i],
-    cbhaz = prep$bhaz$cbhaz[, i]
+    bhaz = bhaz$bhaz[, i],
+    cbhaz = bhaz$cbhaz[, i]
   )
-  out <- log_lik_censor(dist = "cox", args = args, i = i, prep = prep)
-  out <- log_lik_truncate(out, cdf = pcox, args = args, i = i, prep = prep)
+  # the CDF of the cox model needs the cumulative baseline hazard at each
+  # bound, so interval censoring and truncation are handled here
+  if (isTRUE(prep$data$cens[i] == 2)) {
+    out <- log_prob_interval_cox(
+      args$mu, args$cbhaz, bhaz$cbhaz_rcens[, i]
+    )
+  } else {
+    out <- log_lik_censor(dist = "cox", args = args, i = i, prep = prep)
+  }
+  if (!is.null(prep$data$lb) || !is.null(prep$data$ub)) {
+    cbhaz_lb <- bhaz$cbhaz_lb[, i] %||% 0
+    cbhaz_ub <- bhaz$cbhaz_ub[, i] %||% Inf
+    out <- out - log_prob_interval_cox(args$mu, cbhaz_lb, cbhaz_ub)
+  }
   log_lik_weight(out, i = i, prep = prep)
 }
 
