@@ -856,94 +856,87 @@ posterior_epred_trunc_weibull <- function(prep, lb, ub) {
 
 posterior_epred_trunc_binomial <- function(prep, lb, ub) {
   lb <- ifelse(lb < -1, -1, lb)
-  max_value <- max(prep$data$trials)
-  ub <- ifelse(ub > max_value, max_value, ub)
-  trials <- prep$data$trials
+  # a 1-d array of trials does not conform with the S x N matrix 'mu'
+  trials <- as.vector(prep$data$trials)
   if (length(trials) > 1) {
     trials <- data2draws(trials, dim_mu(prep))
   }
-  args <- list(size = trials, prob = prep$dpars$mu)
-  posterior_epred_trunc_discrete(dist = "binom", args = args, lb = lb, ub = ub)
+  mu <- prep$dpars$mu
+  args <- list(size = trials, prob = mu)
+  # x * dbinom(x, n, p) = n * p * dbinom(x - 1, n - 1, p)
+  args_x <- list(size = pmax(trials - 1, 0), prob = mu)
+  posterior_epred_trunc_discrete(
+    dist = "binom", args = args, args_x = args_x, scale = trials * mu,
+    lb = lb, ub = ub
+  )
 }
 
 posterior_epred_trunc_poisson <- function(prep, lb, ub) {
   lb <- ifelse(lb < -1, -1, lb)
   mu <- multiply_dpar_rate_denom(prep$dpars$mu, prep)
-  max_value <- 3 * max(mu)
-  ub <- ifelse(ub > max_value, max_value, ub)
+  # x * dpois(x, mu) = mu * dpois(x - 1, mu)
   args <- list(lambda = mu)
-  posterior_epred_trunc_discrete(dist = "pois", args = args, lb = lb, ub = ub)
+  posterior_epred_trunc_discrete(
+    dist = "pois", args = args, args_x = args, scale = mu, lb = lb, ub = ub
+  )
 }
 
 posterior_epred_trunc_negbinomial <- function(prep, lb, ub) {
   lb <- ifelse(lb < -1, -1, lb)
   mu <- multiply_dpar_rate_denom(prep$dpars$mu, prep)
-  max_value <- 3 * max(mu)
-  ub <- ifelse(ub > max_value, max_value, ub)
   shape <- multiply_dpar_rate_denom(prep$dpars$shape, prep)
-  args <- list(mu = mu, size = shape)
-  posterior_epred_trunc_discrete(dist = "nbinom", args = args, lb = lb, ub = ub)
+  posterior_epred_trunc_nbinom(mu = mu, shape = shape, lb = lb, ub = ub)
 }
 
 posterior_epred_trunc_negbinomial2 <- function(prep, lb, ub) {
   lb <- ifelse(lb < -1, -1, lb)
   mu <- multiply_dpar_rate_denom(prep$dpars$mu, prep)
-  max_value <- 3 * max(mu)
-  ub <- ifelse(ub > max_value, max_value, ub)
   shape <- multiply_dpar_rate_denom(1 / prep$dpars$sigma, prep)
-  args <- list(mu = mu, size = shape)
-  posterior_epred_trunc_discrete(dist = "nbinom", args = args, lb = lb, ub = ub)
+  posterior_epred_trunc_nbinom(mu = mu, shape = shape, lb = lb, ub = ub)
 }
 
 posterior_epred_trunc_geometric <- function(prep, lb, ub) {
   lb <- ifelse(lb < -1, -1, lb)
   mu <- multiply_dpar_rate_denom(prep$dpars$mu, prep)
-  max_value <- 3 * max(mu)
-  ub <- ifelse(ub > max_value, max_value, ub)
   shape <- multiply_dpar_rate_denom(1, prep)
-  args <- list(mu = mu, size = shape)
-  posterior_epred_trunc_discrete(dist = "nbinom", args = args, lb = lb, ub = ub)
+  posterior_epred_trunc_nbinom(mu = mu, shape = shape, lb = lb, ub = ub)
 }
 
-# posterior_epred values for truncated discrete distributions
-posterior_epred_trunc_discrete <- function(dist, args, lb, ub) {
-  stopifnot(is.matrix(lb), is.matrix(ub))
-  message(
-    "Computing posterior_epred values for truncated ",
-    "discrete models may take a while."
+# truncated mean of the negative binomial distribution with mean 'mu' and
+# size 'shape'
+posterior_epred_trunc_nbinom <- function(mu, shape, lb, ub) {
+  args <- list(mu = mu, size = shape)
+  # x * dnbinom(x, shape, mu) = mu * dnbinom(x - 1, shape + 1, mu_x) with
+  # mu_x = mu * (shape + 1) / shape, which has the same success probability
+  args_x <- list(mu = mu * (1 + 1 / shape), size = shape + 1)
+  posterior_epred_trunc_discrete(
+    dist = "nbinom", args = args, args_x = args_x, scale = mu,
+    lb = lb, ub = ub
   )
-  pdf <- get(paste0("d", dist), mode = "function")
+}
+
+# truncated mean of a discrete distribution over ceiling(lb):floor(ub)
+# @param dist name of the distribution with the function p<dist>
+# @param args list of the arguments of p<dist>
+# @param args_x list of the arguments of p<dist> for which
+#   x * p(x | args) = scale * p(x - 1 | args_x)
+# @param scale factor of this identity
+# @param lb lower truncation bound (S x N matrix)
+# @param ub upper truncation bound (S x N matrix)
+# @return S x N matrix of truncated means
+posterior_epred_trunc_discrete <- function(dist, args, args_x, scale, lb, ub) {
+  stopifnot(is.matrix(lb), is.matrix(ub))
   cdf <- get(paste0("p", dist), mode = "function")
-  mean_kernel <- function(x, args) {
-    # just x * density(x)
-    x * do_call(pdf, c(x, args))
-  }
-  if (any(is.infinite(c(lb, ub)))) {
-    stop("lb and ub must be finite")
-  }
   # integer responses admit ceiling(lb):floor(ub), and log_lik_truncate()
-  # rounds the same way; without this a single non-integer bound turns the
-  # whole kernel grid fractional and zeroes every observation
+  # rounds the same way; the bounds are inclusive, as in the Stan code and in
+  # log_lik; see #1923
   lb <- ceiling(lb)
   ub <- floor(ub)
-  # simplify lb and ub back to vector format
-  vec_lb <- lb[1, ]
-  vec_ub <- ub[1, ]
-  min_lb <- min(vec_lb)
-  # the bounds are inclusive for integer responses, as in the Stan code and
-  # in log_lik; see #1923
-  # array of dimension S x N x length(lb:ub)
-  mk <- lapply(min_lb:max(vec_ub), mean_kernel, args = args)
-  mk <- do_call(abind, c(mk, along = 3))
-  m1 <- vector("list", ncol(mk))
-  for (n in seq_along(m1)) {
-    # summarize only over non-truncated values for this observation
-    J <- (vec_lb[n] - min_lb + 1):(vec_ub[n] - min_lb + 1)
-    m1[[n]] <- rowSums(mk[, n, ][, J, drop = FALSE])
-  }
-  rm(mk)
-  m1 <- do.call(cbind, m1)
-  m1 / (do.call(cdf, c(list(ub), args)) - do.call(cdf, c(list(lb - 1), args)))
+  # the sum of x * p(x) over lb:ub is scale * P(lb - 1 <= X_x <= ub - 1);
+  # log_prob_interval() keeps the precision of both probabilities in the tails
+  log_p <- log_prob_interval(cdf, args, lower = lb - 1, upper = ub)
+  log_p_x <- log_prob_interval(cdf, args_x, lower = lb - 2, upper = ub - 1)
+  scale * exp(log_p_x - log_p)
 }
 
 #' @export
