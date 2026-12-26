@@ -557,7 +557,8 @@ message_extrapolation_cox <- function(prep, to) {
   if (any(to > upper_knot, na.rm = TRUE)) {
     message(
       "The mean event times depend on an extrapolation of the baseline ",
-      "hazard after its last knot (", format(upper_knot, digits = 4), "). ",
+      "hazard (tail = '", prep$bhaz$tail, "') after its last knot (",
+      format(upper_knot, digits = 4), "). ",
       "To avoid this, set argument 'horizon' to a time before this knot. ",
       "The results are then the mean event times up to 'horizon'."
     )

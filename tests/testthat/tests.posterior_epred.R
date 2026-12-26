@@ -383,7 +383,8 @@ test_that("posterior_epred for cox models integrates the survival function", {
       if (horizon > upper_knot) {
         expect_message(
           epred <- brms:::posterior_epred_cox(prep),
-          "extrapolation of the baseline hazard"
+          paste0("extrapolation of the baseline hazard (tail = '", tail, "')"),
+          fixed = TRUE
         )
       } else {
         expect_silent(epred <- brms:::posterior_epred_cox(prep))
