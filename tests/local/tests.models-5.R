@@ -160,6 +160,37 @@ test_that("Cox models work correctly", suppressWarnings({
   expect_range(waic(fit2)$estimates[3, 1], 620, 670)
 }))
 
+test_that("Multivariate models with a Cox response work correctly",
+          suppressWarnings({
+  set.seed(1234)
+  n <- 200
+  dat <- data.frame(trt = rbinom(n, 1L, 0.5))
+  # Weibull event times with a log hazard ratio of -0.5, censored at time 5
+  time <- (-log(runif(n)) / (0.1 * exp(-0.5 * dat$trt)))^(1 / 1.5)
+  dat$time <- pmin(time, 5)
+  dat$cens <- as.numeric(time > 5)
+  dat$z <- rnorm(n, 1 + 0.5 * dat$trt)
+  dat$g <- sample(c("a", "b"), n, TRUE)
+
+  bform <- bf(time | cens(cens) + bhaz(gr = g) ~ trt,
+              family = brmsfamily("cox")) +
+    bf(z ~ trt) + set_rescor(FALSE)
+  fit <- brm(bform, data = dat, refresh = 0)
+  print(summary(fit))
+  expect_true("sbhaz_time[a,1]" %in% variables(fit))
+  cph <- survival::coxph(
+    survival::Surv(time, 1 - cens) ~ trt + survival::strata(g), data = dat
+  )
+  b_trt <- posterior_summary(fit)["b_time_trt", "Estimate"]
+  expect_range(b_trt, coef(cph) - 0.1, coef(cph) + 0.1)
+  expect_range(posterior_summary(fit)["b_z_trt", "Estimate"], 0.2, 0.8)
+  ll <- log_lik(fit, resp = "time")
+  expect_equal(dim(ll), c(ndraws(fit), n))
+  expect_true(all(is.finite(ll)))
+  expect_equal(dim(log_lik(fit)), c(ndraws(fit), n))
+  expect_equal(dim(posterior_predict(fit, resp = "z")), c(ndraws(fit), n))
+}))
+
 test_that("ordinal model with grouped thresholds works correctly",
           suppressWarnings({
   set.seed(1234)
