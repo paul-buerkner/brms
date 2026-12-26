@@ -916,6 +916,26 @@ test_that("randomized PIT respects the lower bound for truncated counts", {
   expect_equal(cdf[6], 1)
 })
 
+test_that("truncated CDFs are bounded outside the response support", {
+  q <- c(0, 5, 40, 60)
+  expect_equal(
+    brms:::pp_cdf(q, "norm", lb = 5, ub = 40, randomized = FALSE,
+                  mean = 20, sd = 10),
+    c(0, 0, 1, 1)
+  )
+  expect_equal(
+    brms:::pp_cdf(q, "norm", lb = 5, ub = 40, randomized = FALSE,
+                  lower.tail = FALSE, log.p = TRUE, mean = 20, sd = 10),
+    c(0, 0, -Inf, -Inf)
+  )
+  set.seed(42)
+  expect_equal(
+    brms:::pp_cdf(c(0, 12), "pois", lb = 2, ub = 10, randomized = TRUE,
+                  int_response = TRUE, lambda = 5),
+    c(0, 1)
+  )
+})
+
 test_that("non-random posterior_predict outputs are not rounded", {
   # check_discrete_trunc_bounds() rounds predicted responses, which would
   # collapse probabilities and densities to 0 or 1; see #1923
