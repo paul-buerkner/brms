@@ -52,9 +52,10 @@
 #'   \code{beta_binomial}, \code{poisson}, \code{negbinomial}, \code{weibull},
 #'   \code{lognormal}, \code{cox}, and \code{cumulative}, for the zero-inflated
 #'   versions of the binomial and count families, and for the hurdle versions
-#'   of the count families. The addition terms \code{trials}, \code{cens}, and
-#'   \code{trunc} are supported for most of these families. \pkg{brms} gives a
-#'   warning if it does not support the response scale for a model.
+#'   of the count families. The addition terms \code{se}, \code{trials},
+#'   \code{cens}, and \code{trunc} are supported for most of these families.
+#'   With \code{se}, use only the results on the response scale. \pkg{brms}
+#'   gives a warning if it does not support the response scale for a model.
 #'
 #'   For \code{cox} models, \pkg{projpred} gets relative hazards and not event
 #'   times as predictions, so use only the performance statistics ELPD, MLPD,
@@ -184,7 +185,7 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
   # projpred cannot fit submodels with known SDs of the observations
   if (!latent && no_sigma(bterms)) {
     stop2("Projpred does not support addition argument 'se' with ",
-          "'sigma = FALSE' if 'latent = FALSE'.")
+          "'sigma = FALSE' if 'latent = FALSE'. Use 'latent = TRUE'.")
   }
 
   if (latent) {
@@ -213,10 +214,14 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
       # the SD of the latent Gaussian distribution, if the family has a dpar
       # for it (see latent_oscale_families())
       dis_dpar <- latent_dis_dpar(family$family, family$link)
-      # with 'se(sigma = FALSE)', 'sigma' is fixed at 0
-      if (!is.null(dis_dpar) && !no_sigma(bterms)) {
-        dis <- paste0(dis_dpar, usc(resp))
-        dis <- as.data.frame(object, variable = dis)[[dis]]
+      if (!is.null(dis_dpar)) {
+        if (no_sigma(bterms)) {
+          # with 'se(sigma = FALSE)', 'sigma' is fixed at 0
+          dis <- rep(0, ndraws(object))
+        } else {
+          dis <- paste0(dis_dpar, usc(resp))
+          dis <- as.data.frame(object, variable = dis)[[dis]]
+        }
       }
     } else {
       if (family$family == "gaussian") {
@@ -504,8 +509,8 @@ latent_ilink_cumulative <- function(object, family, bterms, resp) {
 # posterior_predict_<family>(), and posterior_epred_<family>() with `mu`
 # replaced by the (projected) predictions. A family can be added here if these
 # functions use only `mu`, dpars that are not predicted, and the data elements
-# set in latent_oscale_funs() (`Y`, `cens`, `lb`, `ub`, and `trials`). The
-# functions of Cox models also use the baseline hazard.
+# set in latent_oscale_funs() (`Y`, `cens`, `lb`, `ub`, `trials`, and `se`).
+# The functions of Cox models also use the baseline hazard.
 # Element `dis` names a dpar that is the SD of the latent Gaussian distribution
 # if the link is the identity (see latent_dis_dpar()).
 latent_oscale_families <- function() {
@@ -555,7 +560,7 @@ latent_oscale_unsupported <- function(family_name, bterms, data) {
     return(paste0("family '", family_name, "'"))
   }
   # brms does not pass these values to the functions
-  for (ad in c("se", "mi", "rate")) {
+  for (ad in c("mi", "rate")) {
     if (has_ad_terms(bterms, ad)) {
       return(paste0("addition argument '", ad, "'"))
     }
@@ -622,9 +627,8 @@ latent_oscale_funs <- function(object, family, bterms, resp, warn = TRUE) {
   warn <- as_one_logical(warn)
   # projpred defines the functions for Bernoulli models (here with the family
   # name 'binomial', but without 'trials') and for simple Poisson models
-  use_trials <- has_ad_terms(bterms, "trials")
   if (is_categorical(family) || is_ordinal(family) ||
-      (family$family == "binomial" && !use_trials) ||
+      (family$family == "binomial" && !has_ad_terms(bterms, "trials")) ||
       (family$family == "poisson" &&
        !has_ad_terms(bterms, c("cens", "trunc", "rate")))) {
     return(NULL)
@@ -666,12 +670,15 @@ latent_oscale_funs <- function(object, family, bterms, resp, warn = TRUE) {
   ub <- prep$data[["ub"]][1]
 
   # projpred evaluates this formula for the observations of each call (also
-  # for new data) and passes the numbers of trials as argument 'data_oscale'
+  # for new data) and passes the numbers of trials or the standard errors as
+  # argument 'data_oscale'; no family has both
   latent_oscale_vars <- NULL
-  if (use_trials) {
+  oscale_ad <- c("trials", "se")
+  oscale_ad <- oscale_ad[ulapply(oscale_ad, has_ad_terms, bterms = bterms)]
+  if (length(oscale_ad)) {
     latent_oscale_vars <- str2formula(
-      paste0("I(", get_ad_expr(bterms, "trials", "trials"), ")"),
-      env = environment(bterms$adforms$trials)
+      paste0("I(", get_ad_expr(bterms, oscale_ad, oscale_ad), ")"),
+      env = environment(bterms$adforms[[oscale_ad]])
     )
   }
 
@@ -716,9 +723,9 @@ latent_oscale_funs <- function(object, family, bterms, resp, warn = TRUE) {
     if (!is.null(ub)) {
       out$data$ub <- rep(ub, out$nobs)
     }
-    if (use_trials) {
+    if (length(oscale_ad)) {
       # 'data_oscale' has only one column
-      out$data$trials <- data_oscale[[1]]
+      out$data[[oscale_ad]] <- data_oscale[[1]]
     }
     return(out)
   }
