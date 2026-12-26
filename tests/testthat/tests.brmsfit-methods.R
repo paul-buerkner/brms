@@ -732,6 +732,80 @@ test_that("pp_check has reasonable outputs", {
                "Type 'error_binned' is not available")
 })
 
+test_that("pp_check computes PIT values from the predictive CDF", {
+  lw <- weights(SW(loo(fit1, save_psis = TRUE, cores = 1))$psis_object,
+                log = TRUE)
+  pit <- colSums(exp(lw) * posterior_predict(fit1, output = "pit"))
+  pp <- SM(SW(pp_check(fit1, type = "loo_pit_qq", cores = 1)))
+  expect_equal(pp$data$p, pit)
+
+  # with method = "correlated", the ECDF steps are at the PIT values
+  at_steps <- function(pit, pp) {
+    steps <- ggplot2::ggplot_build(pp)$data[[1]]$x
+    all(vapply(pit, function(v) any(abs(v - steps) < 1e-12), TRUE))
+  }
+  if ("method" %in% names(formals(bayesplot::ppc_pit_ecdf))) {
+    pit <- colMeans(posterior_predict(fit1, output = "pit"))
+    pp <- SM(pp_check(fit1, type = "pit_ecdf", method = "correlated"))
+    expect_true(at_steps(pit, pp))
+    pp <- SM(pp_check(fit1, type = "pit_ecdf_grouped", group = "visit",
+                      method = "correlated"))
+    expect_true(at_steps(pit, pp))
+    set.seed(1)
+    pp <- SM(pp_check(fit6, type = "pit_ecdf", resp = "count",
+                      method = "correlated"))
+    set.seed(1)
+    pit <- colMeans(posterior_predict(fit6, resp = "count", output = "pit"))
+    expect_true(at_steps(pit, pp))
+  } else {
+    expect_ggplot(SM(pp_check(fit1, type = "pit_ecdf")))
+    expect_ggplot(SM(pp_check(fit1, type = "pit_ecdf_grouped",
+                              group = "visit")))
+  }
+
+  # the randomized PIT values of a discrete response
+  pit <- colMeans(posterior_predict(fit6, resp = "count", output = "pit"))
+  cdf <- colMeans(posterior_predict(fit6, resp = "count",
+                                    output = "probability"))
+  pmf <- colMeans(posterior_predict(fit6, resp = "count", output = "density"))
+  expect_true(all(pit >= cdf - pmf - 1e-12 & pit <= cdf + 1e-12))
+
+  skip_on_cran()
+  pp <- SM(SW(pp_check(fit6, type = "loo_pit_qq", resp = "count",
+                       cores = 1)))
+  expect_true(all(pp$data$p > 0 & pp$data$p < 1))
+  pp <- SM(SW(pp_check(fit5, type = "loo_pit_qq", cores = 1)))
+  expect_ggplot(pp)
+  # the PIT value of an outlier rounds to 1 without the limit
+  newdata <- fit3$data
+  newdata$count[1] <- 1e6
+  pp <- SM(SW(pp_check(fit3, type = "loo_pit_qq", newdata = newdata,
+                       cores = 1)))
+  expect_equal(max(pp$data$p), 1 - .Machine$double.neg.eps)
+  pp <- SM(SW(pp_check(fit3, type = "loo_pit_ecdf", method = "correlated",
+                       newdata = newdata, cores = 1)))
+  expect_ggplot(pp)
+  pp <- SM(SW(pp_check(fit1, type = "loo_pit_ecdf", method = "correlated",
+                       pareto_pit = TRUE, cores = 1)))
+  expect_ggplot(pp)
+})
+
+test_that("has_pit_output works for all kinds of models", {
+  expect_true(brms:::has_pit_output(brmsterms(fit4$formula)))
+  expect_true(brms:::has_pit_output(brmsterms(fit6$formula), resp = "count"))
+  # mixtures and families with a point mass at 0 or 1
+  expect_false(brms:::has_pit_output(brmsterms(fit5$formula)))
+  for (family in list(xbeta(), hurdle_gamma(), ordbeta())) {
+    bterms <- brmsterms(bf(y ~ 1, family = family))
+    expect_false(brms:::has_pit_output(bterms))
+  }
+  # residual correlations
+  bterms <- brmsterms(
+    bf(mvbind(y1, y2) ~ x, family = gaussian()) + set_rescor(TRUE)
+  )
+  expect_false(brms:::has_pit_output(bterms, resp = "y1"))
+})
+
 test_that("posterior_epred has reasonable outputs", {
   expect_equal(dim(posterior_epred(fit1)), c(ndraws(fit1), nobs(fit1)))
 

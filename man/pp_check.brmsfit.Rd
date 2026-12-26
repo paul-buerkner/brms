@@ -81,6 +81,17 @@ For a detailed explanation of each of the ppc functions,
 see the \code{\link[bayesplot:PPC-overview]{PPC}}
 documentation of the \pkg{\link[bayesplot:bayesplot-package]{bayesplot}}
 package.
+
+For the types that start with \code{"loo_pit"} or \code{"pit_ecdf"},
+\code{pp_check} computes the PIT values with
+\code{\link{posterior_predict.brmsfit}} and \code{output = "pit"}. The
+\code{"loo_pit"} types use the PSIS weights of \code{\link{loo.brmsfit}}.
+The PIT values of discrete families are randomized. \pkg{bayesplot}
+computes the PIT values from the predictive draws instead for some families
+(for example \code{mixture} and custom families), for models with residual
+correlations or autocorrelation, and if one of the arguments
+\code{pareto_pit}, \code{output}, \code{q}, \code{lower.tail}, and
+\code{log.p} is specified.
 }
 \examples{
 \dontrun{

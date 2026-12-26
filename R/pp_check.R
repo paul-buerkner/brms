@@ -38,6 +38,17 @@
 #' documentation of the \pkg{\link[bayesplot:bayesplot-package]{bayesplot}}
 #' package.
 #'
+#' For the types that start with \code{"loo_pit"} or \code{"pit_ecdf"},
+#' \code{pp_check} computes the PIT values with
+#' \code{\link{posterior_predict.brmsfit}} and \code{output = "pit"}. The
+#' \code{"loo_pit"} types use the PSIS weights of \code{\link{loo.brmsfit}}.
+#' The PIT values of discrete families are randomized. \pkg{bayesplot}
+#' computes the PIT values from the predictive draws instead for some families
+#' (for example \code{mixture} and custom families), for models with residual
+#' correlations or autocorrelation, and if one of the arguments
+#' \code{pareto_pit}, \code{output}, \code{q}, \code{lower.tail}, and
+#' \code{log.p} is specified.
+#'
 #' @examples
 #' \dontrun{
 #' fit <-  brm(count ~ zAge + zBase * Trt
@@ -119,6 +130,8 @@ pp_check.brmsfit <- function(object, type, ndraws = NULL, prefix = c("ppc", "ppd
   } else {
     method <- "posterior_predict"
   }
+  # the LOO types need the importance weights of all draws
+  uses_loo <- any(c("lw", "psis_object") %in% names(formals(ppc_fun)))
   if (!ndraws_given) {
     aps_types <- c(
       "calibration", "calibration_grouped",
@@ -133,8 +146,6 @@ pp_check.brmsfit <- function(object, type, ndraws = NULL, prefix = c("ppc", "ppd
       "stat", "stat_2d", "stat_freqpoly_grouped", "stat_grouped",
       "violin_grouped"
     )
-    # the LOO types need the importance weights of all draws
-    uses_loo <- any(c("lw", "psis_object") %in% names(formals(ppc_fun)))
     if (!is.null(draw_ids)) {
       ndraws <- NULL
     } else if (type %in% aps_types || uses_loo) {
@@ -158,7 +169,19 @@ pp_check.brmsfit <- function(object, type, ndraws = NULL, prefix = c("ppc", "ppd
     object, newdata = newdata, resp = resp,
     draw_ids = draw_ids, ...
   )
-  yrep <- do_call(method, pred_args)
+  bterms <- brmsterms(object$formula)
+  # PIT values from the predictive CDF replace the PIT values that
+  # bayesplot computes from the predictive draws
+  pit_args <- c("pit", "pareto_pit", "output", "q", "lower.tail", "log.p")
+  use_pit_output <- prefix == "ppc" &&
+    "pit" %in% names(formals(ppc_fun)) &&
+    !any(pit_args %in% names(dots)) &&
+    has_pit_output(bterms, resp = resp)
+  if (use_pit_output) {
+    yrep <- do_call(method, c(pred_args, output = "pit"))
+  } else {
+    yrep <- do_call(method, pred_args)
+  }
 
   if (anyNA(y)) {
     warning2("NA responses are not shown in 'pp_check'.")
@@ -200,7 +223,6 @@ pp_check.brmsfit <- function(object, type, ndraws = NULL, prefix = c("ppc", "ppd
   }
 
   # censored responses are misleading when displayed in pp_check
-  bterms <- brmsterms(object$formula)
   cens <- get_cens(bterms, data, resp = resp)
   is_censoring_type <- type %in% c("km_overlay", "km_overlay_grouped")
   if (!is.null(cens)) {
@@ -226,7 +248,7 @@ pp_check.brmsfit <- function(object, type, ndraws = NULL, prefix = c("ppc", "ppd
       ppc_args$x <- ppc_args$x[take]
     }
     if (!is.null(ppc_args$lw)) {
-      ppc_args$lw <- ppc_args$lw[, take]
+      ppc_args$lw <- ppc_args$lw[, take, drop = FALSE]
     } else if (!is.null(ppc_args$psis_object)) {
       ppc_args$psis_object <- subset(ppc_args$psis_object, take)
     }
@@ -235,9 +257,50 @@ pp_check.brmsfit <- function(object, type, ndraws = NULL, prefix = c("ppc", "ppd
     ppc_args$status_y <- rep(1, length(ppc_args$y))
   }
 
+  if (use_pit_output) {
+    # average the PIT values over the draws, with PSIS weights for LOO types
+    if (uses_loo) {
+      # TODO: with 'moment_match = TRUE', the weights belong to the moment
+      # matched draws, but the PIT values come from the original draws
+      lw <- ppc_args$lw %||% weights(ppc_args$psis_object, log = TRUE)
+      pit <- colSums(exp(lw) * ppc_args$yrep)
+    } else {
+      pit <- colMeans(ppc_args$yrep)
+    }
+    ppc_args$pit <- limit_pit(pit)
+    ppc_args[c("y", "yrep", "lw", "psis_object")] <- NULL
+  }
+
   # most ... arguments are meant for the prediction function
   for_pred <- names(dots) %in% names(formals(prepare_predictions.brmsfit))
   ppc_args <- c(ppc_args, dots[!for_pred])
 
   do_call(ppc_fun, ppc_args)
+}
+
+# can 'pp_check' use the PIT values of 'posterior_predict' for the response?
+# @param bterms a brmsterms or mvbrmsterms object
+# @param resp optional name of the response
+# @return TRUE or FALSE
+has_pit_output <- function(bterms, resp = NULL) {
+  if (is.mvbrmsterms(bterms)) {
+    if (bterms$rescor) {
+      return(FALSE)
+    }
+    bterms <- bterms$terms[[resp]]
+  }
+  # TODO: the PIT values of continuous families with a point mass are not
+  # randomized
+  no_pit <- c(
+    pp_output_random_only_families, "custom", "ordbeta",
+    "hurdle_gamma", "hurdle_lognormal", "xbeta", "zero_inflated_beta",
+    "zero_one_inflated_beta", "zero_inflated_asym_laplace"
+  )
+  !prepare_family(bterms)$fun %in% no_pit
+}
+
+# limit PIT values to the open interval (0, 1), which rounding can leave
+limit_pit <- function(pit) {
+  eps <- .Machine$double.neg.eps
+  pmin(pmax(pit, eps), 1 - eps)
 }
