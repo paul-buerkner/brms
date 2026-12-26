@@ -1795,6 +1795,10 @@ convert_stan2bounds <- function(bound, default = c(-Inf, Inf)) {
 #'
 #' @return An \code{brmsprior} object.
 #'
+#' @details Some rows inherit their priors from more general rows. Printing a
+#'   subset warns if it excludes a row that supplies an inherited prior to a
+#'   retained row. Print the full summary to see the priors used by the model.
+#'
 #' @examples
 #' \dontrun{
 #' fit <- brm(
@@ -1819,6 +1823,9 @@ prior_summary.brmsfit <- function(object, all = TRUE, ...) {
   prior <- object$prior
   if (!all) {
     prior <- prior[nzchar(prior$prior), ]
+  }
+  if (any(!nzchar(prior$prior))) {
+    attr(prior, "prior_summary_original") <- prior
   }
   prior
 }
@@ -1847,6 +1854,19 @@ print.brmsprior <- function(x, show_df = NULL, ...) {
   }
   show_df <- as_one_logical(show_df)
   y <- prepare_print_prior(x)
+  original <- attr(x, "prior_summary_original")
+  if (!is.null(original) && !identical(rownames(x), rownames(original))) {
+    for (i in which(!nzchar(x$prior))) {
+      inherited <- stan_base_prior(original, sel_prior = x[i, ])
+      if (nzchar(inherited) && inherited != y$prior[i]) {
+        warning2(
+          "This subset has lost an inherited prior. ",
+          "Print the full prior_summary() to see the priors used by the model."
+        )
+        break
+      }
+    }
+  }
   if (show_df) {
     print.data.frame(y, row.names = FALSE, ...)
   } else {
