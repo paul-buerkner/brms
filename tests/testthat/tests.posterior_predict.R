@@ -626,6 +626,43 @@ test_that("posterior_predict forwards lower.tail and log.p correctly", {
   expect_equal(log_upper, log(p_upper))
 })
 
+test_that("pp_cdf keeps the precision of probabilities close to 0", {
+  mu <- c(0, 1)
+  sd <- c(1, 2)
+  # 1 - F(q) rounds to 0, and P(Y <= -q) of the first draw is below the
+  # smallest double
+  q <- 40
+  log_upper <- brms:::pp_cdf(
+    q = q, distribution = "norm", lb = NULL, ub = NULL, randomized = FALSE,
+    lower.tail = FALSE, log.p = TRUE, mean = mu, sd = sd
+  )
+  expect_equal(log_upper,
+               pnorm(q, mu, sd, lower.tail = FALSE, log.p = TRUE))
+  log_lower <- brms:::pp_cdf(
+    q = -q, distribution = "norm", lb = NULL, ub = NULL, randomized = FALSE,
+    lower.tail = TRUE, log.p = TRUE, mean = mu, sd = sd
+  )
+  expect_equal(log_lower, pnorm(-q, mu, sd, log.p = TRUE))
+  # a discrete distribution function of brms
+  lambda <- c(2, 3)
+  hu <- c(0.3, 0.5)
+  log_upper <- brms:::pp_cdf(
+    q = q, distribution = "hurdle_poisson", lb = NULL, ub = NULL,
+    randomized = FALSE, int_response = TRUE, lower.tail = FALSE,
+    log.p = TRUE, lambda = lambda, hu = hu
+  )
+  expected <- log(1 - hu) +
+    ppois(q, lambda, lower.tail = FALSE, log.p = TRUE) -
+    log1p(-exp(-lambda))
+  expect_equal(log_upper, expected)
+
+  fit <- brms:::rename_pars(brms:::brmsfit_example3)
+  log_upper <- posterior_predict(fit, output = "probability", q = 1e3,
+                                 lower.tail = FALSE, log.p = TRUE,
+                                 draw_ids = 1:5)
+  expect_true(all(is.finite(log_upper) & log_upper < log(1e-16)))
+})
+
 test_that("posterior_predict forwards p for quantile output without matching probs", {
   # Regression: argument p used to be partially matched to probs in
   # posterior_predict.brmsprep, so output = "quantile" always saw p = NULL.
@@ -706,6 +743,103 @@ test_that("posterior_predict uses one value of q per observation", {
   )
 })
 
+test_that("predict passes the arguments of the non-random outputs", {
+  fit <- brms:::rename_pars(brms:::brmsfit_example3)
+  draw_ids <- seq_len(5)
+  args_list <- list(
+    list(output = "probability", q = 15),
+    list(output = "probability", q = 15, lower.tail = FALSE, log.p = TRUE),
+    list(output = "density", q = 15, log = TRUE),
+    list(output = "quantile", p = 0.25)
+  )
+  for (args in args_list) {
+    args <- c(list(fit, draw_ids = draw_ids), args)
+    expect_equal(
+      do.call(predict, c(args, summary = FALSE)),
+      do.call(posterior_predict, args)
+    )
+  }
+  # the summary of the quantiles
+  pred <- predict(fit, output = "quantile", p = 0.5, draw_ids = draw_ids)
+  expect_equal(dim(pred), c(nobs(fit), 4))
+  quant <- posterior_predict(
+    fit, output = "quantile", p = 0.5, draw_ids = draw_ids
+  )
+  expect_equal(unname(pred[, "Estimate"]), unname(colMeans(quant)))
+})
+
+test_that("predict summarizes the non-category outputs of ordinal models", {
+  fit <- brms:::rename_pars(brms:::brmsfit_example4)
+  draw_ids <- seq_len(10)
+  cols <- c("Estimate", "Est.Error", "Q2.5", "Q97.5")
+  for (output in c("probability", "density")) {
+    pred <- predict(fit, output = output, q = 2, draw_ids = draw_ids)
+    expect_equal(colnames(pred), cols)
+    draws <- posterior_predict(fit, output = output, q = 2,
+                               draw_ids = draw_ids)
+    expect_equal(unname(pred[, "Estimate"]), unname(colMeans(draws)))
+  }
+  # random draws and quantiles are categories
+  pred_random <- predict(fit, draw_ids = draw_ids)
+  pred <- predict(fit, output = "quantile", p = 0.5, draw_ids = draw_ids)
+  expect_equal(colnames(pred), colnames(pred_random))
+  expect_equal(unname(rowSums(pred)), rep(1, nobs(fit)))
+
+  # a categorical model with draws made by hand
+  set.seed(1234)
+  ns <- 20
+  nobs <- 4
+  prep <- structure(list(ndraws = ns, nobs = nobs), class = "brmsprep")
+  prep$dpars <- list(
+    mu1 = array(rnorm(ns * nobs, 0, 0.1), dim = c(ns, nobs)),
+    mu2 = array(rnorm(ns * nobs, 0, 0.1), dim = c(ns, nobs))
+  )
+  prep$data <- list(Y = rep(1:2, 2), ncat = 3)
+  prep$family <- categorical()
+  prep$family$fun <- "categorical"
+  prep$refcat <- 1
+  prep$cats <- c("a", "b", "c")
+  for (output in c("probability", "pit", "density")) {
+    set.seed(1)
+    pred <- posterior_predict(prep, output = output, q = 2, summary = TRUE)
+    set.seed(1)
+    draws <- posterior_predict(prep, output = output, q = 2)
+    expect_equal(colnames(pred), cols)
+    expect_equal(unname(pred[, "Estimate"]), unname(colMeans(draws)))
+  }
+  pred <- posterior_predict(prep, output = "quantile", p = 0.5,
+                            summary = TRUE)
+  expect_equal(colnames(pred), paste0("P(Y = ", prep$cats, ")"))
+})
+
+test_that("the summary of hurdle_cumulative models has the extra category", {
+  set.seed(1234)
+  ns <- 50
+  nobs <- 4
+  nthres <- 3
+  prep <- structure(list(ndraws = ns, nobs = nobs), class = "brmsprep")
+  prep$dpars <- list(
+    mu = array(rnorm(ns * nobs), dim = c(ns, nobs)),
+    disc = rep(1, ns),
+    hu = rep(0.5, ns)
+  )
+  prep$thres$thres <- matrix(c(-1, 0, 1), ns, nthres, byrow = TRUE)
+  prep$data <- list(Y = 0:3, nthres = nthres)
+  prep$family <- brmsfamily("hurdle_cumulative")
+  prep$family$fun <- "hurdle_cumulative"
+  prep$cats <- c("none", "lo", "mid", "hi", "top")
+  set.seed(1)
+  draws <- posterior_predict(prep)
+  set.seed(1)
+  pred <- posterior_predict(prep, summary = TRUE)
+  expect_equal(colnames(pred), paste0("P(Y = ", prep$cats, ")"))
+  expect_equal(unname(pred[, "P(Y = none)"]), unname(colMeans(draws == 0)))
+  expect_equal(unname(rowSums(pred)), rep(1, nobs))
+  # with hu = 0.5, the quantile at p = 0.3 is the extra category
+  pred <- posterior_predict(prep, output = "quantile", p = 0.3,
+                            summary = TRUE)
+  expect_equal(unname(pred[, "P(Y = none)"]), rep(1, nobs))
+})
 
 test_that("posterior_predict errors for unsupported non-random outputs", {
   # helper rejects random-only families; random and supported families are allowed

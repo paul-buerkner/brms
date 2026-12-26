@@ -1,3 +1,26 @@
+# brms (development version)
+
+### New Features
+
+* Support latent projective predictions for `projpred` methods.
+Thanks to Aki Vehtari. (#1980, #1981)
+
+### Bug Fixes
+
+* Fix `posterior_epred` of truncated `gaussian` and `student` models with
+`se()`, and of `gaussian` models truncated far in the tails. Thanks to Aki
+Vehtari. (#1998)
+* Fix missing prior draws of `sample_prior = "yes"` when `normalize = FALSE`.
+Thanks to Aki Vehtari. (#1991)
+* Fix infinite log probabilities of `posterior_predict` with
+`output = "probability"` for small tail probabilities in models without
+truncation. Thanks to Aki Vehtari. (#2001)
+* Pass `q`, `p`, `lower.tail`, `log.p`, and `log` from `predict` to
+`posterior_predict`, and include the hurdle category in the `predict` summary of
+`hurdle_cumulative` models, whose category probabilities were wrong before.
+Argument `p` of `predict` no longer partially matches `probs`.
+Thanks to Aki Vehtari. (#2002)
+
 # brms 2.24.1
 
 * Minor release to fix some errors in CRAN checks.
