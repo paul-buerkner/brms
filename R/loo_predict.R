@@ -17,6 +17,8 @@
 #' @param psis_object An optional object returned by \code{\link[loo]{psis}}.
 #'   If \code{psis_object} is missing then \code{\link[loo]{psis}} is executed
 #'   internally, which may be time consuming for models fit to very large datasets.
+#'   It must come from the same posterior draws as the predictions, for example
+#'   from \code{\link[brms:loo.brmsfit]{loo}} with the same \code{draw_ids}.
 #' @param ... Optional arguments passed to the underlying methods that is
 #'   \code{\link[brms:log_lik.brmsfit]{log_lik}}, as well as
 #'   \code{\link[brms:posterior_predict.brmsfit]{posterior_predict}},
@@ -60,16 +62,13 @@
 #' @export
 loo_predict.brmsfit <- function(object, type = c("mean", "var", "quantile"),
                                 probs = 0.5, psis_object = NULL, resp = NULL,
-                                ...) {
+                                ndraws = NULL, draw_ids = NULL, ...) {
   type <- match.arg(type)
-  if (is.null(psis_object)) {
-    message("Running PSIS to compute weights")
-    # run loo instead of psis to allow for moment matching
-    loo_object <- loo(object, resp = resp, save_psis = TRUE, ...)
-    psis_object <- loo_object$psis_object
-  }
-  preds <- posterior_predict(object, resp = resp, ...)
-  E_loo_value(preds, psis_object, type = type, probs = probs)
+  .loo_predictions(
+    object, fun = posterior_predict, type = type, probs = probs,
+    psis_object = psis_object, resp = resp, ndraws = ndraws,
+    draw_ids = draw_ids, ...
+  )
 }
 
 # #' @importFrom rstantools loo_epred
@@ -79,16 +78,13 @@ loo_predict.brmsfit <- function(object, type = c("mean", "var", "quantile"),
 #' @export
 loo_epred.brmsfit <- function(object, type = c("mean", "var", "quantile"),
                               probs = 0.5, psis_object = NULL, resp = NULL,
-                              ...) {
+                              ndraws = NULL, draw_ids = NULL, ...) {
   type <- match.arg(type)
-  if (is.null(psis_object)) {
-    message("Running PSIS to compute weights")
-    # run loo instead of psis to allow for moment matching
-    loo_object <- loo(object, resp = resp, save_psis = TRUE, ...)
-    psis_object <- loo_object$psis_object
-  }
-  preds <- posterior_epred(object, resp = resp, ...)
-  E_loo_value(preds, psis_object, type = type, probs = probs)
+  .loo_predictions(
+    object, fun = posterior_epred, type = type, probs = probs,
+    psis_object = psis_object, resp = resp, ndraws = ndraws,
+    draw_ids = draw_ids, ...
+  )
 }
 
 #' @rdname loo_predict.brmsfit
@@ -105,16 +101,13 @@ loo_epred <- function(object, ...) {
 #' @export
 loo_linpred.brmsfit <- function(object, type = c("mean", "var", "quantile"),
                                 probs = 0.5, psis_object = NULL, resp = NULL,
-                                ...) {
+                                ndraws = NULL, draw_ids = NULL, ...) {
   type <- match.arg(type)
-  if (is.null(psis_object)) {
-    message("Running PSIS to compute weights")
-    # run loo instead of psis to allow for moment matching
-    loo_object <- loo(object, resp = resp, save_psis = TRUE, ...)
-    psis_object <- loo_object$psis_object
-  }
-  preds <- posterior_linpred(object, resp = resp, ...)
-  E_loo_value(preds, psis_object, type = type, probs = probs)
+  .loo_predictions(
+    object, fun = posterior_linpred, type = type, probs = probs,
+    psis_object = psis_object, resp = resp, ndraws = ndraws,
+    draw_ids = draw_ids, ...
+  )
 }
 
 #' @rdname loo_predict.brmsfit
@@ -136,8 +129,35 @@ loo_predictive_interval.brmsfit <- function(object, prob = 0.9,
   intervals
 }
 
+# compute LOO expectations of predictions with PSIS weights
+# of the same posterior draws as the predictions
+# @param object an object of class 'brmsfit'
+# @param fun the prediction method, for example 'posterior_epred'
+# @param type,probs,psis_object,resp,ndraws,draw_ids see loo_predict.brmsfit
+# @param ... further arguments passed to 'loo' and to 'fun'
+# @return the output of 'E_loo_value'
+.loo_predictions <- function(object, fun, type, probs, psis_object, resp,
+                             ndraws, draw_ids, ...) {
+  # select the draws once so that weights and predictions use the same draws
+  draw_ids <- validate_draw_ids(object, draw_ids, ndraws)
+  if (is.null(psis_object)) {
+    message("Running PSIS to compute weights")
+    # run loo instead of psis to allow for moment matching
+    loo_object <- loo(
+      object, resp = resp, save_psis = TRUE, draw_ids = draw_ids, ...
+    )
+    psis_object <- loo_object$psis_object
+  }
+  preds <- fun(object, resp = resp, draw_ids = draw_ids, ...)
+  E_loo_value(preds, psis_object, type = type, probs = probs)
+}
+
 # convenient wrapper around loo::E_loo
 E_loo_value <- function(x, psis_object, type = "mean", probs = 0.5) {
+  if (!is_equal(dim(psis_object), dim(x)[1:2])) {
+    stop2("'psis_object' and the predictions must have the same draws and ",
+          "observations, for example from the same 'draw_ids'.")
+  }
   .E_loo_value <- function(x) {
     y <- loo::E_loo(x, psis_object, type = type, probs = probs)$value
     # loo::E_loo has output dimensions inconsistent with brms conventions
@@ -170,6 +190,7 @@ E_loo_value <- function(x, psis_object, type = "mean", probs = 0.5) {
 #' @aliases loo_R2
 #'
 #' @inheritParams bayes_R2.brmsfit
+#' @inheritParams posterior_predict.brmsfit
 #' @param seed Optional integer used to initialize the random number
 #'   generator.
 #' @param args_epred A named list of further arguments passed only to
@@ -220,7 +241,8 @@ E_loo_value <- function(x, psis_object, type = "mean", probs = 0.5) {
 loo_R2.brmsfit <- function(object, resp = NULL, summary = TRUE,
                            robust = FALSE, probs = c(0.025, 0.975),
                            seed = NULL, args_epred = list(),
-                           args_loglik = list(), ...) {
+                           args_loglik = list(), ndraws = NULL,
+                           draw_ids = NULL, ...) {
   contains_draws(object)
   object <- restructure(object)
   resp <- validate_resp(resp, object)
@@ -257,8 +279,12 @@ loo_R2.brmsfit <- function(object, resp = NULL, summary = TRUE,
     set.seed(seed)
   }
 
+  # select the draws once so that weights and predictions use the same draws
+  draw_ids <- validate_draw_ids(object, draw_ids, ndraws)
   args_y <- list(object, warn = TRUE, ...)
   args_ypred <- list(object, sort = TRUE, ...)
+  # a NULL value adds no element, so 'args_epred' can still set 'draw_ids'
+  args_ypred$draw_ids <- draw_ids
   R2 <- named_list(paste0("R2", resp))
   for (i in seq_along(R2)) {
     # assumes expectations of different responses to be independent
