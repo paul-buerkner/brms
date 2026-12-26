@@ -535,15 +535,34 @@ test_that("posterior_predict for truncated cox models conditions on bounds", {
     quant <- pp(output = "quantile", p = 0.99)
     expect_true(any(quant > upper_knot))
     expect_equal(cdf(quant), rep(0.99, ns), tolerance = 1e-6)
+    expect_equal(
+      pp(output = "quantile", p = log(0.01), lower.tail = FALSE, log.p = TRUE),
+      quant
+    )
     # times before and after the last knot
     for (time in upper_knot * c(0.5, 1.1)) {
       expect_equal(pp(output = "probability", q = time), cdf(time))
+      expect_equal(
+        pp(output = "probability", q = time, lower.tail = FALSE, log.p = TRUE),
+        log1p(-cdf(time))
+      )
       dens <- (cdf(time + h) - cdf(time - h)) / (2 * h)
       expect_equal(pp(output = "density", q = time), dens, tolerance = 1e-5)
+      expect_equal(
+        pp(output = "density", q = time, log = TRUE), log(dens),
+        tolerance = 1e-5
+      )
     }
   }
+  # times outside the bounds
+  expect_true(all(pp(output = "pit", q = lb / 2) == 0))
   expect_true(all(pp(output = "pit", q = 2 * ub) == 1))
   expect_true(all(pp(output = "density", q = lb / 2) == 0))
+  expect_true(all(pp(output = "density", q = 2 * ub) == 0))
+  # only a lower bound
+  prep$data$ub <- Inf
+  prep$bhaz$cbhaz_ub <- NULL
+  expect_equal(pp(output = "pit", q = ub), 1 - surv(ub) / surv(lb))
 })
 
 test_that("prepare_predictions of cox models evaluates the bounds", {
@@ -553,6 +572,7 @@ test_that("prepare_predictions of cox models evaluates the bounds", {
     y = rexp(30) + 1, x = rnorm(30), g = rep(c("a", "b"), 15)
   )
   data$lb <- data$y / 2
+  data$ub <- data$y + 2
   data$y2 <- data$y + 1
   data$cens <- rep(c(0, 2), 15)
   bform <- bf(
@@ -583,13 +603,15 @@ test_that("prepare_predictions of cox models evaluates the bounds", {
 
   # bounds of new data after the upper boundary knot follow the tail rule
   bform <- bf(
-    y | trunc(lb = lb) + bhaz(tail = "loglinear") ~ x,
+    y | trunc(lb = lb, ub = ub) + bhaz(tail = "loglinear") ~ x,
     family = brmsfamily("cox")
   )
   fit <- brm(bform, data = data, empty = TRUE)
   sdata <- standata(fit)
   upper_knot <- attr(sdata$Zbhaz, "Boundary.knots")[2]
-  newdata <- data.frame(y = 2 * upper_knot, x = 0, lb = 1.5 * upper_knot)
+  newdata <- data.frame(
+    y = 2 * upper_knot, x = 0, lb = 1.5 * upper_knot, ub = 3 * upper_knot
+  )
   sdata_new <- standata(fit, newdata = newdata)
   draws <- sbhaz$a
   colnames(draws) <- paste0("sbhaz[", 1:K, "]")
@@ -600,6 +622,7 @@ test_that("prepare_predictions of cox models evaluates the bounds", {
     cbhaz_cox_ref(rep(t, 4), sbhaz$a, sdata$Zbhaz, tail = "loglinear")
   }
   expect_equivalent(prep$cbhaz_lb[, 1], cbhaz(1.5 * upper_knot))
+  expect_equivalent(prep$cbhaz_ub[, 1], cbhaz(3 * upper_knot))
   expect_equivalent(prep$cbhaz[, 1], cbhaz(2 * upper_knot))
 })
 
