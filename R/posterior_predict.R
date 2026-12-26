@@ -31,9 +31,10 @@
 #'   \code{"density"}, or \code{"quantile"}. See Details for more
 #'   information.
 #' @param q Optional values at which to evaluate probabilities, PIT
-#'   values, or densities. Only used if \code{output} is
-#'   \code{"probability"}, \code{"pit"}, or \code{"density"}.
-#'   Defaults to the observed responses. See Details.
+#'   values, or densities: a single value or one value per observation.
+#'   Only used if \code{output} is \code{"probability"}, \code{"pit"},
+#'   or \code{"density"}. Defaults to the observed responses. See
+#'   Details.
 #' @param p Probabilities at which to evaluate quantiles. Only used
 #'   and required if \code{output = "quantile"}.
 #' @param lower.tail Logical; If \code{TRUE} (default), return
@@ -82,10 +83,12 @@
 #'   }
 #'
 #'   If \code{q} is \code{NULL}, the observed response values are used.
-#'   Argument \code{p} must be supplied when
-#'   \code{output = "quantile"}. Not all response families support
-#'   outputs other than \code{"random"} yet; requesting an unsupported
-#'   combination raises an error.
+#'   One value of \code{q} per observation follows the row order of the
+#'   data (or of \code{newdata}). In multivariate models with more than
+#'   one response, \code{q} must be a single value. Argument \code{p}
+#'   must be supplied when \code{output = "quantile"}. Not all response
+#'   families support outputs other than \code{"random"} yet; requesting
+#'   an unsupported combination raises an error.
 #'
 #'   For truncated discrete models only: In the absence of any general
 #'   algorithm to sample from truncated discrete distributions, rejection
@@ -169,13 +172,22 @@ posterior_predict.brmsfit <- function(
 }
 
 #' @export
-posterior_predict.mvbrmsprep <- function(object, ...) {
+posterior_predict.mvbrmsprep <- function(object, output = "random", q = NULL,
+                                         ...) {
+  output <- match.arg(
+    output, c("random", "probability", "pit", "density", "quantile")
+  )
+  if (output %in% c("probability", "pit", "density") && length(q) > 1L) {
+    stop2("Argument 'q' must be a single value in models with more than ",
+          "one response. Use argument 'resp' to select one response.")
+  }
   if (length(object$mvpars$rescor)) {
     object$mvpars$Mu <- get_Mu(object)
     object$mvpars$Sigma <- get_Sigma(object)
-    out <- posterior_predict.brmsprep(object, ...)
+    out <- posterior_predict.brmsprep(object, output = output, q = q, ...)
   } else {
-    out <- lapply(object$resps, posterior_predict, ...)
+    out <- lapply(object$resps, posterior_predict, output = output, q = q,
+                  ...)
     along <- ifelse(length(out) > 1L, 3, 2)
     out <- do_call(abind, c(out, along = along))
   }
@@ -187,7 +199,7 @@ posterior_predict.brmsprep <- function(object, transform = NULL, sort = FALSE,
                                        summary = FALSE, robust = FALSE,
                                        probs = c(0.025, 0.975),
                                        cores = NULL, output = "random",
-                                       p = NULL, ...) {
+                                       q = NULL, p = NULL, ...) {
   # pass p = NULL explicitly to avoid partial arg matching problem with probs
   output <- match.arg(
     output, c("random", "probability", "pit", "density", "quantile")
@@ -210,8 +222,9 @@ posterior_predict.brmsprep <- function(object, transform = NULL, sort = FALSE,
   pp_fun <- paste0("posterior_predict_", object$family$fun)
   pp_fun <- get(pp_fun, asNamespace("brms"))
   N <- choose_N(object)
-  out <- plapply(seq_len(N), pp_fun, .cores = cores, prep = object,
-    output = output, p = p, ...)
+  q <- validate_pp_q(q, output = output, prep = object, N = N)
+  out <- plapply(seq_len(N), pp_obs_with_q, .cores = cores, pp_fun = pp_fun,
+    q = q, prep = object, output = output, p = p, ...)
   if (grepl("_mv$", object$family$fun)) {
     out <- do_call(abind, c(out, along = 3))
     out <- aperm(out, perm = c(1, 3, 2))
@@ -1201,6 +1214,44 @@ validate_pp_output_support <- function(family_fun, output) {
     )
   }
   invisible(NULL)
+}
+
+# validate the values at which to evaluate non-random outputs
+# @param q NULL, a single value, or one value per observation
+#   in the row order of the data
+# @param output validated output type
+# @param prep a 'brmsprep' object
+# @param N number of observations
+# @return NULL or a vector of length N in the order of 'prep'
+validate_pp_q <- function(q, output, prep, N) {
+  if (is.null(q) || !output %in% c("probability", "pit", "density")) {
+    return(NULL)
+  }
+  if (length(q) == 1L) {
+    return(rep(q, N))
+  }
+  if (length(q) != N) {
+    stop2("Argument 'q' must have length 1 or length ", N,
+          " (the number of observations), not length ", length(q), ".")
+  }
+  if (length(prep$old_order)) {
+    # time series models sort the observations internally
+    q <- q[order(prep$old_order)]
+  }
+  q
+}
+
+# call a family-specific posterior_predict function for one observation
+# @param i index of the observation
+# @param ... arguments passed to 'pp_fun'
+# @param pp_fun a family-specific posterior_predict function
+# @param q NULL or a vector with one value per observation
+# @return the output of 'pp_fun'
+pp_obs_with_q <- function(i, ..., pp_fun, q = NULL) {
+  if (is.null(q)) {
+    return(pp_fun(i, ...))
+  }
+  pp_fun(i, q = q[i], ...)
 }
 
 # random numbers from (possibly truncated) continuous distributions
