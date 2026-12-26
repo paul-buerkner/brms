@@ -80,6 +80,7 @@
 #' @export
 update.brmsfit <- function(object, formula., newdata = NULL,
                            recompile = NULL, ...) {
+  stop_if_projection(object)
   dots <- list(...)
   testmode <- isTRUE(dots[["testmode"]])
   dots$testmode <- NULL

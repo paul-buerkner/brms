@@ -256,6 +256,10 @@ compute_loo <- function(x, criterion, newdata = NULL, resp = NULL,
   criterion <- match.arg(criterion, loo_criteria())
   model_name <- as_one_character(model_name)
   use_stored <- as_one_logical(use_stored)
+  if (is.brmsfit_projection(x) && is.null(newdata)) {
+    # the stored loo of projected draws cannot be recomputed
+    use_stored <- TRUE
+  }
   out <- get_criterion(x, criterion)
   if (is.loo(out) && !use_stored) {
     message("Recomputing '", criterion, "' for model '", model_name, "'")
@@ -771,6 +775,7 @@ r_eff_log_lik <- function(x, ...) {
 
 #' @export
 r_eff_log_lik.matrix <- function(x, fit, allow_na = FALSE, ...) {
+  stop_if_projection(fit)
   if (is.brmsfit_multiple(fit)) {
     # due to stacking of chains from multiple models
     # efficiency computations will likely be incorrect
@@ -783,6 +788,7 @@ r_eff_log_lik.matrix <- function(x, fit, allow_na = FALSE, ...) {
 
 #' @export
 r_eff_log_lik.function <- function(x, fit, draws, allow_na = FALSE, ...) {
+  stop_if_projection(fit)
   if (is.brmsfit_multiple(fit)) {
     # due to stacking of chains from multiple models
     # efficiency computations will likely be incorrect

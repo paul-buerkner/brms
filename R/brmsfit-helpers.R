@@ -792,6 +792,7 @@ reorder_obs <- function(eta, old_order = NULL, sort = FALSE) {
 # or objects created via another backend
 update_misc_env <- function(x, recompile = FALSE, only_windows = FALSE) {
   stopifnot(is.brmsfit(x))
+  stop_if_projection(x)
   recompile <- as_one_logical(recompile)
   only_windows <- as_one_logical(only_windows)
   if (is_equal(x$backend, "stanli")) {

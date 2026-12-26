@@ -11,10 +11,52 @@ test_that("projpred methods can be run", suppressWarnings({
   vs <- varsel(fit)
   expect_is(vs, "vsel")
 
+  # convert a submodel to a brmsfit
+  fit_prj <- as_brmsfit(vs, nterms = 2, ndraws = 100)
+  prj <- project(vs, nterms = 2, ndraws = 100)
+  expect_equivalent(posterior_epred(fit_prj), unclass(proj_epred(prj)))
+  expect_ggplot(pp_check(fit_prj, type = "loo_pit_qq"))
+
   # perform variable selection with cross-validation
   # takes very long and hence commented out
   # cv_vs <- cv_varsel(fit)
   # expect_is(vs, "vsel")
+}))
+
+test_that("as_brmsfit() gives the parameters of brms", suppressWarnings({
+  set.seed(1234)
+  N <- 100
+  dat <- data.frame(
+    x1 = rnorm(N), x2 = rnorm(N), z = runif(N), m = sample(0:3, N, TRUE),
+    f = factor(rep(c("u", "v w"), length.out = N)),
+    g = factor(rep(c("a b", "c, d", "e", "f", "g"), each = N / 5))
+  )
+  dat$y <- dat$x1 + sin(6 * dat$z) + as.integer(dat$g) + rnorm(N)
+  dat$ord <- cut(dat$x1 + 0.5 * dat$m + rnorm(N), c(-Inf, 0, 1, Inf),
+                 labels = FALSE)
+  dat$cat <- factor(sample(c("a", "b", "c"), N, TRUE))
+
+  fits <- list(
+    gaussian = brm(y ~ x1 + x2 + s(z) + (f | g), dat, refresh = 0),
+    cumulative = brm(ord ~ x1 + x2 + mo(m), dat, cumulative(), refresh = 0),
+    categorical = brm(cat ~ x1 + x2 + (1 | p | g), dat, categorical(),
+                      refresh = 0)
+  )
+  terms <- list(
+    gaussian = c("x1", "s(z)", "(f | g)"), cumulative = c("x1", "mo(m)"),
+    categorical = c("x1", "(1 | g)")
+  )
+  for (i in names(fits)) {
+    prj <- projpred::project(
+      fits[[i]], predictor_terms = terms[[i]], ndraws = 20,
+      latent = i == "cumulative"
+    )
+    fit <- as_brmsfit(prj)
+    # the submodels have all terms but 'x2'
+    pars <- variables(fits[[i]])
+    pars <- pars[!grepl("x2$|^disc$|^(Intercept|lprior|lp__)", pars)]
+    expect_setequal(variables(fit), pars)
+  }
 }))
 
 test_that("projpred K-fold reference models use the 'dis' of their refit",
@@ -325,6 +367,79 @@ test_that("projpred latent functions use refits, clusters, and weights",
     expect_equivalent(ppd, matrix(ppd_base, 3))
 }))
 
+test_that("projpred latent projection supports Cox models", suppressWarnings({
+  set.seed(1234)
+  dat <- sim_latent_data()
+  N <- nrow(dat)
+  fit <- brm(y_weib | cens(c_weib) ~ x1 + x2 + x3, data = dat,
+             family = cox(), refresh = 0)
+  S <- ndraws(fit)
+  w <- capture_warnings(projpred::get_refmodel(fit, latent = TRUE))
+  expect_false(any(grepl("not yet implemented in brms", w, fixed = TRUE)))
+  ref <- check_latent_oscale(fit, cens = dat$c_weib)$ref
+  # projpred does not get the mean event times of Cox models
+  expect_null(ref$family$latent_epred)
+
+  # the functions also give the brms results for a subset of the observations
+  # in another order
+  ilpreds <- posterior_linpred(fit, transform = TRUE)
+  idx <- c(17, 3, 50)
+  ll_sub <- ref$family$latent_ll_oscale(
+    ilpreds[, idx], dis = ref$dis, y_oscale = ref$y_oscale[idx],
+    cens = dat$c_weib[idx], cl_ref = seq_len(S)
+  )
+  expect_equivalent(ll_sub, log_lik(fit)[, idx])
+
+  # clustered draws with weights, compared with the baseline hazard from the
+  # stored basis
+  cl_ref <- rep(1:2, length.out = S)
+  wdraws_ref <- runif(S)
+  sbhaz <- as.matrix(fit, variable = "^sbhaz\\[", regex = TRUE)
+  sbhaz_cl <- rbind(
+    colSums(sbhaz[cl_ref == 1, ] * wdraws_ref[cl_ref == 1]) /
+      sum(wdraws_ref[cl_ref == 1]),
+    colSums(sbhaz[cl_ref == 2, ] * wdraws_ref[cl_ref == 2]) /
+      sum(wdraws_ref[cl_ref == 2])
+  )
+  bs <- fit$basis$bhaz$basis_matrix
+  Zbhaz <- brms:::bhaz_basis_matrix(dat$y_weib, basis = bs)
+  Zcbhaz <- brms:::bhaz_basis_matrix(dat$y_weib, integrate = TRUE, basis = bs)
+  bhaz <- tcrossprod(sbhaz_cl, Zbhaz)
+  cbhaz <- tcrossprod(sbhaz_cl, Zcbhaz)
+  mu <- rbind(exp(dat$eta), exp(0.5 * dat$eta))
+  ll_cl <- ref$family$latent_ll_oscale(
+    mu, dis = c(NA, NA), y_oscale = dat$y_weib, cens = dat$c_weib,
+    cl_ref = cl_ref, wdraws_ref = wdraws_ref
+  )
+  cens_mat <- matrix(dat$c_weib == 1, 2, N, byrow = TRUE)
+  ll_base <- ifelse(cens_mat, -mu * cbhaz, log(bhaz) + log(mu) - mu * cbhaz)
+  expect_equivalent(ll_cl, ll_base)
+
+  # predictive draws of resampled clusters, compared with rcox()
+  idxs <- c(2, 1, 1, 2, 2)
+  set.seed(4321)
+  ppd_cl <- ref$family$latent_ppd_oscale(
+    mu[idxs, ], dis_resamp = rep(NA, 5), cl_ref = cl_ref,
+    wdraws_ref = wdraws_ref, idxs_prjdraws = idxs
+  )
+  set.seed(4321)
+  ppd_base <- sapply(seq_len(N), function(i) {
+    brms:::rcox(5, mu[idxs, i], sbhaz = sbhaz_cl[idxs, ], basis = bs,
+                tail = "constant")
+  })
+  expect_equivalent(ppd_cl, ppd_base)
+
+  # with all draws, the functions pass the baseline hazard of the fit to the
+  # predictive draws of brms
+  set.seed(4321)
+  ppd <- ref$family$latent_ppd_oscale(
+    ilpreds, dis_resamp = ref$dis, cl_ref = seq_len(S),
+    idxs_prjdraws = seq_len(S)
+  )
+  set.seed(4321)
+  expect_equivalent(ppd, posterior_predict(fit))
+}))
+
 test_that("projpred latent projection warns or stops for unsupported models",
   suppressWarnings({
     set.seed(1234)
@@ -336,6 +451,7 @@ test_that("projpred latent projection warns or stops for unsupported models",
     dat$y2 <- dat$y_weib + 1
     dat$ub_var <- 100 + seq_len(N)
     dat$denom <- runif(N, 0.5, 2)
+    dat$g <- rep(c("a", "b"), length.out = N)
     fits_unsupp <- list(
       "family 'gamma'" = brm(y_weib ~ x1, data = dat, family = Gamma("log"),
                              empty = TRUE),
@@ -344,7 +460,13 @@ test_that("projpred latent projection warns or stops for unsupported models",
       "truncation bounds" = brm(y_nb | trunc(ub = ub_var) ~ x1, data = dat,
                                 family = negbinomial(), empty = TRUE),
       "addition argument 'rate'" = brm(y_nb | rate(denom) ~ x1, data = dat,
-                                       family = negbinomial(), empty = TRUE)
+                                       family = negbinomial(), empty = TRUE),
+      "baseline hazards that vary between groups" =
+        brm(y_weib | cens(c_weib) + bhaz(gr = g) ~ x1, data = dat,
+            family = cox(), empty = TRUE),
+      "addition argument 'trunc' in family 'cox'" =
+        brm(y_weib | trunc(ub = 10) ~ x1, data = dat, family = cox(),
+            empty = TRUE)
     )
     for (unsupp in names(fits_unsupp)) {
       fit_unsupp <- fits_unsupp[[unsupp]]
