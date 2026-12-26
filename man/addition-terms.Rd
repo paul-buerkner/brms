@@ -184,6 +184,13 @@ summary(fit3)
 fit4 <- brm(count | trunc(ub = 104) ~ zBase * Trt,
             data = epilepsy, family = poisson())
 summary(fit4)
+
+## Cox model with a loglinear tail of the baseline hazard
+fit5 <- brm(time | cens(censored) + bhaz(tail = "loglinear") ~ age + sex,
+            data = kidney, family = cox())
+summary(fit5)
+# mean event times with the other tail, without a new fit
+posterior_epred(fit5, tail = "constant")
 }
 
 }

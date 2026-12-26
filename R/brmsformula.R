@@ -324,6 +324,11 @@
 #'   the variable passed to \code{dec} might also be a character vector
 #'   consisting of \code{'lower'} and \code{'upper'}.
 #'
+#'   In Cox models (family \code{cox}), the addition term \code{bhaz} sets up
+#'   the baseline hazard, for example \code{y | bhaz(gr = g) ~ predictors} for
+#'   separate baseline hazards of the groups in \code{g} (see
+#'   \code{\link{addition-terms}}).
+#'
 #'   All families support the \code{index} addition term to uniquely identify
 #'   each observation of the corresponding response variable. Currently,
 #'   \code{index} is primarily useful in combination with the \code{subset}
