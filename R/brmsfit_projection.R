@@ -31,7 +31,7 @@
 #'   \pkg{projpred}) does not support \code{categorical}. It also supports
 #'   \code{weibull}, \code{lognormal}, \code{cox}, \code{beta_binomial},
 #'   zero-inflated binomial families, zero-inflated and hurdle count families,
-#'   and censored and truncated responses.
+#'   and the addition terms \code{se}, \code{cens}, and \code{trunc}.
 #'
 #'   \code{loo} returns the stored LOO. It uses the importance weights of the
 #'   reference model and does not account for the selection of the predictor
@@ -156,7 +156,7 @@ check_projection_refmodel <- function(refmodel) {
   latent <- isTRUE(refmodel$family$for_latent)
   if (latent) {
     families <- c(names(latent_oscale_families()), "bernoulli", "cumulative")
-    ad_terms <- c("trials", "weights", "cens", "trunc", "bhaz")
+    ad_terms <- c("se", "trials", "weights", "cens", "trunc", "bhaz")
   } else {
     families <- c("gaussian", "bernoulli", "binomial", "poisson",
                   "negbinomial", "categorical", "cumulative")
@@ -193,7 +193,13 @@ projection_formula <- function(prj) {
   if (!is.null(offset)) {
     rhs <- paste(rhs, "+", formula2str(offset, rm = 1))
   }
-  new_formula <- as.formula(paste(deparse0(out$formula[[2]]), "~", rhs))
+  lhs <- deparse0(out$formula[[2]])
+  if (no_sigma(brmsterms(out))) {
+    # add the projected 'sigma', which the reference model does not have
+    lhs <- sub(", sigma = FALSE", "", lhs, fixed = TRUE)
+    lhs <- sub("\\bse\\(", "se(sigma = TRUE, ", lhs)
+  }
+  new_formula <- as.formula(paste(lhs, "~", rhs))
   attributes(new_formula) <- attributes(out$formula)
   out$formula <- new_formula
   out

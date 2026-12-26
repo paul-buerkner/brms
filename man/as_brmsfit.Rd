@@ -56,7 +56,7 @@ The submodel can have population-level and group-level terms,
   \pkg{projpred}) does not support \code{categorical}. It also supports
   \code{weibull}, \code{lognormal}, \code{cox}, \code{beta_binomial},
   zero-inflated binomial families, zero-inflated and hurdle count families,
-  and censored and truncated responses.
+  and the addition terms \code{se}, \code{cens}, and \code{trunc}.
 
   \code{loo} returns the stored LOO. It uses the importance weights of the
   reference model and does not account for the selection of the predictor

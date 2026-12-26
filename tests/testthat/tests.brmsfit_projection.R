@@ -93,6 +93,7 @@ test_that("as_brmsfit() works for traditional projections", {
 test_that("as_brmsfit() works for latent projections", {
   fits <- list(
     gaussian = ref_fit(time | trunc(lb = 0) ~ x1 + x2),
+    se = ref_fit(y | se(w, sigma = FALSE) ~ x1 + x2),
     bernoulli = ref_fit(bin ~ x1 + x2, bernoulli()),
     poisson = ref_fit(count ~ x1 + x2 + offset(log(w)), poisson()),
     hurdle_negbinomial = ref_fit(count ~ x1 + x2, hurdle_negbinomial()),
