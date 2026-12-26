@@ -29,18 +29,8 @@
 #' @template details-allow_new_levels
 #'
 #' @details For family \code{cox}, the expected values are the mean event
-#'   times. With argument \code{horizon}, they are the mean event times up to
-#'   \code{horizon} (the restricted mean survival time). If they depend on the
-#'   baseline hazard after its upper boundary knot, \pkg{brms} gives a
-#'   message, unless you set both \code{Boundary.knots} in
-#'   \code{\link[brms:addition-terms]{bhaz}} and \code{horizon}. Argument
-#'   \code{tail} replaces argument \code{tail} of \code{bhaz}. Truncated Cox
-#'   models are not yet supported.
-#'
-#'   The mean event times are computed by numerical integration with package
-#'   \pkg{statmod}. Argument \code{nnodes} sets the number of nodes between
-#'   two knots of the baseline hazard (default \code{32}), which is doubled for
-#'   large cumulative hazards.
+#'   times, or the mean event times up to argument \code{horizon} if given (the
+#'   restricted mean survival time).
 #'
 #' @examples
 #' \dontrun{
@@ -560,19 +550,16 @@ posterior_epred_cox <- function(prep) {
 }
 
 # message if 'posterior_epred' of cox models integrates the survival
-# function after the upper boundary knot, unless the user set both the
-# boundary knots and 'horizon'
+# function after the upper boundary knot
 # @param to upper limits of the integrals
 message_extrapolation_cox <- function(prep, to) {
   upper_knot <- attr(prep$bhaz$basis, "Boundary.knots")[2]
-  user_set <- isTRUE(prep$bhaz$user_knots) && !is.null(prep$bhaz$horizon)
-  if (!user_set && any(to > upper_knot, na.rm = TRUE)) {
+  if (any(to > upper_knot, na.rm = TRUE)) {
     message(
-      "The mean event times extrapolate the baseline hazard after the ",
-      "upper boundary knot (", format(upper_knot, digits = 4), ") with ",
-      "'tail = ", prep$bhaz$tail, "'. To avoid this message, set argument ",
-      "'horizon' to this knot or below, or set both 'Boundary.knots' in ",
-      "'bhaz()' and 'horizon'."
+      "The mean event times depend on an extrapolation of the baseline ",
+      "hazard after its last knot (", format(upper_knot, digits = 4), "). ",
+      "To avoid this, set argument 'horizon' to an earlier time, which gives ",
+      "the mean event times up to 'horizon'."
     )
   }
   invisible(NULL)
@@ -612,7 +599,7 @@ integrate_surv_tail_cox <- function(mu, upper_knot, bhaz_knot, cbhaz_knot,
   if (tail == "constant") {
     rate <- mu * bhaz_knot
     out <- exp(-mu * cbhaz_knot) * -expm1(-rate * (horizon - upper_knot)) / rate
-  } else {
+  } else if (tail == "loglinear") {
     # S(t) = exp(-H * (t / upper_knot)^k) with H = mu * cbhaz_knot gives an
     # incomplete gamma function with shape 1 / k
     k <- upper_knot * bhaz_knot / cbhaz_knot
@@ -625,6 +612,8 @@ integrate_surv_tail_cox <- function(mu, upper_knot, bhaz_knot, cbhaz_knot,
       log(upper_knot) - log(k) - shape * log(H) + lgamma(shape) +
         log_diff_exp(lq_knot, lq_h)
     )
+  } else {
+    stop2("Tail rule '", tail, "' is not supported.")
   }
   out
 }

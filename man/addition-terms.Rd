@@ -148,7 +148,10 @@ These functions are almost solely useful when
   of late events. \code{"constant"} keeps the value at this knot, and
   \code{"loglinear"} continues the baseline hazard as in a Weibull model.
   \code{"loglinear"} requires boundary knots that span all observed times,
-  as the default knots do.
+  as the default knots do. Argument \code{tail} does not affect the model
+  fit. To compare predictions without a new fit, set \code{tail} in the
+  post-processing functions, for example
+  \code{posterior_epred(fit, tail = "loglinear")}.
 }
 \examples{
 \dontrun{

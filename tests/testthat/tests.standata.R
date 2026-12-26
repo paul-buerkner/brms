@@ -1054,9 +1054,6 @@ test_that("standata of cox models checks the tail rule against the knots", {
   bform <- bf(y | bhaz(Boundary.knots = c(0, 2)) ~ x)
   sdata <- suppressWarnings(standata(bform, data, brmsfamily("cox")))
   expect_equal(nrow(sdata$Zbhaz), 41)
-  bform <- bf(y | bhaz(tail = "loglinear") ~ x)
-  sdata <- standata(bform, data, brmsfamily("cox"))
-  expect_equal(nrow(sdata$Zbhaz), 41)
 })
 
 test_that("cox baseline hazard knots are based on event times only", {

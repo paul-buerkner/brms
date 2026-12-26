@@ -1978,12 +1978,14 @@ bhaz_tail <- function(t, upper_knot, bhaz_knot, cbhaz_knot, tail) {
   if (tail == "constant") {
     bhaz <- rep_len(bhaz_knot, length(t))
     cbhaz <- cbhaz_knot + bhaz_knot * (t - upper_knot)
-  } else {
+  } else if (tail == "loglinear") {
     # the slope of the log cumulative baseline hazard at 'upper_knot'
     k <- upper_knot * bhaz_knot / cbhaz_knot
     log_cbhaz <- log(cbhaz_knot) + k * log(t / upper_knot)
     cbhaz <- exp(log_cbhaz)
     bhaz <- exp(log(k) + log_cbhaz - log(t))
+  } else {
+    stop2("Tail rule '", tail, "' is not supported.")
   }
   nlist(bhaz, cbhaz)
 }
@@ -2031,6 +2033,9 @@ bhaz_at_times <- function(t, sbhaz, basis, tail) {
 # @param log.p are the probabilities given on the log scale?
 # @return a vector of quantiles with one value per row of 'sbhaz'
 qcox <- function(p, mu, sbhaz, basis, tail, lower.tail = TRUE, log.p = FALSE) {
+  tail <- match.arg(tail, c("constant", "loglinear"))
+  lower.tail <- as_one_logical(lower.tail)
+  log.p <- as_one_logical(log.p)
   lower_knot <- attr(basis, "Boundary.knots")[1]
   upper_knot <- attr(basis, "Boundary.knots")[2]
   if (lower.tail) {
@@ -2050,7 +2055,7 @@ qcox <- function(p, mu, sbhaz, basis, tail, lower.tail = TRUE, log.p = FALSE) {
   # after the upper boundary knot, the tail rule gives the quantiles
   if (tail == "constant") {
     out <- upper_knot + (target - cbhaz_knot) / bhaz_knot
-  } else {
+  } else if (tail == "loglinear") {
     k <- upper_knot * bhaz_knot / cbhaz_knot
     out <- upper_knot * (target / cbhaz_knot)^(1 / k)
   }
