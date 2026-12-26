@@ -254,7 +254,14 @@ You can also specify custom families for use in \pkg{brms} with
 the \code{\link{custom_family}} function.
 }
 \details{
-Below, we list common use cases for the different families.
+An auxiliary link such as \code{link_phi} applies when you supply a
+  formula for that parameter, including an intercept-only formula.
+  With \code{Beta()} and \code{bf(y ~ 1)}, \code{phi} is estimated
+  directly on its positive scale. With \code{bf(y ~ 1, phi ~ 1)}, the
+  default log link puts the intercept for \code{phi} on the log scale.
+  Both family objects report \code{link_phi = "log"}.
+
+  Below, we list common use cases for the different families.
   This list is not ment to be exhaustive.
   \itemize{
   \item{Family \code{gaussian} can be used for linear regression.}
@@ -397,6 +404,15 @@ Below, we list common use cases for the different families.
  (fam2 <- brmsfamily("student", "log"))
  # both leads to the same object
  identical(fam1, fam2)
+
+ # Without a phi formula, the prior is on phi directly.
+ dat <- data.frame(y = c(0.2, 0.4, 0.6))
+ priors <- default_prior(y ~ 1, data = dat, family = Beta())
+ subset(priors, class == "phi")
+
+ # With phi ~ 1, the prior is on the log-scale intercept.
+ priors <- default_prior(bf(y ~ 1, phi ~ 1), data = dat, family = Beta())
+ subset(priors, dpar == "phi")
 
 }
 \references{
