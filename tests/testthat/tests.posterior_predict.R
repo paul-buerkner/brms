@@ -451,6 +451,95 @@ test_that("posterior_predict for the wiener diffusion model runs without errors"
   expect_equal(nrow(brms:::posterior_predict_wiener(i, prep)), ns)
 })
 
+test_that("posterior_predict for cox models matches the survival function", {
+  skip_if_not_installed("splines2")
+  set.seed(1234)
+  ns <- 20
+  basis <- brms:::bhaz_basis_matrix(
+    rexp(50), args = list(df = 5, intercept = TRUE)
+  )
+  upper_knot <- attr(basis, "Boundary.knots")[2]
+  sbhaz <- matrix(runif(ns * 5), ns, 5)
+  mu <- exp(rnorm(ns, log(0.5), 0.5))
+  prep <- structure(list(ndraws = ns, nobs = 2), class = "brmsprep")
+  prep$dpars <- list(mu = cbind(mu, mu))
+  # the first observation is in the second group of the baseline hazard
+  prep$bhaz <- list(
+    basis = basis, sbhaz = list(sbhaz / 2, sbhaz), Jgrbhaz = c(2, 1)
+  )
+  pp <- function(..., i = 1) {
+    brms:::posterior_predict_cox(i, prep = prep, ...)
+  }
+  h <- 1e-5 * upper_knot
+  for (tail in c("constant", "loglinear")) {
+    prep$bhaz$tail <- tail
+    surv <- function(t) exp(-mu * cbhaz_cox_ref(t, sbhaz, basis, tail))
+    # the survival probabilities of the random draws are uniform
+    set.seed(1)
+    unif <- runif(ns)
+    set.seed(1)
+    pred <- pp()
+    expect_true(any(pred > upper_knot))
+    expect_equal(surv(pred), unif, tolerance = 1e-8)
+    quant <- pp(output = "quantile", p = 0.3)
+    expect_equal(surv(quant), rep(0.7, ns), tolerance = 1e-8)
+    expect_equal(
+      pp(output = "quantile", p = log(0.7), lower.tail = FALSE, log.p = TRUE),
+      quant
+    )
+    # times before and after the last knot
+    for (k in c(0.5, 1.5)) {
+      time <- rep(k * upper_knot, ns)
+      expect_equal(pp(output = "probability", q = time), 1 - surv(time))
+      dens <- (surv(time - h) - surv(time + h)) / (2 * h)
+      expect_equal(pp(output = "density", q = time), dens, tolerance = 1e-5)
+    }
+  }
+  expect_true(all(pp(output = "density", q = -1) == 0))
+  # the default of 'q' is the observed time
+  prep$data$Y <- c(upper_knot, NA)
+  expect_equal(pp(output = "pit"), pp(output = "pit", q = upper_knot))
+  expect_true(all(is.na(pp(output = "pit", i = 2))))
+  prep$data$lb <- 0.1
+  expect_error(pp(), "Truncation is not yet implemented")
+})
+
+test_that("cox predictions use the groups and the tail rule of 'bhaz'", {
+  skip_if_not_installed("splines2")
+  set.seed(1234)
+  data <- data.frame(y = rexp(30), x = rnorm(30), g = rep(c("a", "b"), 15))
+  fit <- brm(y | bhaz(gr = g, tail = "loglinear") ~ x, data = data,
+             family = brmsfamily("cox"), empty = TRUE)
+  basis <- standata(fit)$Zbhaz
+  K <- ncol(basis)
+  sbhaz <- list(a = matrix(runif(4 * K), 4), b = matrix(runif(4 * K), 4))
+  draws <- cbind(sbhaz$a, sbhaz$b)
+  colnames(draws) <- c(
+    paste0("sbhaz[a,", 1:K, "]"), paste0("sbhaz[b,", 1:K, "]")
+  )
+  draws <- posterior::as_draws_matrix(draws)
+  # one new observation in group 'b', after the last knot
+  time <- 2 * attr(basis, "Boundary.knots")[2]
+  newdata <- data.frame(y = c(0.5, time, 1.5), x = 0, g = c("a", "b", "a"))
+  sdata <- standata(fit, newdata = newdata)
+  bframe <- brms:::brmsframe(fit$formula, data = fit$data)
+  prep_bhaz <- function(...) {
+    brms:::prepare_predictions_bhaz(bframe$dpars$mu, draws, sdata, ...)
+  }
+  cbhaz <- function(tail, t = time) {
+    cbhaz_cox_ref(rep(t, 4), sbhaz$b, basis, tail)
+  }
+  expect_equivalent(prep_bhaz()$cbhaz[, 2], cbhaz("loglinear"))
+  h <- 1e-5 * time
+  bhaz <- (cbhaz("loglinear", time + h) - cbhaz("loglinear", time - h)) / (2 * h)
+  expect_equivalent(prep_bhaz()$bhaz[, 2], bhaz, tolerance = 1e-5)
+  # argument 'tail' replaces the rule of 'bhaz'
+  expect_equivalent(prep_bhaz(tail = "constant")$cbhaz[, 2], cbhaz("constant"))
+  expect_error(prep_bhaz(tail = "none"), "should be one of")
+  expect_error(prep_bhaz(horizon = -1), "Argument 'horizon' must be positive")
+  expect_error(prep_bhaz(nnodes = 0), "Argument 'nnodes' must be positive")
+})
+
 test_that("posterior_predict_custom runs without errors", {
   ns <- 15
   nobs <- 10

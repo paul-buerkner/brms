@@ -837,9 +837,28 @@ posterior_predict_zero_inflated_asym_laplace <- function(i, prep,
   out
 }
 
-posterior_predict_cox <- function(i, prep, output = "random", ...) {
-  stop2("Cannot sample from the posterior predictive ",
-        "distribution for family 'cox'.")
+posterior_predict_cox <- function(i, prep, output = "random", q = NULL, ...) {
+  if (!is.null(prep$data$lb) || !is.null(prep$data$ub)) {
+    stop2("Truncation is not yet implemented in 'posterior_predict' ",
+          "for family 'cox'.")
+  }
+  sbhaz <- prep$bhaz$sbhaz[[prep$bhaz$Jgrbhaz[i]]]
+  basis <- prep$bhaz$basis
+  tail <- prep$bhaz$tail
+  mu <- get_dpar(prep, "mu", i = i)
+  haz_q <- list()
+  if (output %in% c("probability", "pit", "density")) {
+    if (is.null(q)) {
+      q <- prep$data$Y[i]
+    }
+    # the CDF and the density need the baseline hazard at 'q'
+    haz_q <- bhaz_at_times(q, sbhaz, basis, tail)
+  }
+  predict_continuous_helper(
+    i = i, prep = prep, output = output, distribution = "cox", q = q,
+    mu = mu, bhaz = haz_q$bhaz, cbhaz = haz_q$cbhaz, sbhaz = sbhaz,
+    basis = basis, tail = tail, ...
+  )
 }
 
 posterior_predict_hurdle_poisson <- function(i, prep, output = "random", ...) {

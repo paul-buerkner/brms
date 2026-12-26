@@ -355,3 +355,78 @@ test_that("truncated gaussian posterior_epred is finite in the tails", {
   expect_equal(mu, prep$dpars$sigma *
                  brms:::trunc_mean_std_normal(lb / prep$dpars$sigma, ub))
 })
+
+test_that("posterior_epred for cox models integrates the survival function", {
+  skip_if_not_installed("splines2")
+  skip_if_not_installed("statmod")
+  set.seed(1234)
+  ns <- 3
+  basis <- brms:::bhaz_basis_matrix(
+    rexp(50) + 0.2, args = list(df = 5, intercept = TRUE)
+  )
+  upper_knot <- attr(basis, "Boundary.knots")[2]
+  sbhaz <- lapply(1:2, function(g) {
+    x <- matrix(runif(ns * 5), ns, 5)
+    x / rowSums(x)
+  })
+  mu <- matrix(exp(rnorm(ns * 2)), ns, 2)
+  # the survival function of this draw falls fast
+  mu[1, 1] <- 1e3
+  prep <- structure(list(ndraws = ns, nobs = 2), class = "brmsprep")
+  prep$dpars <- list(mu = mu)
+  # the first observation is in the second group of the baseline hazard
+  prep$bhaz <- list(basis = basis, sbhaz = sbhaz, Jgrbhaz = c(2, 1))
+  for (tail in c("constant", "loglinear")) {
+    prep$bhaz$tail <- tail
+    for (horizon in c(upper_knot / 2, 2 * upper_knot, Inf)) {
+      prep$bhaz$horizon <- horizon
+      if (horizon > upper_knot) {
+        expect_message(
+          epred <- brms:::posterior_epred_cox(prep),
+          paste0("extrapolation of the baseline hazard (tail = '", tail, "')"),
+          fixed = TRUE
+        )
+      } else {
+        expect_silent(epred <- brms:::posterior_epred_cox(prep))
+      }
+      for (i in 1:2) {
+        sbhaz_i <- sbhaz[[prep$bhaz$Jgrbhaz[i]]]
+        for (s in seq_len(ns)) {
+          surv <- function(t) {
+            exp(-mu[s, i] * cbhaz_cox_ref(t, sbhaz_i[s, ], basis, tail))
+          }
+          rmst <- integrate(
+            surv, 0, min(horizon, upper_knot), rel.tol = 1e-10
+          )$value
+          if (horizon > upper_knot) {
+            # after the last knot, integrate over log time
+            surv_log <- function(u) {
+              out <- surv(exp(u)) * exp(u)
+              out[!is.finite(out)] <- 0
+              out
+            }
+            rmst <- rmst + integrate(
+              surv_log, log(upper_knot), log(horizon), rel.tol = 1e-10
+            )$value
+          }
+          expect_equal(epred[s, i], rmst, tolerance = 1e-8)
+        }
+      }
+    }
+  }
+  # before the first knot, the survival function is one
+  prep$bhaz$horizon <- attr(basis, "Boundary.knots")[1] / 2
+  expect_equal(
+    brms:::posterior_epred_cox(prep), matrix(prep$bhaz$horizon, ns, 2)
+  )
+  # new data can lack a group of the baseline hazard
+  prep$bhaz$horizon <- upper_knot
+  epred <- brms:::posterior_epred_cox(prep)
+  prep$bhaz$Jgrbhaz <- c(1, 1)
+  prep$dpars$mu <- mu[, c(2, 2)]
+  expect_equal(brms:::posterior_epred_cox(prep), epred[, c(2, 2)])
+  # fewer nodes are less accurate
+  prep$bhaz$nnodes <- 2L
+  epred2 <- brms:::posterior_epred_cox(prep)
+  expect_false(isTRUE(all.equal(epred2, epred[, c(2, 2)], tolerance = 1e-8)))
+})

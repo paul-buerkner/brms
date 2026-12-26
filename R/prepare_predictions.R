@@ -51,7 +51,7 @@ prepare_predictions.brmsfit <- function(
     prep_re = prep_re, resp = resp,
     sample_new_levels = sample_new_levels, nug = nug,
     new = !is.null(newdata), oos = oos,
-    stanvars = x$stanvars
+    stanvars = x$stanvars, ...
   )
 }
 
@@ -172,16 +172,7 @@ prepare_predictions.brmsframe <- function(x, draws, sdata, ...) {
   }
   if (is_cox(x$family)) {
     # prepare baseline hazard functions for the Cox model
-    if (is.mixfamily(x$family)) {
-      mu_pars <- str_subset(names(x$dpars), "^mu[[:digit:]]+")
-      for (mu in mu_pars) {
-        out$bhaz[[mu]] <- prepare_predictions_bhaz(
-          x$dpars[[mu]], draws, sdata, ...
-        )
-      }
-    } else {
-      out$bhaz <- prepare_predictions_bhaz(x$dpars$mu, draws, sdata, ...)
-    }
+    out$bhaz <- prepare_predictions_bhaz(x$dpars$mu, draws, sdata, ...)
   }
   # response category names for categorical and ordinal models
   out$cats <- get_cats(x)
@@ -844,30 +835,72 @@ prepare_predictions_thres <- function(bframe, draws, sdata, ...) {
 }
 
 # prepare predictions of baseline functions for the cox model
-prepare_predictions_bhaz <- function(bframe, draws, sdata, ...) {
+# @param ... other arguments of 'prepare_predictions'
+# @param horizon optional time at which 'posterior_epred' restricts the
+#   event times
+# @param tail optional rule after the upper boundary knot that replaces
+#   the rule of 'bhaz'
+# @param nnodes optional number of quadrature nodes per interval of
+#   'posterior_epred'
+prepare_predictions_bhaz <- function(bframe, draws, sdata, horizon = NULL,
+                                     tail = NULL, nnodes = NULL, ...) {
   if (!is_cox(bframe$family)) {
     return(NULL)
   }
   out <- list()
+  if (!is.null(horizon)) {
+    out$horizon <- as_one_numeric(horizon)
+    if (out$horizon <= 0) {
+      stop2("Argument 'horizon' must be positive.")
+    }
+  }
+  if (!is.null(nnodes)) {
+    out$nnodes <- as_one_integer(nnodes)
+    if (out$nnodes < 1L) {
+      stop2("Argument 'nnodes' must be positive.")
+    }
+  }
+  bhaz_info <- family_info(bframe, "bhaz")
+  # argument 'tail' of the post-processing methods replaces the rule of 'bhaz'
+  tail <- tail %||% bhaz_info$tail %||% "constant"
+  out$tail <- match.arg(tail, c("constant", "loglinear"))
   p <- usc(combine_prefix(bframe))
   Zbhaz <- sdata[[paste0("Zbhaz", p)]]
   Zcbhaz <- sdata[[paste0("Zcbhaz", p)]]
+  # the basis matrix keeps the knots of the baseline hazard as attributes
+  # so that posterior_predict can evaluate it at other times
+  out$basis <- Zbhaz
   if (has_bhaz_groups(bframe)) {
     groups <- get_bhaz_groups(bframe)
     Jgrbhaz <- sdata[[paste0("Jgrbhaz", p)]]
+    out$Jgrbhaz <- Jgrbhaz
+    out$sbhaz <- named_list(groups)
     out$bhaz <- out$cbhaz <- matrix(nrow = nrow(draws), ncol = nrow(Zbhaz))
     for (k in seq_along(groups)) {
       sbhaz_regex <- paste0("^sbhaz", p, "\\[", groups[k], ",")
       sbhaz <- prepare_draws(draws, sbhaz_regex, regex = TRUE)
+      out$sbhaz[[k]] <- sbhaz
       take <- Jgrbhaz == k
-      out$bhaz[, take] <- tcrossprod(sbhaz, Zbhaz[take, ])
-      out$cbhaz[, take] <- tcrossprod(sbhaz, Zcbhaz[take, ])
+      out$bhaz[, take] <- tcrossprod(sbhaz, Zbhaz[take, , drop = FALSE])
+      out$cbhaz[, take] <- tcrossprod(sbhaz, Zcbhaz[take, , drop = FALSE])
     }
   } else {
     sbhaz_regex <- paste0("^sbhaz", p)
     sbhaz <- prepare_draws(draws, sbhaz_regex, regex = TRUE)
+    out$Jgrbhaz <- rep(1L, nrow(Zbhaz))
+    out$sbhaz <- list(sbhaz)
     out$bhaz <- tcrossprod(sbhaz, Zbhaz)
     out$cbhaz <- tcrossprod(sbhaz, Zcbhaz)
+  }
+  if (out$tail == "loglinear") {
+    # the basis matrices give a constant baseline hazard after the last knot
+    y <- sdata[[paste0("Y", p)]]
+    for (i in which(y > attr(out$basis, "Boundary.knots")[2])) {
+      sbhaz <- out$sbhaz[[out$Jgrbhaz[i]]]
+      haz_i <- bhaz_at_times(y[i], sbhaz, out$basis, out$tail)
+      out$bhaz[, i] <- haz_i$bhaz
+      out$cbhaz[, i] <- haz_i$cbhaz
+    }
   }
   out
 }
@@ -927,9 +960,6 @@ pseudo_prep_for_mixture <- function(prep, comp, draw_ids = NULL) {
   }
   if (is_ordinal(out$family)) {
     out$thres <- prep$thres[[paste0("mu", comp)]]
-  }
-  if (is_cox(out$family)) {
-    out$bhaz <- prep$bhaz[[paste0("mu", comp)]]
   }
   # weighting should happen after computing the mixture
   out$data$weights <- NULL
@@ -1256,6 +1286,11 @@ is.bprepnl <- function(x) {
 #'   \code{NULL}. How often shall the point estimate's value be repeated?
 #'   Defaults to \code{1}.
 #' @param ... Further arguments passed to \code{\link{validate_newdata}}.
+#'   For family \code{cox}, also \code{horizon} (see
+#'   \code{\link{posterior_epred.brmsfit}}), \code{tail} (see
+#'   \code{\link[brms:addition-terms]{bhaz}}), and \code{nnodes}, the number
+#'   of quadrature nodes between two knots of the baseline hazard in
+#'   \code{posterior_epred} (default \code{32}).
 #'
 #' @return An object of class \code{'brmsprep'} or \code{'mvbrmsprep'},
 #'   depending on whether a univariate or multivariate model is passed.

@@ -4,6 +4,8 @@
 
 * Support latent projective predictions for `projpred` methods.
 Thanks to Aki Vehtari. (#1980, #1981)
+* Support `posterior_predict` and `posterior_epred` for `cox`
+survival models. Thanks to Aki Vehtari. (#2003)
 
 ### Bug Fixes
 
