@@ -400,9 +400,10 @@ test_that("projpred latent projection supports Cox models", suppressWarnings({
   # times after the last knot follow the tail rule, which does not affect the
   # fit
   fit$formula$family$bhaz$tail <- "loglinear"
-  ref <- suppressWarnings(projpred::get_refmodel(fit, latent = TRUE))
+  ref <- projpred::get_refmodel(fit, latent = TRUE)
   dat_late <- dat[1:3, ]
   dat_late$y_weib <- max(dat$y_weib) * c(0.5, 1.5, 2)
+  dat_late$c_weib <- c(0, 0, 1)
   ll_late <- ref$family$latent_ll_oscale(
     ilpreds[, 1:3], dis = ref$dis, y_oscale = dat_late$y_weib,
     cens = dat_late$c_weib, cl_ref = seq_len(S)
