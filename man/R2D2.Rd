@@ -52,6 +52,11 @@ The prior does not account for scale differences of the terms it is
   order in which the elements of concentration vector correspond to the
   classes' coefficients is the same as the order of the classes provided
   above.
+
+  Coefficients of class \code{b} that have their own prior (set with
+  argument \code{coef} of \code{\link{set_prior}}) are excluded from the
+  R2D2 prior. They do not count in the length of \code{cons_D2}. The prior
+  on R^2 then applies to the variance explained by the other terms only.
 }
 \examples{
 set_prior(R2D2(mean_R2 = 0.8, prec_R2 = 10))
@@ -59,6 +64,10 @@ set_prior(R2D2(mean_R2 = 0.8, prec_R2 = 10))
 # specify the R2D2 prior across multiple parameter classes
 set_prior(R2D2(mean_R2 = 0.8, prec_R2 = 10, main = TRUE), class = "b") +
   set_prior(R2D2(), class = "sd")
+
+# exclude the coefficient of 'treatment' from the R2D2 prior
+set_prior(R2D2(mean_R2 = 0.8, prec_R2 = 10), class = "b") +
+  set_prior("normal(0, 1)", class = "b", coef = "treatment")
 
 }
 \references{

@@ -920,6 +920,23 @@ test_that("standata includes data of special priors", {
   sdata <- standata(bform, data = dat, prior = bprior)
   expect_equal(sdata$Kscales, 11)
   expect_equal(sdata$R2D2_cons_D2, as.array(11:1))
+
+  # coefficients with their own prior are excluded from the special prior
+  bprior <- prior(R2D2(cons_D2 = 1:2)) +
+    prior(normal(0, 1), class = b, coef = x1)
+  sdata <- standata(y ~ x1*x2, data = dat, prior = bprior)
+  expect_equal(sdata$Kscales, 2)
+  expect_equal(sdata$R2D2_cons_D2, as.array(1:2))
+  bprior <- prior(R2D2(cons_D2 = 1:2)) +
+    prior(normal(0, 1), class = b, coef = mox3)
+  sdata <- standata(y ~ x1 + x2 + mo(x3), data = dat, prior = bprior)
+  expect_equal(sdata$Kscales, 2)
+  bprior <- prior(R2D2(cons_D2 = 1:3)) +
+    prior(normal(0, 1), class = b, coef = x1)
+  expect_error(
+    standata(y ~ x1*x2, data = dat, prior = bprior),
+    "'cons_D2' of the R2D2 prior must be of length 1 or 2"
+  )
 })
 
 test_that("dots in formula are correctly expanded", {
