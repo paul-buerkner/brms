@@ -483,7 +483,7 @@ test_that("posterior_epred for truncated cox models conditions on the bounds", {
       sapply(seq_len(ns), function(s) cbhaz_cox_ref(t, sbhaz[s, ], basis, tail))
     }
     prep$bhaz <- list(
-      basis = basis, sbhaz = list(sbhaz), Jgrbhaz = rep(1, nobs),
+      basis = basis, sbhaz = list(sbhaz / 2, sbhaz), Jgrbhaz = rep(2, nobs),
       tail = tail, cbhaz_lb = sapply(lbs, cbhaz_at),
       cbhaz_ub = sapply(ubs, cbhaz_at)
     )
@@ -527,4 +527,13 @@ test_that("posterior_epred for truncated cox models conditions on the bounds", {
   expect_silent(
     brms:::posterior_epred_trunc(prep_obs(3, horizon = 1.1 * upper_knot))
   )
+  # models with only a lower bound have no 'cbhaz_ub'
+  prep1 <- prep_obs(1, horizon = upper_knot)
+  epred1 <- brms:::posterior_epred_trunc(prep1)
+  prep1$bhaz$cbhaz_ub <- NULL
+  expect_equal(brms:::posterior_epred_trunc(prep1), epred1)
+  # fewer nodes are less accurate
+  prep1$bhaz$nnodes <- 2L
+  epred2 <- brms:::posterior_epred_trunc(prep1)
+  expect_false(isTRUE(all.equal(epred2, epred1, tolerance = 1e-8)))
 })
