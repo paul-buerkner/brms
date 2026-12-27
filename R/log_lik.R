@@ -704,9 +704,7 @@ log_lik_cox <- function(i, prep, ...) {
   # the CDF of the cox model needs the cumulative baseline hazard at each
   # bound, so interval censoring and truncation are handled here
   if (isTRUE(prep$data$cens[i] == 2)) {
-    out <- log_prob_interval_cox(
-      args$mu, args$cbhaz, bhaz$cbhaz_rcens[, i]
-    )
+    out <- log_prob_interval_cox(args$mu, args$cbhaz, bhaz$cbhaz_rcens[, i])
   } else {
     out <- log_lik_censor(dist = "cox", args = args, i = i, prep = prep)
   }

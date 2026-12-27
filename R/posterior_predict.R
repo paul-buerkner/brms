@@ -885,6 +885,7 @@ posterior_predict_trunc_cox <- function(i, prep, output, mu, sbhaz, basis,
   log_prob <- log1m_exp(mu * (cbhaz_lb - cbhaz_ub))
   if (output %in% c("random", "quantile")) {
     if (output == "random") {
+      # use inverse CDF sampling
       p <- runif(prep$ndraws)
     } else {
       if (is.null(p)) {
@@ -904,7 +905,7 @@ posterior_predict_trunc_cox <- function(i, prep, output, mu, sbhaz, basis,
     if (!log) {
       out <- exp(out)
     }
-  } else {
+  } else if (output %in% c("probability", "pit")) {
     out <- exp(log1m_prob(mu * (cbhaz_lb - haz_q$cbhaz)) - log_prob)
     out[q < lb] <- 0
     out[q > ub] <- 1
@@ -914,6 +915,8 @@ posterior_predict_trunc_cox <- function(i, prep, output, mu, sbhaz, basis,
     if (log.p) {
       out <- log(out)
     }
+  } else {
+    stop2("Output '", output, "' is not supported for truncated cox models.")
   }
   out
 }
