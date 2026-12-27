@@ -430,3 +430,82 @@ test_that("posterior_epred for cox models integrates the survival function", {
   epred2 <- brms:::posterior_epred_cox(prep)
   expect_false(isTRUE(all.equal(epred2, epred[, c(2, 2)], tolerance = 1e-8)))
 })
+
+# integral of the survival function of a truncated cox model from 'lb' to
+# 'to', conditional on the bounds, by numerical integration over log time
+int_surv_trunc_cox_ref <- function(lb, ub, to, mu, sb, basis, tail) {
+  H_lb <- cbhaz_cox_ref(lb, sb, basis, tail)
+  surv_rel <- function(t) exp(-mu * (cbhaz_cox_ref(t, sb, basis, tail) - H_lb))
+  surv_rel_ub <- if (is.finite(ub)) surv_rel(ub) else 0
+  integrand <- function(u) {
+    out <- (surv_rel(exp(u)) - surv_rel_ub) / (1 - surv_rel_ub) * exp(u)
+    out[!is.finite(out)] <- 0
+    out
+  }
+  integrate(integrand, log(lb), log(to), rel.tol = 1e-10)$value
+}
+
+test_that("posterior_epred for truncated cox models conditions on the bounds", {
+  skip_if_not_installed("splines2")
+  skip_if_not_installed("statmod")
+  set.seed(1234)
+  ns <- 3
+  basis <- brms:::bhaz_basis_matrix(
+    rexp(50) + 0.2, args = list(df = 5, intercept = TRUE)
+  )
+  knots <- attr(basis, "Boundary.knots")
+  sbhaz <- matrix(runif(ns * 5), ns, 5)
+  sbhaz <- sbhaz / rowSums(sbhaz)
+  # the survival function of the first draw falls fast
+  mu <- c(1e3, 0.5, 2)
+  prep_trunc <- function(lb, ub, tail, horizon = Inf) {
+    prep <- structure(list(ndraws = ns, nobs = length(lb)), class = "brmsprep")
+    prep$family <- brmsfamily("cox")
+    prep$dpars <- list(mu = matrix(mu, ns, length(lb)))
+    prep$data <- list(lb = lb, ub = ub)
+    cbhaz_at <- function(times) {
+      sapply(times, function(t) cbhaz_cox_ref(rep(t, ns), sbhaz, basis, tail))
+    }
+    prep$bhaz <- list(
+      basis = basis, sbhaz = list(sbhaz / 2, sbhaz),
+      Jgrbhaz = rep(2, length(lb)), tail = tail, horizon = horizon,
+      cbhaz_lb = cbhaz_at(lb), cbhaz_ub = cbhaz_at(ub)
+    )
+    prep
+  }
+  # bounds before, between, and after the boundary knots
+  lb <- c(knots[1] / 2, knots[2] * c(0.1, 0.25, 1.2))
+  ub <- c(knots[2] * c(0.5, 1.5), Inf, Inf)
+  for (tail in c("constant", "loglinear")) {
+    for (horizon in c(knots[2] / 2, Inf)) {
+      prep <- prep_trunc(lb, ub, tail, horizon)
+      epred <- suppressMessages(brms:::posterior_epred_trunc(prep))
+      for (i in seq_along(lb)) {
+        to <- min(horizon, ub[i])
+        ref <- if (to > lb[i]) {
+          sapply(seq_len(ns), function(s) int_surv_trunc_cox_ref(
+            lb[i], ub[i], to, mu[s], sbhaz[s, ], basis, tail
+          ))
+        } else {
+          rep(horizon - lb[i], ns)
+        }
+        expect_equal(epred[, i] - lb[i], ref, tolerance = 1e-8)
+      }
+    }
+  }
+  # a message only if the integral extends after the last knot
+  prep <- prep_trunc(lb[3], ub[3], "constant")
+  expect_message(
+    epred <- brms:::posterior_epred_trunc(prep),
+    "extrapolation of the baseline hazard"
+  )
+  # models with only a lower bound have no 'cbhaz_ub'
+  prep$bhaz$cbhaz_ub <- NULL
+  expect_equal(suppressMessages(brms:::posterior_epred_trunc(prep)), epred)
+  prep <- prep_trunc(lb[1], ub[1], "constant")
+  expect_silent(epred <- brms:::posterior_epred_trunc(prep))
+  # fewer nodes are less accurate
+  prep$bhaz$nnodes <- 2L
+  epred2 <- brms:::posterior_epred_trunc(prep)
+  expect_false(isTRUE(all.equal(epred2, epred, tolerance = 1e-8)))
+})

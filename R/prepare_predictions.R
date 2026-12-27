@@ -892,10 +892,35 @@ prepare_predictions_bhaz <- function(bframe, draws, sdata, horizon = NULL,
     out$bhaz <- tcrossprod(sbhaz, Zbhaz)
     out$cbhaz <- tcrossprod(sbhaz, Zcbhaz)
   }
+  # cumulative baseline hazard at the truncation bounds and at the right
+  # ends of interval censoring
+  upper_knot <- attr(out$basis, "Boundary.knots")[2]
+  for (b in c("lb", "ub", "rcens")) {
+    Zcbhaz_b <- sdata[[paste0("Zcbhaz_", b, p)]]
+    if (is.null(Zcbhaz_b)) {
+      next
+    }
+    cbhaz_b <- matrix(nrow = nrow(draws), ncol = nrow(Zcbhaz_b))
+    for (k in seq_along(out$sbhaz)) {
+      take <- out$Jgrbhaz == k
+      cbhaz_b[, take] <- tcrossprod(
+        out$sbhaz[[k]], Zcbhaz_b[take, , drop = FALSE]
+      )
+    }
+    if (out$tail == "loglinear") {
+      values <- sdata[[paste0(b, p)]]
+      for (i in which(values > upper_knot)) {
+        sbhaz <- out$sbhaz[[out$Jgrbhaz[i]]]
+        haz_i <- bhaz_at_times(values[i], sbhaz, out$basis, out$tail)
+        cbhaz_b[, i] <- haz_i$cbhaz
+      }
+    }
+    out[[paste0("cbhaz_", b)]] <- cbhaz_b
+  }
   if (out$tail == "loglinear") {
     # the basis matrices give a constant baseline hazard after the last knot
     y <- sdata[[paste0("Y", p)]]
-    for (i in which(y > attr(out$basis, "Boundary.knots")[2])) {
+    for (i in which(y > upper_knot)) {
       sbhaz <- out$sbhaz[[out$Jgrbhaz[i]]]
       haz_i <- bhaz_at_times(y[i], sbhaz, out$basis, out$tail)
       out$bhaz[, i] <- haz_i$bhaz

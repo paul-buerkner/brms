@@ -500,8 +500,104 @@ test_that("posterior_predict for cox models matches the survival function", {
   prep$data$Y <- c(upper_knot, NA)
   expect_equal(pp(output = "pit"), pp(output = "pit", q = upper_knot))
   expect_true(all(is.na(pp(output = "pit", i = 2))))
-  prep$data$lb <- 0.1
-  expect_error(pp(), "Truncation is not yet implemented")
+})
+
+test_that("posterior_predict for truncated cox models conditions on bounds", {
+  skip_if_not_installed("splines2")
+  set.seed(1234)
+  ns <- 20
+  basis <- brms:::bhaz_basis_matrix(
+    rexp(50), args = list(df = 5, intercept = TRUE)
+  )
+  upper_knot <- attr(basis, "Boundary.knots")[2]
+  sbhaz <- matrix(runif(ns * 5), ns, 5)
+  mu <- exp(rnorm(ns, log(0.5), 0.5))
+  lb <- upper_knot / 4
+  ub <- upper_knot * 1.2
+  prep <- structure(list(ndraws = ns, nobs = 1), class = "brmsprep")
+  prep$dpars <- list(mu = cbind(mu))
+  prep$data <- list(lb = lb, ub = ub)
+  prep$bhaz <- list(basis = basis, sbhaz = list(sbhaz), Jgrbhaz = 1)
+  pp <- function(...) brms:::posterior_predict_cox(1, prep = prep, ...)
+  h <- 1e-5 * upper_knot
+  for (tail in c("constant", "loglinear")) {
+    prep$bhaz$tail <- tail
+    cbhaz <- function(t) cbhaz_cox_ref(rep_len(t, ns), sbhaz, basis, tail)
+    prep$bhaz$cbhaz_lb <- cbind(cbhaz(lb))
+    prep$bhaz$cbhaz_ub <- cbind(cbhaz(ub))
+    surv <- function(t) exp(-mu * cbhaz(t))
+    cdf <- function(t) (surv(lb) - surv(t)) / (surv(lb) - surv(ub))
+    # the CDF values of the random draws are uniform
+    set.seed(1)
+    unif <- runif(ns)
+    set.seed(1)
+    expect_equal(cdf(pp()), unif, tolerance = 1e-6)
+    quant <- pp(output = "quantile", p = 0.99)
+    expect_true(any(quant > upper_knot))
+    expect_equal(cdf(quant), rep(0.99, ns), tolerance = 1e-6)
+    expect_equal(
+      pp(output = "quantile", p = log(0.01), lower.tail = FALSE, log.p = TRUE),
+      quant
+    )
+    # times before and after the last knot
+    for (time in upper_knot * c(0.5, 1.1)) {
+      expect_equal(pp(output = "probability", q = time), cdf(time))
+      expect_equal(
+        pp(output = "probability", q = time, lower.tail = FALSE, log.p = TRUE),
+        log1p(-cdf(time))
+      )
+      ldens <- log((cdf(time + h) - cdf(time - h)) / (2 * h))
+      dens <- pp(output = "density", q = time)
+      expect_equal(log(dens), ldens, tolerance = 1e-5)
+      expect_equal(pp(output = "density", q = time, log = TRUE), log(dens))
+    }
+  }
+  # times outside the bounds
+  expect_true(all(pp(output = "pit", q = lb / 2) == 0))
+  expect_true(all(pp(output = "pit", q = 2 * ub) == 1))
+  expect_true(all(pp(output = "density", q = lb / 2) == 0))
+  expect_true(all(pp(output = "density", q = 2 * ub) == 0))
+  # only a lower bound
+  prep$data$ub <- Inf
+  prep$bhaz$cbhaz_ub <- NULL
+  expect_equal(pp(output = "pit", q = ub), 1 - surv(ub) / surv(lb))
+})
+
+test_that("prepare_predictions of cox models evaluates the bounds", {
+  skip_if_not_installed("splines2")
+  set.seed(1234)
+  data <- data.frame(y = rexp(30) + 1, x = 0, g = rep(c("a", "b"), 15))
+  data$y2 <- data$y + 1
+  data$cens <- rep(c(0, 2), 15)
+  bform <- bf(
+    y | cens(cens, y2) + trunc(lb = y / 2, ub = y + 2) +
+      bhaz(gr = g, tail = "loglinear") ~ x,
+    family = brmsfamily("cox")
+  )
+  fit <- brm(bform, data = data, empty = TRUE)
+  basis <- standata(fit)$Zbhaz
+  K <- ncol(basis)
+  sbhaz <- list(a = matrix(runif(4 * K), 4), b = matrix(runif(4 * K), 4))
+  draws <- cbind(sbhaz$a, sbhaz$b)
+  colnames(draws) <- c(
+    paste0("sbhaz[a,", 1:K, "]"), paste0("sbhaz[b,", 1:K, "]")
+  )
+  # observations in the second group, with bounds before and after the last knot
+  y <- attr(basis, "Boundary.knots")[2] * c(0.5, 3)
+  newdata <- data.frame(y, y2 = 1.1 * y, cens = 2, x = 0, g = "b")
+  sdata <- standata(fit, newdata = newdata)
+  bframe <- brms:::brmsframe(fit$formula, data = fit$data)
+  prep <- brms:::prepare_predictions_bhaz(
+    bframe$dpars$mu, posterior::as_draws_matrix(draws), sdata
+  )
+  for (b in c("lb", "ub", "rcens")) {
+    for (i in 1:2) {
+      cbhaz <- cbhaz_cox_ref(
+        rep(sdata[[b]][i], 4), sbhaz$b, basis, "loglinear"
+      )
+      expect_equivalent(prep[[paste0("cbhaz_", b)]][, i], cbhaz)
+    }
+  }
 })
 
 test_that("cox predictions use the groups and the tail rule of 'bhaz'", {

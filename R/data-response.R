@@ -470,6 +470,7 @@ data_bhaz <- function(bframe, data, data2, prior) {
   y <- bframe$frame$resp$values
   bhaz <- family_info(bframe, "bhaz")
   bs <- bframe$frame$basis$bhaz$basis_matrix
+  check_tail <- FALSE
   if (is.null(bs)) {
     # models fitted with brms 2.23.0 stored the basis with the predictor terms
     bs <- bframe$basis$bhaz$basis_matrix
@@ -479,16 +480,50 @@ data_bhaz <- function(bframe, data, data2, prior) {
     # define the basis (and its knots) here; on the newdata path, the stored
     # basis is passed in via 'brmsframe' and only evaluated below
     bs <- bhaz_basis(bframe, data, args = bhaz$args)
-    upper_knot <- attr(bs, "Boundary.knots")[2]
-    tail <- bhaz$tail %||% "constant"
-    if (tail != "constant" && any(y > upper_knot, na.rm = TRUE)) {
-      # the Stan code uses a constant baseline hazard after this knot
-      stop2("Argument 'tail' of 'bhaz()' must be 'constant' if observed ",
-            "times are after the upper boundary knot.")
-    }
+    # the Stan code uses a constant baseline hazard after the upper boundary
+    # knot, so the other tail rules require knots that span all times
+    check_tail <- (bhaz$tail %||% "constant") != "constant"
   }
   out$Zbhaz <- bhaz_basis_matrix(y, bhaz$args, basis = bs)
   out$Zcbhaz <- bhaz_basis_matrix(y, bhaz$args, integrate = TRUE, basis = bs)
+  # the cumulative baseline hazard is also required at the truncation
+  # bounds and at the right ends of interval censoring
+  bounds <- bframe$frame$resp$bounds
+  lower_knot <- attr(bs, "Boundary.knots")[1]
+  times <- y
+  for (b in bhaz_bounds(bframe)) {
+    if (b == "rcens") {
+      values <- get_ad_values(bframe, "cens", "y2", data)
+      icens <- get_cens(bframe, data) %in% 2
+      if (any(values[icens] == Inf, na.rm = TRUE)) {
+        stop2("Family 'cox' does not support infinite right ends of ",
+              "interval censoring. Use right censoring instead.")
+      }
+      values[!icens] <- y[!icens]
+    } else {
+      values <- rep_len(bounds[[b]], length(y))
+      if (any(values == Inf, na.rm = TRUE)) {
+        stop2("Family 'cox' does not support infinite upper truncation ",
+              "bounds together with finite ones.")
+      }
+    }
+    if (b == "ub" && any(values <= lower_knot, na.rm = TRUE)) {
+      # the truncation bounds would enclose zero probability
+      stop2("Family 'cox' requires upper truncation bounds after the lower ",
+            "boundary knot of the baseline hazard (",
+            format(lower_knot, digits = 4), "), because the baseline hazard ",
+            "is zero before this knot.")
+    }
+    out[[paste0("Zcbhaz_", b)]] <- bhaz_basis_matrix(
+      values, bhaz$args, integrate = TRUE, basis = bs
+    )
+    c(times) <- values
+  }
+  upper_knot <- attr(bs, "Boundary.knots")[2]
+  if (check_tail && any(is.finite(times) & times > upper_knot)) {
+    stop2("Argument 'tail' of 'bhaz()' must be 'constant' if observed ",
+          "times or bounds are after the upper boundary knot.")
+  }
   out$Kbhaz <- NCOL(out$Zbhaz)
   groups <- bhaz$groups
   if (!is.null(groups)) {
@@ -514,6 +549,19 @@ data_bhaz <- function(bframe, data, data2, prior) {
     out$con_sbhaz <- as.array(con_sbhaz)
   }
   out
+}
+
+# names of the response bounds at which the likelihood of a cox model needs
+# the cumulative baseline hazard
+# @param bframe a brmsframe, btl or btnl object of a cox model
+# @return a character vector with elements of 'lb', 'ub' and 'rcens'
+bhaz_bounds <- function(bframe) {
+  bounds <- bframe$frame$resp$bounds
+  c(
+    if (any(bounds$lb > -Inf)) "lb",
+    if (any(bounds$ub < Inf)) "ub",
+    if (has_interval_cens(bframe)) "rcens"
+  )
 }
 
 # Construct the basis matrix of the baseline hazard of the Cox model
@@ -551,9 +599,34 @@ bhaz_basis <- function(bframe, data, args = list(), warn = TRUE) {
       }
     }
   }
-  # boundary knots still span all times so the basis can be evaluated at
-  # censoring times beyond the last event (#1143)
-  bhaz_basis_matrix(y_knots, args = args, y_boundary = y)
+  # the boundary knots span all times, so that the basis can be evaluated
+  # at censoring times beyond the last event
+  y_boundary <- y
+  if (!require_old_default("2.24.3")) {
+    # the boundary knots also span the truncation bounds and the right ends
+    # of interval censoring, so that the fitted model does not use the rule
+    # of the baseline hazard after the upper boundary knot
+    c(y_boundary) <- bhaz_bound_times(bframe, data)
+  }
+  bhaz_basis_matrix(y_knots, args = args, y_boundary = y_boundary)
+}
+
+# finite truncation bounds and right ends of interval censoring of a cox
+# model
+# @param bframe a brmsterms, btl or btnl object containing the response formula
+# @param data data.frame containing the response and addition variables
+# @return a numeric vector
+bhaz_bound_times <- function(bframe, data) {
+  out <- c(
+    get_ad_values(bframe, "trunc", "lb", data),
+    get_ad_values(bframe, "trunc", "ub", data)
+  )
+  y2 <- get_ad_values(bframe, "cens", "y2", data)
+  if (!is.null(y2)) {
+    icens <- get_cens(bframe, data) %in% 2
+    c(out) <- y2[icens]
+  }
+  out[is.finite(out)]
 }
 
 # Basis matrices for baseline hazard functions of the Cox model
