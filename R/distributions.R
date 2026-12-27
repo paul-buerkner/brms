@@ -981,7 +981,10 @@ dlogstudent <- function(x, df, mu = 0, sigma = 1, log = FALSE) {
   logx <- suppressWarnings(log(x))
   out <- dstudent_t(logx, df, mu, sigma, log = TRUE) - logx
   out[x <= 0] <- -Inf
-  if (log) out else exp(out)
+  if (!log) {
+    out <- exp(out)
+  }
+  out
 }
 
 plogstudent <- function(q, df, mu = 0, sigma = 1,
