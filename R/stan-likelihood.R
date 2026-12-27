@@ -236,27 +236,38 @@ stan_log_lik_mix <- function(ll, bterms, pred_mix_prob, threads,
 stan_log_lik_trunc <- function(ll, bterms, threads, short = FALSE, ...) {
   stopifnot(is.sdist(ll))
   bounds <- bterms$frame$resp$bounds
-  if (!any(bounds$lb > -Inf | bounds$ub < Inf)) {
+  has_lb <- any(bounds$lb > -Inf)
+  has_ub <- any(bounds$ub < Inf)
+  if (!has_lb && !has_ub) {
     return("")
   }
   resp <- usc(bterms$resp)
   n <- stan_nn(threads)
-  m1 <- str_if(use_int(bterms), " - 1")
-  lb <- str_if(any(bounds$lb > -Inf), glue("lb{resp}{n}{m1}"))
-  ub <- str_if(any(bounds$ub < Inf), glue("ub{resp}{n}"))
+  is_int <- use_int(bterms)
+  m1 <- str_if(is_int, " - 1")
+  lb <- str_if(has_lb, glue("lb{resp}{n}{m1}"))
+  ub <- str_if(has_ub, glue("ub{resp}{n}"))
   if (short) {
     # truncation using T[, ] syntax
     out <- glue(" T[{lb}, {ub}]")
   } else {
     # truncation making use of _lcdf functions
-    ms <- paste0(" -\n", wsp(nsp = 6))
-    if (any(bounds$lb > -Inf) && !any(bounds$ub < Inf)) {
-      out <- glue("{ms}{ll$dist}_lccdf({lb}{ll$shift} | {ll$args})")
-    } else if (!any(bounds$lb > -Inf) && any(bounds$ub < Inf)) {
-      out <- glue("{ms}{ll$dist}_lcdf({ub}{ll$shift} | {ll$args})")
-    } else if (any(bounds$lb > -Inf) && any(bounds$ub < Inf)) {
-      out <- glue("{ms}{stan_log_prob_interval(ll, lb, ub)}")
+    lb_can_be_infinite <- !is_int && has_lb && any(bounds$lb == -Inf)
+    ub_can_be_infinite <- !is_int && has_ub && any(bounds$ub == Inf)
+    if (has_lb && has_ub) {
+      interval <- stan_log_prob_interval(
+        ll, lb, ub, lower_can_be_infinite = lb_can_be_infinite,
+        upper_can_be_infinite = ub_can_be_infinite
+      )
+    } else {
+      bound <- if (has_lb) lb else ub
+      tail <- if (has_lb) "lccdf" else "lcdf"
+      interval <- glue("{ll$dist}_{tail}({bound}{ll$shift} | {ll$args})")
+      if (lb_can_be_infinite || ub_can_be_infinite) {
+        interval <- glue("(is_inf({bound}) ? 0.0 : {interval})")
+      }
     }
+    out <- glue(" -\n{wsp(nsp = 6)}{interval}")
   }
   out
 }
@@ -266,9 +277,22 @@ stan_log_lik_trunc <- function(ll, bterms, threads, short = FALSE, ...) {
 # where 1 - F(lower) < 1e-10, for distributions whose Stan lccdf stays exact
 # there (#1956). log_prob_interval() in R switches from F(lower) > 1/2, but
 # the gradients of Stan's lccdfs can be NaN once 1 - F(upper) underflows
-stan_log_prob_interval <- function(ll, lower, upper) {
+# @param lower_can_be_infinite,upper_can_be_infinite can the bound be infinite
+#   for some observations?
+stan_log_prob_interval <- function(ll, lower, upper,
+                                   lower_can_be_infinite = FALSE,
+                                   upper_can_be_infinite = FALSE) {
   lcdf <- function(q) glue("{ll$dist}_lcdf({q}{ll$shift} | {ll$args})")
-  out <- glue("log_diff_exp({lcdf(upper)}, {lcdf(lower)})")
+  lcdf_lower <- lcdf(lower)
+  lcdf_upper <- lcdf(upper)
+  # Use the CDF limits directly to avoid NaN derivatives at infinite bounds.
+  if (lower_can_be_infinite) {
+    lcdf_lower <- glue("(is_inf({lower}) ? negative_infinity() : {lcdf_lower})")
+  }
+  if (upper_can_be_infinite) {
+    lcdf_upper <- glue("(is_inf({upper}) ? 0.0 : {lcdf_upper})")
+  }
+  out <- glue("log_diff_exp({lcdf_upper}, {lcdf_lower})")
   upper_tail_dists <- c(
     "poisson", "beta_binomial", "weibull", "lognormal", "exp_mod_normal",
     "student_t"
@@ -281,7 +305,7 @@ stan_log_prob_interval <- function(ll, lower, upper) {
     lpdf <- str_if(ll$dist %in% c("poisson", "beta_binomial"), "lpmf", "lpdf")
     lpdf_upper <- glue("{ll$dist}_{lpdf}({upper}{ll$shift} | {ll$args})")
     out <- glue(
-      "({lcdf(lower)} > -1e-10 ?\n",
+      "({lcdf_lower} > -1e-10 ?\n",
       "{wsp(nsp = 8)}(is_inf({upper}) || {lpdf_upper} < -600 ?\n",
       "{wsp(nsp = 10)}{lccdf(lower)} :\n",
       "{wsp(nsp = 10)}log_diff_exp({lccdf(lower)}, {lccdf(upper)})) :\n",

@@ -432,6 +432,21 @@ test_that("truncation appears in the Stan code", {
   )
 })
 
+test_that("varying unbounded truncation skips CDFs at infinity", {
+  data <- data.frame(
+    y = c(0, 1, 0, 1), lb = c(-1, 0, -Inf, -Inf), ub = c(1, Inf, 1, Inf)
+  )
+  scode <- suppressWarnings(stancode(y | trunc(lb, ub) ~ 1, data))
+  expect_match2(scode, "is_inf(lb[n]) ? negative_infinity() : normal_lcdf(lb[n]")
+  expect_match2(scode, "is_inf(ub[n]) ? 0.0 : normal_lcdf(ub[n]")
+
+  scode <- suppressWarnings(stancode(y | trunc(lb) ~ 1, data))
+  expect_match2(scode, "is_inf(lb[n]) ? 0.0 : normal_lccdf(lb[n]")
+
+  scode <- suppressWarnings(stancode(y | trunc(ub = ub) ~ 1, data))
+  expect_match2(scode, "is_inf(ub[n]) ? 0.0 : normal_lcdf(ub[n]")
+})
+
 test_that("stancode handles models without fixed effects", {
   expect_match2(stancode(count ~ 0 + (1|patient) + (1+Trt|visit),
                              data = epilepsy, family = "poisson"),
