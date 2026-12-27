@@ -1242,6 +1242,8 @@ validate_pp_q <- function(q, output, prep, N) {
 }
 
 # call a family-specific posterior_predict function for one observation
+# a function defined inside posterior_predict() would send the whole model fit
+# to each worker if 'cores' is larger than 1
 # @param i index of the observation
 # @param ... arguments passed to 'pp_fun'
 # @param pp_fun a family-specific posterior_predict function
