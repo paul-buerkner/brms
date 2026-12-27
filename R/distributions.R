@@ -477,11 +477,16 @@ dsplit_student <- function(x, df, mu = 0, sigma = 1, alpha = 0, log = FALSE) {
     stop2("df must be greater than 1.")
   }
   dp <- cp2dp_split_student(df, mu, sigma, alpha)
-  k <- dp$k; omega <- dp$omega; m <- dp$m
+  k <- dp$k
+  omega <- dp$omega
+  m <- dp$m
   z <- (x - m) / omega
   u <- ifelse(z >= 0, z / k, k * z)
-  log_d <- log(2) - log(omega) - log(k + 1 / k) + dt(u, df = df, log = TRUE)
-  if (log) log_d else exp(log_d)
+  out <- log(2) - log(omega) - log(k + 1 / k) + dt(u, df = df, log = TRUE)
+  if (!log) {
+    out <- exp(out)
+  }
+  out
 }
 
 #' @rdname SplitStudent
@@ -495,32 +500,28 @@ psplit_student <- function(q, df, mu = 0, sigma = 1, alpha = 0,
     stop2("df must be greater than 1.")
   }
   dp <- cp2dp_split_student(df, mu, sigma, alpha)
-  k <- dp$k; omega <- dp$omega; m <- dp$m
+  k <- dp$k
+  omega <- dp$omega
+  m <- dp$m
   z <- (q - m) / omega
-  w_left  <- 2 / (1 + k^2)
-  w_right <- (2 * k^2) / (1 + k^2)
-
+  # below the mode the cdf is exact in logs, above it the survival function is;
+  # each side is obtained from the other with log1m_prob()
+  lcdf_lo <- (log(2) + pt(k * z, df = df, lower.tail = TRUE, log.p = TRUE)) -
+    log1p_exp(2 * alpha)
+  lccdf_hi <- (log(2) + pt(z / k, df = df, lower.tail = FALSE, log.p = TRUE)) -
+    log1p_exp(-2 * alpha)
   if (lower.tail) {
-    if (log.p) {
-      ifelse(z < 0,
-             log(w_left) + pt(k * z, df, lower.tail = TRUE, log.p = TRUE),
-             log1p(-pmin(1, w_right * pt(z / k, df, lower.tail = FALSE))))
-    } else {
-      ifelse(z < 0,
-             w_left * pt(k * z, df, lower.tail = TRUE),
-             1 - w_right * pt(z / k, df, lower.tail = FALSE))
-    }
+    out <- ifelse(z < 0, lcdf_lo, log1m_prob(lccdf_hi))
   } else {
-    if (log.p) {
-      ifelse(z >= 0,
-             log(w_right) + pt(z / k, df, lower.tail = FALSE, log.p = TRUE),
-             log1p(-pmin(1, w_left * pt(k * z, df, lower.tail = TRUE))))
-    } else {
-      ifelse(z >= 0,
-             w_right * pt(z / k, df, lower.tail = FALSE),
-             1 - w_left * pt(k * z, df, lower.tail = TRUE))
-    }
+    out <- ifelse(z < 0, log1m_prob(lcdf_lo), lccdf_hi)
   }
+  # ifelse() returns the type of its test, which is logical for empty input;
+  # set the type without dropping dim or names
+  storage.mode(out) <- "double"
+  if (!log.p) {
+    out <- exp(out)
+  }
+  out
 }
 
 #' @rdname SplitStudent
@@ -533,15 +534,17 @@ qsplit_student <- function(p, df, mu = 0, sigma = 1, alpha = 0,
   if (isTRUE(any(df <= 1))) {
     stop2("df must be greater than 1.")
   }
-  if (log.p) p <- exp(p)
-  if (!lower.tail) p <- 1 - p
-
+  p <- validate_p_dist(p, lower.tail = lower.tail, log.p = log.p)
   dp <- cp2dp_split_student(df, mu, sigma, alpha)
-  k <- dp$k; omega <- dp$omega; m <- dp$m
+  k <- dp$k
+  omega <- dp$omega
+  m <- dp$m
   p_mode <- 1 / (1 + k^2)
-  z <- ifelse(p < p_mode,
-              (1 / k) * qt(pmin(1, p * (1 + k^2) / 2), df),
-              k * qt(pmin(1, (1 - p) * (1 + k^2) / (2 * k^2)), df, lower.tail = FALSE))
+  z <- ifelse(
+    p < p_mode,
+    (1 / k) * qt(pmin(1, p * (1 + k^2) / 2), df),
+    k * qt(pmin(1, (1 - p) * (1 + k^2) / (2 * k^2)), df, lower.tail = FALSE)
+  )
   m + omega * z
 }
 
@@ -555,7 +558,9 @@ rsplit_student <- function(n, df, mu = 0, sigma = 1, alpha = 0) {
     stop2("df must be greater than 1.")
   }
   dp <- cp2dp_split_student(df, mu, sigma, alpha)
-  k <- dp$k; omega <- dp$omega; m <- dp$m
+  k <- dp$k
+  omega <- dp$omega
+  m <- dp$m
   abs_t <- abs(rt(n, df = df))
   right <- runif(n) < (k^2 / (1 + k^2))
   z <- ifelse(right, k * abs_t, -(1 / k) * abs_t)
@@ -577,7 +582,6 @@ cp2dp_split_student <- function(df, mu = 0, sigma = 1, alpha = 0) {
 }
 
 # CDF of the inverse gamma function
-
 pinvgamma <- function(q, shape, rate, lower.tail = TRUE, log.p = FALSE) {
   pgamma(1/q, shape, rate = rate, lower.tail = !lower.tail, log.p = log.p)
 }

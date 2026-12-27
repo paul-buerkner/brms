@@ -820,7 +820,7 @@ posterior_predict_split_student <- function(i, prep, output = "random", ...) {
   sigma <- get_dpar(prep, "sigma", i = i)
   alpha <- get_dpar(prep, "alpha", i = i)
   df <- get_dpar(prep, "nu", i = i)
-  
+
   predict_continuous_helper(i = i, prep = prep, output = output,
                             distribution = "split_student", mu = mu,
                             sigma = sigma, alpha = alpha, df = df, ...)

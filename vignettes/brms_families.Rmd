@@ -72,7 +72,7 @@ $$
 
 where $t_\nu$ is the density of the standard Student-t distribution with $\nu$
 degrees of freedom, $m$ is the mode, $\omega$ is the positive scale parameter,
-and $\kappa = \exp(\alpha)$, so that $\alpha$ is the log of the ratio between
+and $\kappa = \exp(\alpha)$, so that $2\alpha$ is the log of the ratio between
 the scales to the right and to the left of the mode. The distribution is
 parameterized in terms of the mean $\mu$ and the scale $\sigma$ via
 $$
