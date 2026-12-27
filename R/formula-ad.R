@@ -49,6 +49,9 @@
 #'   quantiles of both event and censoring times, which is generally not
 #'   recommended. For backwards compatibility, models fitted with those older
 #'   versions keep using the old placement in post-processing.
+#' @param tail Baseline hazard of Cox models after the upper boundary knot of
+#'   its spline: \code{"constant"} (the default) or \code{"loglinear"} (see
+#'   'Details').
 #' @param ... For \code{resp_vreal}, vectors of real values.
 #'   For \code{resp_vint}, vectors of integer values. In Stan,
 #'   these variables will be named \code{vreal1}, \code{vreal2}, ...,
@@ -67,6 +70,16 @@
 #'   It is highly recommended to use a single data variable as input
 #'   for \code{x} (instead of a more complicated expression) to make sure all
 #'   post-processing functions work as expected.
+#'
+#'   For Cox models, argument \code{tail} of \code{bhaz} sets the baseline
+#'   hazard after the upper boundary knot, which matters for the predictions
+#'   of late events. \code{"constant"} keeps the value at this knot, and
+#'   \code{"loglinear"} continues the baseline hazard as in a Weibull model.
+#'   \code{"loglinear"} requires boundary knots that span all observed times,
+#'   as the default knots do. Argument \code{tail} does not affect the model
+#'   fit. To compare predictions without a new fit, set \code{tail} in the
+#'   post-processing functions, for example
+#'   \code{posterior_epred(fit, tail = "loglinear")}.
 #'
 #' @seealso
 #'   \code{\link{brm}},
@@ -103,6 +116,13 @@
 #' fit4 <- brm(count | trunc(ub = 104) ~ zBase * Trt,
 #'             data = epilepsy, family = poisson())
 #' summary(fit4)
+#'
+#' ## Cox model with a loglinear tail of the baseline hazard
+#' fit5 <- brm(time | cens(censored) + bhaz(tail = "loglinear") ~ age + sex,
+#'             data = kidney, family = cox())
+#' summary(fit5)
+#' # mean event times with the other tail, without a new fit
+#' posterior_epred(fit5, tail = "constant")
 #' }
 #'
 NULL
@@ -168,10 +188,11 @@ resp_dec <- function(x) {
 
 #' @rdname addition-terms
 #' @export
-resp_bhaz <- function(gr = NA, df = 5, ...) {
+resp_bhaz <- function(gr = NA, df = 5, tail = "constant", ...) {
   gr <- deparse0(substitute(gr))
   df <- as_one_integer(df)
-  args <- nlist(df, ...)
+  tail <- match.arg(tail, c("constant", "loglinear"))
+  args <- nlist(df, tail, ...)
   # non-power users shouldn't know they can change 'intercept'
   args$intercept <- args$intercept %||% TRUE
   class_resp_special("bhaz", call = match.call(), vars = nlist(gr), flags = args)
