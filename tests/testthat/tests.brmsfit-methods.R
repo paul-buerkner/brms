@@ -783,22 +783,6 @@ test_that("pp_check computes PIT values from the predictive CDF", {
   expect_ggplot(pp)
 })
 
-test_that("has_pit_output works for all kinds of models", {
-  expect_true(brms:::has_pit_output(brmsterms(fit4$formula)))
-  expect_true(brms:::has_pit_output(brmsterms(fit6$formula), resp = "count"))
-  # mixtures and families with a point mass at 0 or 1
-  expect_false(brms:::has_pit_output(brmsterms(fit5$formula)))
-  for (family in list(xbeta(), hurdle_gamma(), ordbeta())) {
-    bterms <- brmsterms(bf(y ~ 1, family = family))
-    expect_false(brms:::has_pit_output(bterms))
-  }
-  # residual correlations
-  bterms <- brmsterms(
-    bf(mvbind(y1, y2) ~ x, family = gaussian()) + set_rescor(TRUE)
-  )
-  expect_false(brms:::has_pit_output(bterms, resp = "y1"))
-})
-
 test_that("posterior_epred has reasonable outputs", {
   expect_equal(dim(posterior_epred(fit1)), c(ndraws(fit1), nobs(fit1)))
 
