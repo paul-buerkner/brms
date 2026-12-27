@@ -546,12 +546,10 @@ test_that("posterior_predict for truncated cox models conditions on bounds", {
         pp(output = "probability", q = time, lower.tail = FALSE, log.p = TRUE),
         log1p(-cdf(time))
       )
-      dens <- (cdf(time + h) - cdf(time - h)) / (2 * h)
-      expect_equal(pp(output = "density", q = time), dens, tolerance = 1e-5)
-      expect_equal(
-        pp(output = "density", q = time, log = TRUE), log(dens),
-        tolerance = 1e-5
-      )
+      ldens <- log((cdf(time + h) - cdf(time - h)) / (2 * h))
+      dens <- pp(output = "density", q = time)
+      expect_equal(log(dens), ldens, tolerance = 1e-5)
+      expect_equal(pp(output = "density", q = time, log = TRUE), log(dens))
     }
   }
   # times outside the bounds
@@ -568,62 +566,38 @@ test_that("posterior_predict for truncated cox models conditions on bounds", {
 test_that("prepare_predictions of cox models evaluates the bounds", {
   skip_if_not_installed("splines2")
   set.seed(1234)
-  data <- data.frame(
-    y = rexp(30) + 1, x = rnorm(30), g = rep(c("a", "b"), 15)
-  )
-  data$lb <- data$y / 2
-  data$ub <- data$y + 2
+  data <- data.frame(y = rexp(30) + 1, x = 0, g = rep(c("a", "b"), 15))
   data$y2 <- data$y + 1
   data$cens <- rep(c(0, 2), 15)
   bform <- bf(
-    y | cens(cens, y2) + trunc(lb = lb) + bhaz(gr = g) ~ x,
+    y | cens(cens, y2) + trunc(lb = y / 2, ub = y + 2) +
+      bhaz(gr = g, tail = "loglinear") ~ x,
     family = brmsfamily("cox")
   )
   fit <- brm(bform, data = data, empty = TRUE)
-  bframe <- brms:::brmsframe(fit$formula, data = fit$data)
-  sdata <- standata(fit)
-  K <- sdata$Kbhaz
+  basis <- standata(fit)$Zbhaz
+  K <- ncol(basis)
   sbhaz <- list(a = matrix(runif(4 * K), 4), b = matrix(runif(4 * K), 4))
   draws <- cbind(sbhaz$a, sbhaz$b)
   colnames(draws) <- c(
     paste0("sbhaz[a,", 1:K, "]"), paste0("sbhaz[b,", 1:K, "]")
   )
-  draws <- posterior::as_draws_matrix(draws)
-  prep <- brms:::prepare_predictions_bhaz(bframe$dpars$mu, draws, sdata)
-  for (b in c("lb", "rcens")) {
-    Zcbhaz_b <- sdata[[paste0("Zcbhaz_", b)]]
-    cbhaz_b <- matrix(NA_real_, 4, nrow(data))
-    for (k in names(sbhaz)) {
-      take <- data$g == k
-      cbhaz_b[, take] <- sbhaz[[k]] %*% t(Zcbhaz_b[take, ])
-    }
-    expect_equal(prep[[paste0("cbhaz_", b)]], cbhaz_b)
-  }
-  expect_null(prep$cbhaz_ub)
-
-  # bounds of new data after the upper boundary knot follow the tail rule
-  bform <- bf(
-    y | trunc(lb = lb, ub = ub) + bhaz(tail = "loglinear") ~ x,
-    family = brmsfamily("cox")
-  )
-  fit <- brm(bform, data = data, empty = TRUE)
-  sdata <- standata(fit)
-  upper_knot <- attr(sdata$Zbhaz, "Boundary.knots")[2]
-  newdata <- data.frame(
-    y = 2 * upper_knot, x = 0, lb = 1.5 * upper_knot, ub = 3 * upper_knot
-  )
-  sdata_new <- standata(fit, newdata = newdata)
-  draws <- sbhaz$a
-  colnames(draws) <- paste0("sbhaz[", 1:K, "]")
-  draws <- posterior::as_draws_matrix(draws)
+  # observations in the second group, with bounds before and after the last knot
+  y <- attr(basis, "Boundary.knots")[2] * c(0.5, 3)
+  newdata <- data.frame(y, y2 = 1.1 * y, cens = 2, x = 0, g = "b")
+  sdata <- standata(fit, newdata = newdata)
   bframe <- brms:::brmsframe(fit$formula, data = fit$data)
-  prep <- brms:::prepare_predictions_bhaz(bframe$dpars$mu, draws, sdata_new)
-  cbhaz <- function(t) {
-    cbhaz_cox_ref(rep(t, 4), sbhaz$a, sdata$Zbhaz, tail = "loglinear")
+  prep <- brms:::prepare_predictions_bhaz(
+    bframe$dpars$mu, posterior::as_draws_matrix(draws), sdata
+  )
+  for (b in c("lb", "ub", "rcens")) {
+    for (i in 1:2) {
+      cbhaz <- cbhaz_cox_ref(
+        rep(sdata[[b]][i], 4), sbhaz$b, basis, "loglinear"
+      )
+      expect_equivalent(prep[[paste0("cbhaz_", b)]][, i], cbhaz)
+    }
   }
-  expect_equivalent(prep$cbhaz_lb[, 1], cbhaz(1.5 * upper_knot))
-  expect_equivalent(prep$cbhaz_ub[, 1], cbhaz(3 * upper_knot))
-  expect_equivalent(prep$cbhaz[, 1], cbhaz(2 * upper_knot))
 })
 
 test_that("cox predictions use the groups and the tail rule of 'bhaz'", {

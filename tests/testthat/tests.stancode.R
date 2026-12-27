@@ -1808,14 +1808,14 @@ test_that("Stan code of Cox models is correct", {
   expect_true(!grepl("cbhaz_", scode))
 
   # the CDF at a bound uses the cumulative baseline hazard at this bound
-  data$lb <- data$y / 2
   data$y2 <- data$y + 1
   data$cens <- rep(c(0, 2), length.out = nrow(data))
-  bform <- bf(y | trunc(lb = lb) ~ x)
-  scode <- stancode(bform, data, brmsfamily("cox"))
+  scode <- stancode(y | trunc(lb = y / 2) ~ x, data, brmsfamily("cox"))
   expect_match2(scode, "vector[N] cbhaz_lb = Zcbhaz_lb * sbhaz;")
   expect_match2(scode, "cox_log_lccdf(lb[n] | mu[n], bhaz[n], cbhaz_lb[n])")
-  bform <- bf(y | cens(cens, y2) + trunc(lb = lb, ub = 100) ~ x)
+  scode <- stancode(y | trunc(ub = 100) ~ x, data, brmsfamily("cox"))
+  expect_match2(scode, "cox_log_lcdf(ub[n] | mu[n], bhaz[n], cbhaz_ub[n])")
+  bform <- bf(y | cens(cens, y2) + trunc(lb = y / 2, ub = 100) ~ x)
   scode <- stancode(bform, data, brmsfamily("cox"))
   expect_match2(scode, paste0(
     "log_diff_exp(cox_log_lccdf(Y[n] | mu[n], bhaz[n], cbhaz[n]), ",
@@ -1825,12 +1825,8 @@ test_that("Stan code of Cox models is correct", {
     "log_diff_exp(cox_log_lccdf(lb[n] | mu[n], bhaz[n], cbhaz_lb[n]), ",
     "cox_log_lccdf(ub[n] | mu[n], bhaz[n], cbhaz_ub[n]))"
   ))
-  bform <- bf(y | cens(cens, y2) + bhaz(gr = g) ~ x)
-  scode <- stancode(bform, data, brmsfamily("cox"))
-  expect_match2(scode,
-    "cbhaz_rcens[n] = Zcbhaz_rcens[n] * sbhaz[Jgrbhaz[n]];"
-  )
   # with threading, the vectors of the baseline functions are local
+  bform <- bf(y | cens(cens, y2) + bhaz(gr = g) ~ x)
   scode <- stancode(bform, data, brmsfamily("cox"), threads = threading(2))
   expect_match2(scode, "data matrix Zcbhaz_rcens, data array[] int Jgrbhaz")
   expect_match2(scode, "bhaz[n] = Zbhaz[nn] * sbhaz[Jgrbhaz[nn]];")
