@@ -837,6 +837,18 @@ test_that("Stan code for ARMA models is correct", {
   expect_match2(scode, "sderr = scales[(1+Kc):(Kc+1)][1];")
 })
 
+test_that("namespace-qualified autocorrelation terms generate the same Stan code", {
+  dat <- data.frame(y = rep(1:4, 2), x = 1:8, time = 1:8)
+  scode <- as.character(stancode(y ~ x + ar(time, p = 2), dat))
+  separate <- bf(y ~ x, autocor = ~brms::ar(time, p = 2))
+  helper <- bf(y ~ x) + acformula(~brms::ar(time, p = 2))
+
+  expect_equal(as.character(stancode(y ~ x + brms::ar(time, p = 2), dat)), scode)
+  expect_equal(as.character(stancode(separate, dat)), scode)
+  expect_equal(as.character(stancode(helper, dat)), scode)
+  expect_error(acformula(~stats::ar(p = 2)), "must contain at least one")
+})
+
 test_that("Stan code for compound symmetry models is correct", {
   dat <- data.frame(y = rep(1:4, 2), x = 1:8, time = 1:8)
   scode <- stancode(
@@ -1789,6 +1801,7 @@ test_that("Stan code of Cox models is correct", {
     "target += cox_log_lpdf(Y[Jevent[1:Nevent]] | mu[Jevent[1:Nevent]], bhaz[Jevent[1:Nevent]], cbhaz[Jevent[1:Nevent]]);"
   )
   expect_match2(scode, "vector[N] cbhaz = Zcbhaz * sbhaz;")
+  expect_true(!grepl("cbhaz_", scode))
   expect_match2(scode, "lprior += dirichlet_lpdf(sbhaz | con_sbhaz);")
   expect_match2(scode, "simplex[Kbhaz] sbhaz;")
 
@@ -1800,6 +1813,34 @@ test_that("Stan code of Cox models is correct", {
   scode <- stancode(bform, data, brmsfamily("cox"))
   expect_match2(scode, "lprior += dirichlet_lpdf(sbhaz[k] | con_sbhaz[k]);")
   expect_match2(scode, "bhaz[n] = Zbhaz[n] * sbhaz[Jgrbhaz[n]];")
+  expect_true(!grepl("cbhaz_", scode))
+
+  # the CDF at a bound uses the cumulative baseline hazard at this bound
+  data$y2 <- data$y + 1
+  data$cens <- rep(c(0, 2), length.out = nrow(data))
+  scode <- stancode(y | trunc(lb = y / 2) ~ x, data, brmsfamily("cox"))
+  expect_match2(scode, "vector[N] cbhaz_lb = Zcbhaz_lb * sbhaz;")
+  expect_match2(scode, "cox_log_lccdf(lb[n] | mu[n], bhaz[n], cbhaz_lb[n])")
+  scode <- stancode(y | trunc(ub = 100) ~ x, data, brmsfamily("cox"))
+  expect_match2(scode, "cox_log_lcdf(ub[n] | mu[n], bhaz[n], cbhaz_ub[n])")
+  bform <- bf(y | cens(cens, y2) + trunc(lb = y / 2, ub = 100) ~ x)
+  scode <- stancode(bform, data, brmsfamily("cox"))
+  expect_match2(scode, paste0(
+    "log_diff_exp(cox_log_lccdf(Y[n] | mu[n], bhaz[n], cbhaz[n]), ",
+    "cox_log_lccdf(rcens[n] | mu[n], bhaz[n], cbhaz_rcens[n]))"
+  ))
+  expect_match2(scode, paste0(
+    "log_diff_exp(cox_log_lccdf(lb[n] | mu[n], bhaz[n], cbhaz_lb[n]), ",
+    "cox_log_lccdf(ub[n] | mu[n], bhaz[n], cbhaz_ub[n]))"
+  ))
+  # with threading, the vectors of the baseline functions are local
+  bform <- bf(y | cens(cens, y2) + bhaz(gr = g) ~ x)
+  scode <- stancode(bform, data, brmsfamily("cox"), threads = threading(2))
+  expect_match2(scode, "data matrix Zcbhaz_rcens, data array[] int Jgrbhaz")
+  expect_match2(scode, "bhaz[n] = Zbhaz[nn] * sbhaz[Jgrbhaz[nn]];")
+  expect_match2(scode,
+    "cbhaz_rcens[n] = Zcbhaz_rcens[nn] * sbhaz[Jgrbhaz[nn]];"
+  )
 })
 
 test_that("offsets appear in the Stan code", {
@@ -2592,6 +2633,19 @@ test_that("centering design matrices can be changed correctly", {
   bform <- bf(y ~ eta, nl = TRUE) + lf(eta ~ x, center = TRUE)
   scode <- stancode(bform, data = dat)
   expect_match2(scode, "nlp_eta += Intercept_eta + Xc_eta * b_eta;")
+})
+
+test_that("priors can be sampled with normalize = FALSE", {
+  dat <- data.frame(y = rnorm(40), g = rep(1:8, 5), x = rnorm(40))
+  bprior <- prior(normal(0, 1), class = b) +
+    prior(normal(0, 2), class = sd)
+  scode <- stancode(y ~ x + (1 + x | g), dat, prior = bprior,
+                    sample_prior = TRUE, normalize = FALSE)
+  expect_match2(scode, "lprior += normal_lupdf(b | 0, 1);")
+  expect_match2(scode, "real prior_b = normal_rng(0,1);")
+  expect_match2(scode, "real prior_sigma = student_t_rng(3,")
+  expect_match2(scode, "real prior_sd_1 = normal_rng(0,2);")
+  expect_match2(scode, "real prior_cor_1 = lkj_corr_rng(M_1,1)[1, 2];")
 })
 
 test_that("to_vector() is correctly removed from prior of SD parameters", {

@@ -558,6 +558,38 @@ test_that("censored and truncated log_lik run without errors", {
   expect_equal(dim(ll), c(ns, nobs))
 })
 
+test_that("log_lik of cox models uses the cumulative hazard at bounds", {
+  ns <- 20
+  mu <- exp(rnorm(ns))
+  bhaz <- runif(ns)
+  cbhaz <- runif(ns, 0.5, 1)
+  prep <- structure(list(ndraws = ns, nobs = 3), class = "brmsprep")
+  prep$dpars <- list(mu = cbind(mu, mu, mu))
+  prep$bhaz <- list(
+    bhaz = cbind(bhaz, bhaz, bhaz), cbhaz = cbind(cbhaz, cbhaz, cbhaz),
+    cbhaz_rcens = cbind(cbhaz, cbhaz, 1.5 * cbhaz)
+  )
+  # event, right censoring and interval censoring
+  prep$data <- list(Y = 1:3, cens = 0:2)
+  surv <- function(H) exp(-mu * H)
+  lik <- cbind(
+    mu * bhaz * surv(cbhaz), surv(cbhaz), surv(cbhaz) - surv(1.5 * cbhaz)
+  )
+  cbhaz_lb <- cbhaz / 2
+  cbhaz_ub <- 2 * cbhaz
+  for (b in c("lb", "ub", "both")) {
+    prep$data$lb <- if (b != "ub") rep(0.5, 3)
+    prep$data$ub <- if (b != "lb") rep(10, 3)
+    prep$bhaz$cbhaz_lb <- if (b != "ub") cbind(cbhaz_lb, cbhaz_lb, cbhaz_lb)
+    prep$bhaz$cbhaz_ub <- if (b != "lb") cbind(cbhaz_ub, cbhaz_ub, cbhaz_ub)
+    prob <- (if (b == "ub") 1 else surv(cbhaz_lb)) -
+      (if (b == "lb") 0 else surv(cbhaz_ub))
+    for (i in 1:3) {
+      expect_equal(brms:::log_lik_cox(i, prep = prep), log(lik[, i] / prob))
+    }
+  }
+})
+
 test_that("log_lik for the wiener diffusion model runs without errors", {
   skip_if_not_installed("RWiener")
   ns <- 5
