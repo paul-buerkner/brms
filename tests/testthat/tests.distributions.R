@@ -208,6 +208,21 @@ test_that("skew_student distribution functions run without errors", {
   p <- pskew_student(q, df = 3, mu = 1, sigma = 2, alpha = 3)
   expect_equal(qskew_student(p, df = 3, mu = 1, sigma = 2, alpha = 3), q,
                tolerance = 1e-6)
+  expect_equal(pskew_student(q, df = 3, mu = 1, sigma = 2, alpha = 3,
+                             lower.tail = FALSE, log.p = TRUE),
+               log(1 - p))
+
+  # extreme tails stay accurate and finite on the log scale
+  lp_hi <- pskew_student(1e7, df = 3, xi = 0, omega = 1, alpha = 2,
+                         lower.tail = FALSE, log.p = TRUE)
+  asymp_hi <- log(2) + pt(1e7, df = 3, lower.tail = FALSE, log.p = TRUE) +
+    pt(2 * sqrt(4), df = 4, log.p = TRUE)
+  expect_equal(lp_hi, asymp_hi, tolerance = 1e-6)
+  lp_lo <- pskew_student(-1e5, df = 3, xi = 0, omega = 1, alpha = 2,
+                         lower.tail = TRUE, log.p = TRUE)
+  asymp_lo <- log(2) + pt(-1e5, df = 3, lower.tail = TRUE, log.p = TRUE) +
+    pt(-2 * sqrt(4), df = 4, log.p = TRUE)
+  expect_equal(lp_lo, asymp_lo, tolerance = 1e-6)
 })
 
 test_that("zero-inflated distribution functions run without errors", {

@@ -517,11 +517,13 @@ dskew_student <- function(x, df, mu = 0, sigma = 1, alpha = 0,
     is_inf <- is.infinite(z)
     z_finite <- replace(z, is_inf, 0)
     x_skew <- alpha * z_finite * sqrt((df + 1) / (df + z_finite^2))
-    log_d <- log(2) - log(omega) + dt(z, df = df, log = TRUE) +
+    out <- log(2) - log(omega) + dt(z, df = df, log = TRUE) +
       pt(x_skew, df = df + 1, log.p = TRUE)
-    log_d <- replace(log_d, is_inf, -Inf)
-    if (log) log_d else exp(log_d)
+    replace(out, is_inf, -Inf)
   })
+  if (!log) {
+    out <- exp(out)
+  }
   out
 }
 
@@ -549,38 +551,89 @@ pskew_student <- function(q, df, mu = 0, sigma = 1, alpha = 0,
       if (is.na(z[k])) {
         out[k] <- NA_real_
       } else if (is.infinite(z[k])) {
-        out[k] <- if (z[k] > 0) 1 else 0
-      } else if (alpha[k] == 0) {
-        out[k] <- pt(z[k], df = df[k])
-      } else {
-        p0 <- acos(delta[k]) / pi
-        if (z[k] == 0) {
-          out[k] <- p0
+        if ((z[k] > 0) == lower.tail) {
+          out[k] <- 0
         } else {
-          f_std <- function(u) {
-            x <- alpha[k] * u * sqrt((df[k] + 1) / (df[k] + u^2))
-            2 * dt(u, df = df[k]) * pt(x, df = df[k] + 1)
-          }
-          if (z[k] > 0) {
-            int_val <- integrate(f_std, 0, z[k], rel.tol = 1e-8, abs.tol = 1e-8,
-                                 stop.on.error = FALSE)$value
-            out[k] <- p0 + int_val
+          out[k] <- -Inf
+        }
+      } else if (alpha[k] == 0) {
+        out[k] <- pt(z[k], df = df[k], lower.tail = lower.tail, log.p = TRUE)
+      } else if (z[k] == 0) {
+        if (lower.tail) {
+          out[k] <- log(atan2(1, alpha[k]) / pi)
+        } else {
+          out[k] <- log(atan2(1, -alpha[k]) / pi)
+        }
+      } else {
+        # integrate the outer tail directly in log space so extreme quantiles
+        # do not miss the mass near zero; obtain the complement via log1m_prob()
+        df_k <- df[k]
+        alpha_k <- alpha[k]
+        z_k <- z[k]
+        log_f <- function(u) {
+          x <- alpha_k * u * sqrt((df_k + 1) / (df_k + u^2))
+          log(2) + dt(u, df = df_k, log = TRUE) +
+            pt(x, df = df_k + 1, log.p = TRUE)
+        }
+        az <- abs(z_k)
+        if (az > 1) {
+          # rescale u = z_k * v on [1, Inf) and factor out the endpoint density
+          # so the integrand is 1 at v = 1 and stays finite in extreme tails
+          lf0 <- log_f(z_k)
+          if (!is.finite(lf0)) {
+            ltail <- -Inf
           } else {
-            int_val <- integrate(f_std, z[k], 0, rel.tol = 1e-8, abs.tol = 1e-8,
-                                 stop.on.error = FALSE)$value
-            out[k] <- p0 - int_val
+            val <- integrate(
+              function(v) exp(log_f(z_k * v) - lf0),
+              1, Inf, rel.tol = 1e-8, abs.tol = 0
+            )$value
+            ltail <- log(az) + lf0 + log(val)
           }
+        } else if (alpha_k * z_k < 0) {
+          # density is monotone on this tail with maximum at z_k
+          lf0 <- log_f(z_k)
+          if (!is.finite(lf0)) {
+            ltail <- -Inf
+          } else {
+            if (z_k < 0) {
+              val <- integrate(
+                function(u) exp(log_f(u) - lf0),
+                -Inf, z_k, rel.tol = 1e-8, abs.tol = 0
+              )$value
+            } else {
+              val <- integrate(
+                function(u) exp(log_f(u) - lf0),
+                z_k, Inf, rel.tol = 1e-8, abs.tol = 0
+              )$value
+            }
+            ltail <- lf0 + log(val)
+          }
+        } else {
+          if (z_k < 0) {
+            val <- integrate(
+              function(u) exp(log_f(u)),
+              -Inf, z_k, rel.tol = 1e-8, abs.tol = 0
+            )$value
+          } else {
+            val <- integrate(
+              function(u) exp(log_f(u)),
+              z_k, Inf, rel.tol = 1e-8, abs.tol = 0
+            )$value
+          }
+          ltail <- log(val)
+        }
+        ltail <- min(0, ltail)
+        if ((z_k < 0) == lower.tail) {
+          out[k] <- ltail
+        } else {
+          out[k] <- log1m_prob(ltail)
         }
       }
     }
-    pmin(1, pmax(0, out))
+    out
   })
-
-  if (!lower.tail) {
-    out <- 1 - out
-  }
-  if (log.p) {
-    out <- log(out)
+  if (!log.p) {
+    out <- exp(out)
   }
   out
 }
