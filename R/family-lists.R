@@ -57,8 +57,9 @@
     ad = c("weights", "subset", "cens", "trunc", "mi", "index"),
     include = "fun_split_normal.stan",
     prior = function(dpar, link = "identity", ...) {
-      # alpha is the log of the scale ratio and so on a smaller scale
-      # than alpha of the skew_normal family
+      # 2 * alpha is the log right-to-left scale ratio (and logit mass above
+      # the mode), so |alpha| = 2 already gives a 55:1 scale ratio (98.2% mass
+      # on one side) and needs a tighter prior than skew_normal's alpha
       if (dpar == "alpha" && link == "identity") {
         return("normal(0, 1)")
       }

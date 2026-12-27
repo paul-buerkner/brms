@@ -71,7 +71,7 @@ f(y) = \frac{2}{\omega (\kappa + 1/\kappa)} \times
 $$
 
 where $\phi$ is the standard normal density, $m$ is the mode, $\omega$ is the
-positive scale parameter, and $\kappa = \exp(\alpha)$, so that $\alpha$ is
+positive scale parameter, and $\kappa = \exp(\alpha)$, so that $2\alpha$ is
 the log of the ratio between the scales to the right and to the left of the
 mode. As for the skew-normal distribution, the split normal distribution is
 parameterized in terms of the mean $\mu$ and standard deviation $\sigma$ via

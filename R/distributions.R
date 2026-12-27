@@ -473,12 +473,17 @@ dsplit_normal <- function(x, mu = 0, sigma = 1, alpha = 0, log = FALSE) {
     stop2("sigma must be positive.")
   }
   dp <- cp2dp_split_normal(mu, sigma, alpha)
-  k <- dp$k; omega <- dp$omega; m <- dp$m
+  k <- dp$k
+  omega <- dp$omega
+  m <- dp$m
   z <- (x - m) / omega
   # scale k to the right of the mode and 1/k to the left
   u <- ifelse(z >= 0, z / k, k * z)
-  log_d <- log(2) - log(omega) - log(k + 1 / k) + dnorm(u, log = TRUE)
-  if (log) log_d else exp(log_d)
+  out <- log(2) - log(omega) - log(k + 1 / k) + dnorm(u, log = TRUE)
+  if (!log) {
+    out <- exp(out)
+  }
+  out
 }
 
 #' @rdname SplitNormal
@@ -489,32 +494,28 @@ psplit_normal <- function(q, mu = 0, sigma = 1, alpha = 0,
     stop2("sigma must be positive.")
   }
   dp <- cp2dp_split_normal(mu, sigma, alpha)
-  k <- dp$k; omega <- dp$omega; m <- dp$m
+  k <- dp$k
+  omega <- dp$omega
+  m <- dp$m
   z <- (q - m) / omega
-  w_left  <- 2 / (1 + k^2)
-  w_right <- (2 * k^2) / (1 + k^2)
-
+  # below the mode the cdf is exact in logs, above it the survival function is;
+  # each side is obtained from the other with log1m_prob()
+  lcdf_lo <- (log(2) + pnorm(k * z, lower.tail = TRUE, log.p = TRUE)) -
+    log1p_exp(2 * alpha)
+  lccdf_hi <- (log(2) + pnorm(z / k, lower.tail = FALSE, log.p = TRUE)) -
+    log1p_exp(-2 * alpha)
   if (lower.tail) {
-    if (log.p) {
-      ifelse(z < 0,
-             log(w_left) + pnorm(k * z, lower.tail = TRUE, log.p = TRUE),
-             log1p(-pmin(1, w_right * pnorm(z / k, lower.tail = FALSE))))
-    } else {
-      ifelse(z < 0,
-             w_left * pnorm(k * z, lower.tail = TRUE),
-             1 - w_right * pnorm(z / k, lower.tail = FALSE))
-    }
+    out <- ifelse(z < 0, lcdf_lo, log1m_prob(lccdf_hi))
   } else {
-    if (log.p) {
-      ifelse(z >= 0,
-             log(w_right) + pnorm(z / k, lower.tail = FALSE, log.p = TRUE),
-             log1p(-pmin(1, w_left * pnorm(k * z, lower.tail = TRUE))))
-    } else {
-      ifelse(z >= 0,
-             w_right * pnorm(z / k, lower.tail = FALSE),
-             1 - w_left * pnorm(k * z, lower.tail = TRUE))
-    }
+    out <- ifelse(z < 0, log1m_prob(lcdf_lo), lccdf_hi)
   }
+  # ifelse() returns the type of its test, which is logical for empty input;
+  # set the type without dropping dim or names
+  storage.mode(out) <- "double"
+  if (!log.p) {
+    out <- exp(out)
+  }
+  out
 }
 
 #' @rdname SplitNormal
@@ -524,15 +525,17 @@ qsplit_normal <- function(p, mu = 0, sigma = 1, alpha = 0,
   if (isTRUE(any(sigma <= 0))) {
     stop2("sigma must be positive.")
   }
-  if (log.p) p <- exp(p)
-  if (!lower.tail) p <- 1 - p
-
+  p <- validate_p_dist(p, lower.tail = lower.tail, log.p = log.p)
   dp <- cp2dp_split_normal(mu, sigma, alpha)
-  k <- dp$k; omega <- dp$omega; m <- dp$m
+  k <- dp$k
+  omega <- dp$omega
+  m <- dp$m
   p_mode <- 1 / (1 + k^2)
-  z <- ifelse(p < p_mode,
-              (1 / k) * qnorm(pmin(1, p * (1 + k^2) / 2)),
-              k * qnorm(pmin(1, (1 - p) * (1 + k^2) / (2 * k^2)), lower.tail = FALSE))
+  z <- ifelse(
+    p < p_mode,
+    (1 / k) * qnorm(pmin(1, p * (1 + k^2) / 2)),
+    k * qnorm(pmin(1, (1 - p) * (1 + k^2) / (2 * k^2)), lower.tail = FALSE)
+  )
   m + omega * z
 }
 
@@ -543,7 +546,9 @@ rsplit_normal <- function(n, mu = 0, sigma = 1, alpha = 0) {
     stop2("sigma must be positive.")
   }
   dp <- cp2dp_split_normal(mu, sigma, alpha)
-  k <- dp$k; omega <- dp$omega; m <- dp$m
+  k <- dp$k
+  omega <- dp$omega
+  m <- dp$m
   # draw a half-normal and put it on the right with probability k^2 / (1 + k^2)
   abs_norm <- abs(rnorm(n))
   right <- runif(n) < (k^2 / (1 + k^2))
