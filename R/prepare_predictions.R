@@ -842,9 +842,8 @@ prepare_predictions_thres <- function(bframe, draws, sdata, ...) {
 #   the rule of 'bhaz'
 # @param nnodes optional number of quadrature nodes per interval of
 #   'posterior_epred'
-prepare_predictions_bhaz <- function(bframe, draws, sdata, ...,
-                                     horizon = NULL, tail = NULL,
-                                     nnodes = NULL) {
+prepare_predictions_bhaz <- function(bframe, draws, sdata, horizon = NULL,
+                                     tail = NULL, nnodes = NULL, ...) {
   if (!is_cox(bframe$family)) {
     return(NULL)
   }
