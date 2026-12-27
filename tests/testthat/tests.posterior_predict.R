@@ -1120,10 +1120,11 @@ test_that("non-random posterior_predict outputs are not rounded", {
 test_that("multivariate cox models select the draws of sbhaz by response", {
   skip_if_not_installed("splines2")
   set.seed(1234)
-  data <- data.frame(y = rexp(20), y2 = rexp(20), x = rnorm(20))
+  data <- data.frame(y = rexp(20), y2 = 0.2 + rexp(20), x = rnorm(20))
   # the name of the first response is the start of the name of the second
   bform <- bf(y ~ x, family = brmsfamily("cox")) +
-    bf(y2 | bhaz(df = 6) ~ x, family = brmsfamily("cox")) + set_rescor(FALSE)
+    bf(y2 | trunc(lb = 0.1) + bhaz(df = 6) ~ x, family = brmsfamily("cox")) +
+    set_rescor(FALSE)
   sdata <- standata(bform, data)
   bframe <- brms:::brmsframe(bform, data = data)
   K <- c(y = sdata$Kbhaz_y, y2 = sdata$Kbhaz_y2)
@@ -1145,6 +1146,9 @@ test_that("multivariate cox models select the draws of sbhaz by response", {
       prep$cbhaz, tcrossprod(sbhaz[[resp]], sdata[[paste0("Zcbhaz_", resp)]])
     )
   }
+  # 'prep' belongs to the truncated response
+  expect_true(any(sdata$Zcbhaz_lb_y2 > 0))
+  expect_equivalent(prep$cbhaz_lb, tcrossprod(sbhaz$y2, sdata$Zcbhaz_lb_y2))
 })
 
 test_that("cox models select the draws of sbhaz by group", {
