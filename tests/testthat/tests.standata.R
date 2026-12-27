@@ -1041,19 +1041,45 @@ test_that("standata handles cox models correctly", {
   expect_equivalent(sdata$con_sbhaz, con_mat)
 })
 
+test_that("standata of cox models checks the tail rule against the knots", {
+  skip_if_not_installed("splines2")
+  set.seed(1234)
+  data <- data.frame(y = c(rexp(40), 3), x = rnorm(41))
+  # splines2 warns about times after the boundary knots
+  bform <- bf(y | bhaz(Boundary.knots = c(0, 2), tail = "loglinear") ~ x)
+  expect_error(
+    suppressWarnings(standata(bform, data, brmsfamily("cox"))),
+    "must be 'constant' if observed times"
+  )
+  bform <- bf(y | bhaz(Boundary.knots = c(0, 2)) ~ x)
+  sdata <- suppressWarnings(standata(bform, data, brmsfamily("cox")))
+  expect_equal(nrow(sdata$Zbhaz), 41)
+  # the truncation bounds must be inside the knots too
+  data$y <- runif(41, 0.1, 1.9)
+  bform <- bf(
+    y | trunc(ub = 2.5) +
+      bhaz(Boundary.knots = c(0, 2), tail = "loglinear") ~ x
+  )
+  expect_error(
+    suppressWarnings(standata(bform, data, brmsfamily("cox"))),
+    "must be 'constant' if observed times or bounds are after"
+  )
+})
+
 test_that("cox standata of multivariate models have the response names", {
   skip_if_not_installed("splines2")
   data <- data.frame(y1 = rexp(20), y2 = rexp(20), z = rnorm(20),
                      x = rnorm(20), g = rep(1:2, 10))
   bform <- bf(y1 | bhaz(gr = g) ~ x, family = brmsfamily("cox")) +
-    bf(y2 ~ x, family = brmsfamily("cox")) +
+    bf(y2 | trunc(lb = 0) ~ x, family = brmsfamily("cox")) +
     bf(z ~ x) + set_rescor(FALSE)
   sdata <- standata(bform, data)
   scode <- stancode(bform, data)
   # the Stan data contain each baseline hazard variable of the Stan code
   bhaz_vars <- c(
     "Kbhaz_y1", "Zbhaz_y1", "Zcbhaz_y1", "ngrbhaz_y1", "Jgrbhaz_y1",
-    "con_sbhaz_y1", "Kbhaz_y2", "Zbhaz_y2", "Zcbhaz_y2", "con_sbhaz_y2"
+    "con_sbhaz_y1", "Kbhaz_y2", "Zbhaz_y2", "Zcbhaz_y2", "con_sbhaz_y2",
+    "Zcbhaz_lb_y2"
   )
   for (v in bhaz_vars) {
     brms:::expect_match2(scode, paste0(" ", v, ";"))
@@ -1148,7 +1174,85 @@ test_that("cox baseline hazard basis is fixed after model fitting", {
 
     # a single new observation is not enough to define a basis on its own
     expect_equal(nrow(standata(fit, newdata = data[1, ])$Zbhaz), 1)
+
+    # new data without the response give missing rows of the basis
+    sdata_new <- standata(
+      fit, newdata = data[1:3, "x", drop = FALSE], check_response = FALSE
+    )
+    expect_true(all(is.na(sdata_new$Zbhaz)))
+    expect_true(all(is.na(sdata_new$Zcbhaz)))
+    expect_equal(attr(sdata_new$Zbhaz, "knots"), attr(sdata$Zbhaz, "knots"))
+
+    # the baseline hazard stays constant after the upper boundary knot
+    upper_knot <- attr(sdata$Zbhaz, "Boundary.knots")[2]
+    newdata <- data[1:2, ]
+    newdata$y <- c(upper_knot, upper_knot + 10)
+    sdata_new <- standata(fit, newdata = newdata)
+    expect_equal(sdata_new$Zbhaz[2, ], sdata_new$Zbhaz[1, ])
+    expect_equal(
+      sdata_new$Zcbhaz[2, ],
+      sdata_new$Zcbhaz[1, ] + 10 * sdata_new$Zbhaz[1, ]
+    )
   }
+})
+
+test_that("cox standata contain the cumulative baseline hazard at bounds", {
+  skip_if_not_installed("splines2")
+  set.seed(1234)
+  data <- data.frame(y = rexp(50) + 1, x = rnorm(50))
+  data$y2 <- data$y + 1
+  data$cens <- rep(c(0, 2), 25)
+  bform <- bf(y | cens(cens, y2) + trunc(lb = y / 2) ~ x)
+  sdata <- standata(bform, data, family = brmsfamily("cox"))
+  cbhaz_basis <- function(y) {
+    c(brms:::bhaz_basis_matrix(y, integrate = TRUE, basis = sdata$Zbhaz))
+  }
+  expect_equal(c(sdata$Zcbhaz_lb), cbhaz_basis(data$y / 2))
+  rcens <- ifelse(data$cens == 2, data$y2, data$y)
+  expect_equal(c(sdata$Zcbhaz_rcens), cbhaz_basis(rcens))
+  expect_null(sdata$Zcbhaz_ub)
+
+  # before each error, standata warns about the infinite values in the data
+  data$ub <- rep(c(Inf, 100), 25)
+  expect_error(
+    SW(standata(y | trunc(ub = ub) ~ x, data, family = brmsfamily("cox"))),
+    "Family 'cox' does not support infinite upper truncation bounds"
+  )
+  data$y2[2] <- Inf
+  expect_error(
+    SW(standata(y | cens(cens, y2) ~ x, data, family = brmsfamily("cox"))),
+    "Family 'cox' does not support infinite right ends of interval censoring"
+  )
+})
+
+test_that("cox boundary knots span the truncation and censoring bounds", {
+  skip_if_not_installed("splines2")
+  set.seed(1234)
+  data <- data.frame(y = runif(40, 1, 3), x = rnorm(40), cens = c(0, 2))
+  data$y2 <- data$y + 7
+  bform <- bf(y | cens(cens, y2) + trunc(lb = 0.2) ~ x)
+  sdata <- standata(bform, data, family = brmsfamily("cox"))
+  knots <- attr(sdata$Zbhaz, "Boundary.knots")
+  expect_true(knots[1] <= 0.2)
+  expect_true(knots[2] >= max(data$y2[data$cens == 2]))
+
+  # the baseline hazard is zero before the first knot
+  fit <- brm(y | trunc(ub = ub) ~ x, data = transform(data, ub = 5),
+             family = brmsfamily("cox"), empty = TRUE)
+  knots <- attr(standata(fit)$Zbhaz, "Boundary.knots")
+  newdata <- data.frame(y = knots[1] / 4, x = 0, ub = knots[1])
+  expect_error(
+    standata(fit, newdata = newdata),
+    "Family 'cox' requires upper truncation bounds after the lower boundary"
+  )
+
+  # models fitted with older versions keep the boundary knots of 'y'
+  old <- options(.brmsfit_version = package_version("2.24.1"))
+  on.exit(options(old))
+  sdata <- standata(bform, data, family = brmsfamily("cox"))
+  knots <- attr(sdata$Zbhaz, "Boundary.knots")
+  expect_true(knots[1] > 0.2)
+  expect_true(knots[2] < max(data$y2))
 })
 
 test_that("cox baseline hazard basis stored by brms 2.23.0 is still used", {
