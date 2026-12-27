@@ -448,6 +448,139 @@ skew_normal_cumulants <- function(xi = 0, omega = 1, alpha = 0, n = 4) {
   })
 }
 
+#' The Split Student-t Distribution
+#'
+#' Density, distribution function, quantile function and random generation
+#' for the split Student-t distribution with mean \code{mu},
+#' scale \code{sigma}, skewness \code{alpha}, and degrees of freedom \code{df}.
+#'
+#' @name SplitStudent
+#'
+#' @inheritParams StudentT
+#' @param x,q Vector of quantiles.
+#' @param p Vector of probabilities.
+#' @param n Number of observations.
+#' @param df Degrees of freedom (> 1).
+#' @param mu Vector of mean values.
+#' @param sigma Vector of scale values (> 0).
+#' @param alpha Vector of skewness values.
+#'
+#' @details See \code{vignette("brms_families")} for details
+#' on the parameterization.
+#'
+#' @export
+dsplit_student <- function(x, df, mu = 0, sigma = 1, alpha = 0, log = FALSE) {
+  if (isTRUE(any(sigma <= 0))) {
+    stop2("sigma must be positive.")
+  }
+  if (isTRUE(any(df <= 1))) {
+    stop2("df must be greater than 1.")
+  }
+  dp <- cp2dp_split_student(df, mu, sigma, alpha)
+  k <- dp$k
+  omega <- dp$omega
+  m <- dp$m
+  z <- (x - m) / omega
+  u <- ifelse(z >= 0, z / k, k * z)
+  out <- log(2) - log(omega) - log(k + 1 / k) + dt(u, df = df, log = TRUE)
+  if (!log) {
+    out <- exp(out)
+  }
+  out
+}
+
+#' @rdname SplitStudent
+#' @export
+psplit_student <- function(q, df, mu = 0, sigma = 1, alpha = 0,
+                           lower.tail = TRUE, log.p = FALSE) {
+  if (isTRUE(any(sigma <= 0))) {
+    stop2("sigma must be positive.")
+  }
+  if (isTRUE(any(df <= 1))) {
+    stop2("df must be greater than 1.")
+  }
+  dp <- cp2dp_split_student(df, mu, sigma, alpha)
+  k <- dp$k
+  omega <- dp$omega
+  m <- dp$m
+  z <- (q - m) / omega
+  # below the mode the cdf is exact in logs, above it the survival function is;
+  # each side is obtained from the other with log1m_prob()
+  lcdf_lo <- (log(2) + pt(k * z, df = df, lower.tail = TRUE, log.p = TRUE)) -
+    log1p_exp(2 * alpha)
+  lccdf_hi <- (log(2) + pt(z / k, df = df, lower.tail = FALSE, log.p = TRUE)) -
+    log1p_exp(-2 * alpha)
+  if (lower.tail) {
+    out <- ifelse(z < 0, lcdf_lo, log1m_prob(lccdf_hi))
+  } else {
+    out <- ifelse(z < 0, log1m_prob(lcdf_lo), lccdf_hi)
+  }
+  # ifelse() returns the type of its test, which is logical for empty input;
+  # set the type without dropping dim or names
+  storage.mode(out) <- "double"
+  if (!log.p) {
+    out <- exp(out)
+  }
+  out
+}
+
+#' @rdname SplitStudent
+#' @export
+qsplit_student <- function(p, df, mu = 0, sigma = 1, alpha = 0,
+                           lower.tail = TRUE, log.p = FALSE) {
+  if (isTRUE(any(sigma <= 0))) {
+    stop2("sigma must be positive.")
+  }
+  if (isTRUE(any(df <= 1))) {
+    stop2("df must be greater than 1.")
+  }
+  p <- validate_p_dist(p, lower.tail = lower.tail, log.p = log.p)
+  dp <- cp2dp_split_student(df, mu, sigma, alpha)
+  k <- dp$k
+  omega <- dp$omega
+  m <- dp$m
+  p_mode <- 1 / (1 + k^2)
+  z <- ifelse(
+    p < p_mode,
+    (1 / k) * qt(pmin(1, p * (1 + k^2) / 2), df),
+    k * qt(pmin(1, (1 - p) * (1 + k^2) / (2 * k^2)), df, lower.tail = FALSE)
+  )
+  m + omega * z
+}
+
+#' @rdname SplitStudent
+#' @export
+rsplit_student <- function(n, df, mu = 0, sigma = 1, alpha = 0) {
+  if (isTRUE(any(sigma <= 0))) {
+    stop2("sigma must be positive.")
+  }
+  if (isTRUE(any(df <= 1))) {
+    stop2("df must be greater than 1.")
+  }
+  dp <- cp2dp_split_student(df, mu, sigma, alpha)
+  k <- dp$k
+  omega <- dp$omega
+  m <- dp$m
+  abs_t <- abs(rt(n, df = df))
+  right <- runif(n) < (k^2 / (1 + k^2))
+  z <- ifelse(right, k * abs_t, -(1 / k) * abs_t)
+  m + omega * z
+}
+
+# first absolute moment E(|T|) of the standard Student-t distribution
+fs_abs_mean <- function(nu) {
+  2 * sqrt(nu) * exp(lgamma((nu + 1) / 2) - lgamma(nu / 2)) / ((nu - 1) * sqrt(pi))
+}
+
+# convert centered parameters to direct parameters for split_student
+cp2dp_split_student <- function(df, mu = 0, sigma = 1, alpha = 0) {
+  k <- exp(alpha)
+  s_k <- sqrt((k^2 + 1 / k^2 - 1) - (2 / pi) * (k - 1 / k)^2)
+  omega <- sigma / s_k
+  m <- mu - omega * (k - 1 / k) * fs_abs_mean(df)
+  list(k = k, omega = omega, m = m)
+}
+
 # CDF of the inverse gamma function
 pinvgamma <- function(q, shape, rate, lower.tail = TRUE, log.p = FALSE) {
   pgamma(1/q, shape, rate = rate, lower.tail = !lower.tail, log.p = log.p)

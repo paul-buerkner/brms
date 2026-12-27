@@ -178,6 +178,36 @@ test_that("asym_laplace distribution functions run without errors", {
   expect_true(length(res) == n)
 })
 
+test_that("split_student distribution functions run without errors", {
+  n <- 10
+  x <- rnorm(n, 10, 3)
+  res <- dsplit_student(x, df = 3, mu = 1, sigma = 2, alpha = 0.5)
+  expect_true(length(res) == n)
+  res <- psplit_student(x, df = 3, mu = rnorm(n), sigma = 1:n, alpha = 0.3)
+  expect_true(length(res) == n)
+  res <- qsplit_student(runif(n), df = 3, mu = 1, sigma = 2, alpha = 0.5)
+  expect_true(length(res) == n)
+  res <- rsplit_student(n, df = 3, mu = rnorm(n), sigma = 10, alpha = runif(n, -1, 1))
+  expect_true(length(res) == n)
+
+  # alpha = 0 gives the Student-t distribution
+  expect_equal(dsplit_student(x, df = 4, mu = 1, sigma = 2, alpha = 0),
+               dstudent_t(x, df = 4, mu = 1, sigma = 2))
+  expect_equal(psplit_student(x, df = 4, mu = 1, sigma = 2, alpha = 0),
+               pstudent_t(x, df = 4, mu = 1, sigma = 2))
+
+  # mu is the mean
+  m1 <- integrate(function(y) y * dsplit_student(y, 3, 1, 2, 0.7), -Inf, Inf)$value
+  expect_equal(m1, 1, tolerance = 1e-6)
+
+  q <- c(-1.5, 0, 1.2, 3.5)
+  p <- psplit_student(q, df = 3, mu = 1, sigma = 2, alpha = 0.7)
+  expect_equal(qsplit_student(p, df = 3, mu = 1, sigma = 2, alpha = 0.7), q)
+  expect_equal(psplit_student(q, 3, 1, 2, 0.7, lower.tail = FALSE, log.p = TRUE),
+               log(1 - p))
+  expect_error(dsplit_student(x, df = 0.5), "df must be greater than 1")
+})
+
 test_that("zero-inflated distribution functions run without errors", {
   skip_if_not_installed("extraDistr")
   n <- 10

@@ -6,6 +6,8 @@
 Thanks to Aki Vehtari. (#1980, #1981)
 * Support `posterior_predict` and `posterior_epred` for `cox`
 survival models. Thanks to Aki Vehtari. (#2003)
+* Add family `split_student` for the two-piece Student-t distribution
+of Fernández and Steel (1998). (#513)
 
 ### Bug Fixes
 

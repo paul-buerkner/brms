@@ -48,6 +48,26 @@
   )
 }
 
+.family_split_student <- function() {
+  list(
+    links = c("identity", "log", "inverse", "softplus", "squareplus",
+              "logit", "probit", "probit_approx", "cloglog", "cauchit", "softit"),
+    dpars = c("mu", "sigma", "alpha", "nu"), type = "real",
+    ybounds = c(-Inf, Inf), closed = c(NA, NA),
+    ad = c("weights", "subset", "cens", "trunc", "mi", "index"),
+    include = c("fun_logm1.stan", "fun_split_student.stan"),
+    prior = function(dpar, link = "identity", ...) {
+      # 2 * alpha is the log right-to-left scale ratio (and logit mass above
+      # the mode), so |alpha| = 2 already gives a 55:1 scale ratio (98.2% mass
+      # on one side) and needs a tighter prior than skew_normal's alpha
+      if (dpar == "alpha" && link == "identity") {
+        return("normal(0, 1)")
+      }
+      NULL
+    }
+  )
+}
+
 .family_binomial <- function() {
   list(
     links = c(
