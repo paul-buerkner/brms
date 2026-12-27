@@ -58,3 +58,21 @@ test_that("the log-scale helpers stay exact in the tails", {
   x <- matrix(c(0, 800, 801), nrow = 1)
   expect_equal(brms:::log_softmax(x), x - 801 - log1p(exp(-1)))
 })
+
+test_that("trunc_mean_std_normal is accurate for bounds in the tails", {
+  trunc_mean <- brms:::trunc_mean_std_normal
+  expect_equal(trunc_mean(-1, 2),
+               (dnorm(-1) - dnorm(2)) / (pnorm(2) - pnorm(-1)))
+  # asymptotic series of the mean above 'a' for large 'a'
+  a <- 30
+  expect_equal(trunc_mean(c(a, -Inf), c(Inf, -a)),
+               c(1, -1) * (a + 1 / a - 2 / a^3 + 10 / a^5), tolerance = 1e-8)
+  expect_equal(trunc_mean(10, 12), -trunc_mean(-12, -10))
+  expect_true(is.finite(trunc_mean(10, 12)))
+  # matrices with bounds in both tails keep their dimensions
+  lb <- matrix(c(-1, 5, 40, -Inf), 2)
+  ub <- matrix(c(2, Inf, Inf, -40), 2)
+  out <- trunc_mean(lb, ub)
+  expect_equal(dim(out), c(2, 2))
+  expect_equal(c(out), mapply(trunc_mean, c(lb), c(ub)))
+})
