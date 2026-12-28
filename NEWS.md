@@ -3,7 +3,11 @@
 ### New Features
 
 * Support latent projective predictions for `projpred` methods.
-Thanks to Aki Vehtari. (#1980)
+Thanks to Aki Vehtari. (#1980, #1981)
+* Support `posterior_predict` and `posterior_epred` for `cox`
+survival models. Thanks to Aki Vehtari. (#2003)
+* Compute the PIT values of `pp_check` from the predictive CDF instead of random
+predictive draws for most families. Thanks to Aki Vehtari. (#2020)
 
 ### Bug Fixes
 
@@ -15,6 +19,13 @@ Thanks to Aki Vehtari. (#1991)
 * Fix infinite log probabilities of `posterior_predict` with
 `output = "probability"` for small tail probabilities in models without
 truncation. Thanks to Aki Vehtari. (#2001)
+* Pass `q`, `p`, `lower.tail`, `log.p`, and `log` from `predict` to
+`posterior_predict`, and include the hurdle category in the `predict` summary of
+`hurdle_cumulative` models, whose category probabilities were wrong before.
+Argument `p` of `predict` no longer partially matches `probs`.
+Thanks to Aki Vehtari. (#2002)
+* Fix `cox` models with truncation or interval censoring. 
+Thanks to Aki Vehtari. (#2006)
 
 # brms 2.24.1
 

@@ -451,6 +451,191 @@ test_that("posterior_predict for the wiener diffusion model runs without errors"
   expect_equal(nrow(brms:::posterior_predict_wiener(i, prep)), ns)
 })
 
+test_that("posterior_predict for cox models matches the survival function", {
+  skip_if_not_installed("splines2")
+  set.seed(1234)
+  ns <- 20
+  basis <- brms:::bhaz_basis_matrix(
+    rexp(50), args = list(df = 5, intercept = TRUE)
+  )
+  upper_knot <- attr(basis, "Boundary.knots")[2]
+  sbhaz <- matrix(runif(ns * 5), ns, 5)
+  mu <- exp(rnorm(ns, log(0.5), 0.5))
+  prep <- structure(list(ndraws = ns, nobs = 2), class = "brmsprep")
+  prep$dpars <- list(mu = cbind(mu, mu))
+  # the first observation is in the second group of the baseline hazard
+  prep$bhaz <- list(
+    basis = basis, sbhaz = list(sbhaz / 2, sbhaz), Jgrbhaz = c(2, 1)
+  )
+  pp <- function(..., i = 1) {
+    brms:::posterior_predict_cox(i, prep = prep, ...)
+  }
+  h <- 1e-5 * upper_knot
+  for (tail in c("constant", "loglinear")) {
+    prep$bhaz$tail <- tail
+    surv <- function(t) exp(-mu * cbhaz_cox_ref(t, sbhaz, basis, tail))
+    # the survival probabilities of the random draws are uniform
+    set.seed(1)
+    unif <- runif(ns)
+    set.seed(1)
+    pred <- pp()
+    expect_true(any(pred > upper_knot))
+    expect_equal(surv(pred), unif, tolerance = 1e-8)
+    quant <- pp(output = "quantile", p = 0.3)
+    expect_equal(surv(quant), rep(0.7, ns), tolerance = 1e-8)
+    expect_equal(
+      pp(output = "quantile", p = log(0.7), lower.tail = FALSE, log.p = TRUE),
+      quant
+    )
+    # times before and after the last knot
+    for (k in c(0.5, 1.5)) {
+      time <- rep(k * upper_knot, ns)
+      expect_equal(pp(output = "probability", q = time), 1 - surv(time))
+      dens <- (surv(time - h) - surv(time + h)) / (2 * h)
+      expect_equal(pp(output = "density", q = time), dens, tolerance = 1e-5)
+    }
+  }
+  expect_true(all(pp(output = "density", q = -1) == 0))
+  # the default of 'q' is the observed time
+  prep$data$Y <- c(upper_knot, NA)
+  expect_equal(pp(output = "pit"), pp(output = "pit", q = upper_knot))
+  expect_true(all(is.na(pp(output = "pit", i = 2))))
+})
+
+test_that("posterior_predict for truncated cox models conditions on bounds", {
+  skip_if_not_installed("splines2")
+  set.seed(1234)
+  ns <- 20
+  basis <- brms:::bhaz_basis_matrix(
+    rexp(50), args = list(df = 5, intercept = TRUE)
+  )
+  upper_knot <- attr(basis, "Boundary.knots")[2]
+  sbhaz <- matrix(runif(ns * 5), ns, 5)
+  mu <- exp(rnorm(ns, log(0.5), 0.5))
+  lb <- upper_knot / 4
+  ub <- upper_knot * 1.2
+  prep <- structure(list(ndraws = ns, nobs = 1), class = "brmsprep")
+  prep$dpars <- list(mu = cbind(mu))
+  prep$data <- list(lb = lb, ub = ub)
+  prep$bhaz <- list(basis = basis, sbhaz = list(sbhaz), Jgrbhaz = 1)
+  pp <- function(...) brms:::posterior_predict_cox(1, prep = prep, ...)
+  h <- 1e-5 * upper_knot
+  for (tail in c("constant", "loglinear")) {
+    prep$bhaz$tail <- tail
+    cbhaz <- function(t) cbhaz_cox_ref(rep_len(t, ns), sbhaz, basis, tail)
+    prep$bhaz$cbhaz_lb <- cbind(cbhaz(lb))
+    prep$bhaz$cbhaz_ub <- cbind(cbhaz(ub))
+    surv <- function(t) exp(-mu * cbhaz(t))
+    cdf <- function(t) (surv(lb) - surv(t)) / (surv(lb) - surv(ub))
+    # the CDF values of the random draws are uniform
+    set.seed(1)
+    unif <- runif(ns)
+    set.seed(1)
+    expect_equal(cdf(pp()), unif, tolerance = 1e-6)
+    quant <- pp(output = "quantile", p = 0.99)
+    expect_true(any(quant > upper_knot))
+    expect_equal(cdf(quant), rep(0.99, ns), tolerance = 1e-6)
+    expect_equal(
+      pp(output = "quantile", p = log(0.01), lower.tail = FALSE, log.p = TRUE),
+      quant
+    )
+    # times before and after the last knot
+    for (time in upper_knot * c(0.5, 1.1)) {
+      expect_equal(pp(output = "probability", q = time), cdf(time))
+      expect_equal(
+        pp(output = "probability", q = time, lower.tail = FALSE, log.p = TRUE),
+        log1p(-cdf(time))
+      )
+      ldens <- log((cdf(time + h) - cdf(time - h)) / (2 * h))
+      dens <- pp(output = "density", q = time)
+      expect_equal(log(dens), ldens, tolerance = 1e-5)
+      expect_equal(pp(output = "density", q = time, log = TRUE), log(dens))
+    }
+  }
+  # times outside the bounds
+  expect_true(all(pp(output = "pit", q = lb / 2) == 0))
+  expect_true(all(pp(output = "pit", q = 2 * ub) == 1))
+  expect_true(all(pp(output = "density", q = lb / 2) == 0))
+  expect_true(all(pp(output = "density", q = 2 * ub) == 0))
+  # only a lower bound
+  prep$data$ub <- Inf
+  prep$bhaz$cbhaz_ub <- NULL
+  expect_equal(pp(output = "pit", q = ub), 1 - surv(ub) / surv(lb))
+})
+
+test_that("prepare_predictions of cox models evaluates the bounds", {
+  skip_if_not_installed("splines2")
+  set.seed(1234)
+  data <- data.frame(y = rexp(30) + 1, x = 0, g = rep(c("a", "b"), 15))
+  data$y2 <- data$y + 1
+  data$cens <- rep(c(0, 2), 15)
+  bform <- bf(
+    y | cens(cens, y2) + trunc(lb = y / 2, ub = y + 2) +
+      bhaz(gr = g, tail = "loglinear") ~ x,
+    family = brmsfamily("cox")
+  )
+  fit <- brm(bform, data = data, empty = TRUE)
+  basis <- standata(fit)$Zbhaz
+  K <- ncol(basis)
+  sbhaz <- list(a = matrix(runif(4 * K), 4), b = matrix(runif(4 * K), 4))
+  draws <- cbind(sbhaz$a, sbhaz$b)
+  colnames(draws) <- c(
+    paste0("sbhaz[a,", 1:K, "]"), paste0("sbhaz[b,", 1:K, "]")
+  )
+  # observations in the second group, with bounds before and after the last knot
+  y <- attr(basis, "Boundary.knots")[2] * c(0.5, 3)
+  newdata <- data.frame(y, y2 = 1.1 * y, cens = 2, x = 0, g = "b")
+  sdata <- standata(fit, newdata = newdata)
+  bframe <- brms:::brmsframe(fit$formula, data = fit$data)
+  prep <- brms:::prepare_predictions_bhaz(
+    bframe$dpars$mu, posterior::as_draws_matrix(draws), sdata
+  )
+  for (b in c("lb", "ub", "rcens")) {
+    for (i in 1:2) {
+      cbhaz <- cbhaz_cox_ref(
+        rep(sdata[[b]][i], 4), sbhaz$b, basis, "loglinear"
+      )
+      expect_equivalent(prep[[paste0("cbhaz_", b)]][, i], cbhaz)
+    }
+  }
+})
+
+test_that("cox predictions use the groups and the tail rule of 'bhaz'", {
+  skip_if_not_installed("splines2")
+  set.seed(1234)
+  data <- data.frame(y = rexp(30), x = rnorm(30), g = rep(c("a", "b"), 15))
+  fit <- brm(y | bhaz(gr = g, tail = "loglinear") ~ x, data = data,
+             family = brmsfamily("cox"), empty = TRUE)
+  basis <- standata(fit)$Zbhaz
+  K <- ncol(basis)
+  sbhaz <- list(a = matrix(runif(4 * K), 4), b = matrix(runif(4 * K), 4))
+  draws <- cbind(sbhaz$a, sbhaz$b)
+  colnames(draws) <- c(
+    paste0("sbhaz[a,", 1:K, "]"), paste0("sbhaz[b,", 1:K, "]")
+  )
+  draws <- posterior::as_draws_matrix(draws)
+  # one new observation in group 'b', after the last knot
+  time <- 2 * attr(basis, "Boundary.knots")[2]
+  newdata <- data.frame(y = c(0.5, time, 1.5), x = 0, g = c("a", "b", "a"))
+  sdata <- standata(fit, newdata = newdata)
+  bframe <- brms:::brmsframe(fit$formula, data = fit$data)
+  prep_bhaz <- function(...) {
+    brms:::prepare_predictions_bhaz(bframe$dpars$mu, draws, sdata, ...)
+  }
+  cbhaz <- function(tail, t = time) {
+    cbhaz_cox_ref(rep(t, 4), sbhaz$b, basis, tail)
+  }
+  expect_equivalent(prep_bhaz()$cbhaz[, 2], cbhaz("loglinear"))
+  h <- 1e-5 * time
+  bhaz <- (cbhaz("loglinear", time + h) - cbhaz("loglinear", time - h)) / (2 * h)
+  expect_equivalent(prep_bhaz()$bhaz[, 2], bhaz, tolerance = 1e-5)
+  # argument 'tail' replaces the rule of 'bhaz'
+  expect_equivalent(prep_bhaz(tail = "constant")$cbhaz[, 2], cbhaz("constant"))
+  expect_error(prep_bhaz(tail = "none"), "should be one of")
+  expect_error(prep_bhaz(horizon = -1), "Argument 'horizon' must be positive")
+  expect_error(prep_bhaz(nnodes = 0), "Argument 'nnodes' must be positive")
+})
+
 test_that("posterior_predict_custom runs without errors", {
   ns <- 15
   nobs <- 10
@@ -688,6 +873,103 @@ test_that("posterior_predict forwards p for quantile output without matching pro
   expect_true(all(qs_lo <= qs_hi))
 })
 
+test_that("predict passes the arguments of the non-random outputs", {
+  fit <- brms:::rename_pars(brms:::brmsfit_example3)
+  draw_ids <- seq_len(5)
+  args_list <- list(
+    list(output = "probability", q = 15),
+    list(output = "probability", q = 15, lower.tail = FALSE, log.p = TRUE),
+    list(output = "density", q = 15, log = TRUE),
+    list(output = "quantile", p = 0.25)
+  )
+  for (args in args_list) {
+    args <- c(list(fit, draw_ids = draw_ids), args)
+    expect_equal(
+      do.call(predict, c(args, summary = FALSE)),
+      do.call(posterior_predict, args)
+    )
+  }
+  # the summary of the quantiles
+  pred <- predict(fit, output = "quantile", p = 0.5, draw_ids = draw_ids)
+  expect_equal(dim(pred), c(nobs(fit), 4))
+  quant <- posterior_predict(
+    fit, output = "quantile", p = 0.5, draw_ids = draw_ids
+  )
+  expect_equal(unname(pred[, "Estimate"]), unname(colMeans(quant)))
+})
+
+test_that("predict summarizes the non-category outputs of ordinal models", {
+  fit <- brms:::rename_pars(brms:::brmsfit_example4)
+  draw_ids <- seq_len(10)
+  cols <- c("Estimate", "Est.Error", "Q2.5", "Q97.5")
+  for (output in c("probability", "density")) {
+    pred <- predict(fit, output = output, q = 2, draw_ids = draw_ids)
+    expect_equal(colnames(pred), cols)
+    draws <- posterior_predict(fit, output = output, q = 2,
+                               draw_ids = draw_ids)
+    expect_equal(unname(pred[, "Estimate"]), unname(colMeans(draws)))
+  }
+  # random draws and quantiles are categories
+  pred_random <- predict(fit, draw_ids = draw_ids)
+  pred <- predict(fit, output = "quantile", p = 0.5, draw_ids = draw_ids)
+  expect_equal(colnames(pred), colnames(pred_random))
+  expect_equal(unname(rowSums(pred)), rep(1, nobs(fit)))
+
+  # a categorical model with draws made by hand
+  set.seed(1234)
+  ns <- 20
+  nobs <- 4
+  prep <- structure(list(ndraws = ns, nobs = nobs), class = "brmsprep")
+  prep$dpars <- list(
+    mu1 = array(rnorm(ns * nobs, 0, 0.1), dim = c(ns, nobs)),
+    mu2 = array(rnorm(ns * nobs, 0, 0.1), dim = c(ns, nobs))
+  )
+  prep$data <- list(Y = rep(1:2, 2), ncat = 3)
+  prep$family <- categorical()
+  prep$family$fun <- "categorical"
+  prep$refcat <- 1
+  prep$cats <- c("a", "b", "c")
+  for (output in c("probability", "pit", "density")) {
+    set.seed(1)
+    pred <- posterior_predict(prep, output = output, q = 2, summary = TRUE)
+    set.seed(1)
+    draws <- posterior_predict(prep, output = output, q = 2)
+    expect_equal(colnames(pred), cols)
+    expect_equal(unname(pred[, "Estimate"]), unname(colMeans(draws)))
+  }
+  pred <- posterior_predict(prep, output = "quantile", p = 0.5,
+                            summary = TRUE)
+  expect_equal(colnames(pred), paste0("P(Y = ", prep$cats, ")"))
+})
+
+test_that("the summary of hurdle_cumulative models has the extra category", {
+  set.seed(1234)
+  ns <- 50
+  nobs <- 4
+  nthres <- 3
+  prep <- structure(list(ndraws = ns, nobs = nobs), class = "brmsprep")
+  prep$dpars <- list(
+    mu = array(rnorm(ns * nobs), dim = c(ns, nobs)),
+    disc = rep(1, ns),
+    hu = rep(0.5, ns)
+  )
+  prep$thres$thres <- matrix(c(-1, 0, 1), ns, nthres, byrow = TRUE)
+  prep$data <- list(Y = 0:3, nthres = nthres)
+  prep$family <- brmsfamily("hurdle_cumulative")
+  prep$family$fun <- "hurdle_cumulative"
+  prep$cats <- c("none", "lo", "mid", "hi", "top")
+  set.seed(1)
+  draws <- posterior_predict(prep)
+  set.seed(1)
+  pred <- posterior_predict(prep, summary = TRUE)
+  expect_equal(colnames(pred), paste0("P(Y = ", prep$cats, ")"))
+  expect_equal(unname(pred[, "P(Y = none)"]), unname(colMeans(draws == 0)))
+  expect_equal(unname(rowSums(pred)), rep(1, nobs))
+  # with hu = 0.5, the quantile at p = 0.3 is the extra category
+  pred <- posterior_predict(prep, output = "quantile", p = 0.3,
+                            summary = TRUE)
+  expect_equal(unname(pred[, "P(Y = none)"]), rep(1, nobs))
+})
 
 test_that("posterior_predict errors for unsupported non-random outputs", {
   # helper rejects random-only families; random and supported families are allowed

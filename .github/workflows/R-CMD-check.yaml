@@ -89,10 +89,6 @@ jobs:
           cmdstanr::install_cmdstan(cores = parallel::detectCores())
         shell: Rscript {0}
 
-      - name: Install the stanli runtime
-        run: stanli::stanli_install()
-        shell: Rscript {0}
-
       - name: Install colorspace manually
         run: |
           install.packages("colorspace", repos = "https://cran.rstudio.com/")
