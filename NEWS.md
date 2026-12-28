@@ -6,6 +6,8 @@
 Thanks to Aki Vehtari. (#1980, #1981)
 * Support `posterior_predict` and `posterior_epred` for `cox`
 survival models. Thanks to Aki Vehtari. (#2003)
+* Compute the PIT values of `pp_check` from the predictive CDF instead of random
+predictive draws for most families. Thanks to Aki Vehtari. (#2020)
 
 ### Bug Fixes
 
