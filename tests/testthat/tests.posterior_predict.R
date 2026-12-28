@@ -690,57 +690,55 @@ test_that("posterior_predict forwards p for quantile output without matching pro
 
 test_that("posterior_predict uses one value of q per observation", {
   skip_on_cran()
-  fit <- brms:::rename_pars(brms:::brmsfit_example3)
-  N <- nobs(fit)
-  q <- seq_len(N)
-  pr <- posterior_predict(fit, output = "probability", q = q)
-  expect_equal(dim(pr), c(ndraws(fit), N))
-  prep <- prepare_predictions(fit)
-  for (n in c(1, 15, N)) {
-    pr_n <- posterior_predict(prep, output = "probability", q = q[n])
-    expect_equal(pr[, n], pr_n[, n])
+  fit1 <- brms:::rename_pars(brms:::brmsfit_example1)
+  fit3 <- brms:::rename_pars(brms:::brmsfit_example3)
+  fit6 <- brms:::rename_pars(brms:::brmsfit_example6)
+
+  # q gives the same results as a model with q as its response
+  preps <- list(
+    prepare_predictions(fit3), prepare_predictions(fit6, resp = "volume")
+  )
+  for (prep in preps) {
+    prep_q <- prep
+    prep_q$data$Y <- rev(prep$data$Y)
+    for (output in c("probability", "density")) {
+      expect_equal(
+        posterior_predict(prep, output = output, q = prep_q$data$Y),
+        posterior_predict(prep_q, output = output)
+      )
+    }
   }
-  expect_equal(
-    posterior_predict(prep, output = "density", q = get_y(fit)),
-    posterior_predict(prep, output = "density")
-  )
-  expect_error(
-    posterior_predict(prep, output = "pit", q = 1:3),
-    "Argument 'q' must have length 1 or length 30"
-  )
 
   # autocorrelation terms sort the observations internally
-  fit <- brms:::rename_pars(brms:::brmsfit_example1)
-  newdata <- fit$data[c(21:40, 1:20), ]
-  prep <- prepare_predictions(fit, newdata = newdata)
-  expect_equal(
-    posterior_predict(prep, output = "density", q = newdata$count),
-    posterior_predict(prep, output = "density")
-  )
-  expect_equal(
-    posterior_predict(prep, output = "density", q = newdata$count,
-                      sort = TRUE),
-    posterior_predict(prep, output = "density", sort = TRUE)
-  )
+  newdata <- fit1$data[c(21:40, 1:20), ]
+  prep <- prepare_predictions(fit1, newdata = newdata)
+  for (sort in c(FALSE, TRUE)) {
+    expect_equal(
+      posterior_predict(prep, output = "density", q = newdata$count,
+                        sort = sort),
+      posterior_predict(prep, output = "density", sort = sort)
+    )
+  }
 
-  fit <- brms:::rename_pars(brms:::brmsfit_example6)
-  q <- seq_len(nobs(fit))
-  prep <- prepare_predictions(fit)
+  # models with more than one response accept only a single value
+  q <- rep(2, nobs(fit6))
+  expect_equivalent(
+    posterior_predict(fit6, output = "probability", q = 2)[, , "count"],
+    posterior_predict(fit6, output = "probability", q = q, resp = "count")
+  )
   expect_error(
-    posterior_predict(prep, output = "density", q = q),
+    posterior_predict(fit6, output = "density", q = q),
     "Argument 'q' must be a single value in models with more than one"
+  )
+  expect_error(
+    posterior_predict(fit3, output = "pit", q = 1:3),
+    "Argument 'q' must have length 1 or length 30"
   )
   # outputs other than probabilities and densities ignore q
   set.seed(1234)
-  pp_q <- posterior_predict(prep, output = "random", q = q)
+  pp_q <- posterior_predict(fit6, output = "random", q = q)
   set.seed(1234)
-  expect_equal(pp_q, posterior_predict(prep, output = "random"))
-  prep <- prepare_predictions(fit, resp = "volume")
-  expect_equal(
-    posterior_predict(prep, output = "density",
-                      q = get_y(fit, resp = "volume")),
-    posterior_predict(prep, output = "density")
-  )
+  expect_equal(pp_q, posterior_predict(fit6, output = "random"))
 })
 
 test_that("predict passes the arguments of the non-random outputs", {
