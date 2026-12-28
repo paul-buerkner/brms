@@ -294,9 +294,7 @@ test_that("truncated discrete posterior_epred keeps the lower bound", {
     sum((0:6) * dpois(0:6, lambda)) / ppois(6, lambda)
   )
 
-  # a non-integer bound rounds to the support it admits, as in log_lik.
-  # min_lb is a grid origin shared by all observations, so one fractional
-  # bound would otherwise zero every column
+  # a non-integer bound rounds to the support it admits, as in log_lik
   got <- suppressMessages(brms:::posterior_epred_trunc_poisson(
     epred_prep(lambda, poisson()), lb = bnd(2.5), ub = bnd(6)
   ))
@@ -316,6 +314,61 @@ test_that("truncated discrete posterior_epred keeps the lower bound", {
     sum((2:6) * dnbinom(2:6, size = 2, mu = lambda)) /
       (pnbinom(6, size = 2, mu = lambda) - pnbinom(1, size = 2, mu = lambda))
   )
+})
+
+test_that("truncated discrete posterior_epred matches direct summation", {
+  epred <- function(family, dpars, trials, lb, ub) {
+    dim_mu <- dim(dpars$mu)
+    prep <- structure(list(ndraws = dim_mu[1], nobs = dim_mu[2]),
+                      class = "brmsprep")
+    prep$dpars <- dpars
+    prep$data <- list(trials = array(trials))
+    fun <- paste0("posterior_epred_trunc_", family)
+    fun <- get(fun, asNamespace("brms"))
+    bnd <- function(x) matrix(x, dim_mu[1], dim_mu[2], byrow = TRUE)
+    fun(prep, lb = bnd(lb), ub = bnd(ub))
+  }
+  mu <- matrix(c(0.5, 120, 3, 5), nrow = 2)
+  p <- mu / 200
+  shape <- c(0.5, 2)
+  trials <- c(300, 290)
+  # log densities for draw s and observation n
+  dnb <- function(x, s, n) dnbinom(x, shape[s], mu = mu[s, n], log = TRUE)
+  log_dens <- list(
+    poisson = function(x, s, n) dpois(x, mu[s, n], log = TRUE),
+    negbinomial = dnb,
+    negbinomial2 = dnb,
+    geometric = function(x, s, n) dnbinom(x, 1, mu = mu[s, n], log = TRUE),
+    binomial = function(x, s, n) dbinom(x, trials[n], p[s, n], log = TRUE)
+  )
+  # zero truncation, non-integer bounds, the far upper tail, one support value
+  bounds <- list(c(1, Inf), c(-Inf, 6), c(1.5, 6.5), c(200, Inf), c(3, 3))
+  for (family in names(log_dens)) {
+    mu_f <- if (family == "binomial") p else mu
+    for (b in bounds) {
+      # the bounds of the second observation differ from the first
+      lb <- b[1] + 0:1
+      ub <- b[2] + 0:1
+      truth <- mu
+      for (s in 1:2) for (n in 1:2) {
+        x <- ceiling(max(lb[n], 0)):floor(min(ub[n], 5000))
+        ld <- log_dens[[family]](x, s, n)
+        w <- exp(ld - max(ld))
+        truth[s, n] <- sum(x * w) / sum(w)
+      }
+      # one draw or one observation keep the matrix format
+      for (S in 1:2) for (N in 1:2) {
+        dpars <- list(
+          mu = mu_f[1:S, 1:N, drop = FALSE],
+          shape = shape[1:S], sigma = 1 / shape[1:S]
+        )
+        expect_equal(
+          epred(family, dpars, trials[1:N], lb[1:N], ub[1:N]),
+          truth[1:S, 1:N, drop = FALSE], tolerance = 1e-10
+        )
+      }
+    }
+  }
 })
 
 test_that("truncated gaussian and student posterior_epred include 'se'", {

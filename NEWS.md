@@ -6,6 +6,8 @@
 Thanks to Aki Vehtari. (#1980, #1981)
 * Support `posterior_predict` and `posterior_epred` for `cox`
 survival models. Thanks to Aki Vehtari. (#2003)
+* Compute the PIT values of `pp_check` from the predictive CDF instead of random
+predictive draws for most families. Thanks to Aki Vehtari. (#2020)
 
 ### Bug Fixes
 
@@ -26,6 +28,8 @@ Thanks to Aki Vehtari. (#2002)
 Thanks to Aki Vehtari. (#2007)
 * Fix `cox` models with truncation or interval censoring. 
 Thanks to Aki Vehtari. (#2006)
+* Fix `posterior_epred` of truncated `poisson`, `negbinomial`,
+`negbinomial2`, `geometric`, and `binomial` models. Thanks to Aki Vehtari. (#2013)
 
 # brms 2.24.1
 
