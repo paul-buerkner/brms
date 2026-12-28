@@ -1044,7 +1044,6 @@ posterior_epred_trunc_cox <- function(prep, lb, ub) {
 }
 
 posterior_epred_trunc_binomial <- function(prep, lb, ub) {
-  lb <- ifelse(lb < -1, -1, lb)
   # a 1-d array of trials does not conform with the S x N matrix 'mu'
   trials <- as.vector(prep$data$trials)
   if (length(trials) > 1) {
@@ -1061,7 +1060,6 @@ posterior_epred_trunc_binomial <- function(prep, lb, ub) {
 }
 
 posterior_epred_trunc_poisson <- function(prep, lb, ub) {
-  lb <- ifelse(lb < -1, -1, lb)
   mu <- multiply_dpar_rate_denom(prep$dpars$mu, prep)
   # x * dpois(x, mu) = mu * dpois(x - 1, mu)
   args <- list(lambda = mu)
@@ -1071,21 +1069,18 @@ posterior_epred_trunc_poisson <- function(prep, lb, ub) {
 }
 
 posterior_epred_trunc_negbinomial <- function(prep, lb, ub) {
-  lb <- ifelse(lb < -1, -1, lb)
   mu <- multiply_dpar_rate_denom(prep$dpars$mu, prep)
   shape <- multiply_dpar_rate_denom(prep$dpars$shape, prep)
   posterior_epred_trunc_nbinom(mu = mu, shape = shape, lb = lb, ub = ub)
 }
 
 posterior_epred_trunc_negbinomial2 <- function(prep, lb, ub) {
-  lb <- ifelse(lb < -1, -1, lb)
   mu <- multiply_dpar_rate_denom(prep$dpars$mu, prep)
   shape <- multiply_dpar_rate_denom(1 / prep$dpars$sigma, prep)
   posterior_epred_trunc_nbinom(mu = mu, shape = shape, lb = lb, ub = ub)
 }
 
 posterior_epred_trunc_geometric <- function(prep, lb, ub) {
-  lb <- ifelse(lb < -1, -1, lb)
   mu <- multiply_dpar_rate_denom(prep$dpars$mu, prep)
   shape <- multiply_dpar_rate_denom(1, prep)
   posterior_epred_trunc_nbinom(mu = mu, shape = shape, lb = lb, ub = ub)
