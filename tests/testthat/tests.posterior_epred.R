@@ -138,6 +138,11 @@ test_that("posterior_epred helper functions run without errors", {
   mu <- brms:::posterior_epred_trunc_negbinomial2(prep, lb = lb, ub = ub)
   expect_equal(dim(mu), c(ndraws, nobs))
 
+  prep_gp <- prep
+  prep_gp$dpars$sigma <- runif(ndraws, 1, 2)
+  mu <- brms:::posterior_epred_trunc_gen_poisson1(prep_gp, lb = lb, ub = ub)
+  expect_equal(dim(mu), c(ndraws, nobs))
+
   mu <- brms:::posterior_epred_trunc_geometric(prep, lb = lb, ub = ub)
   expect_equal(dim(mu), c(ndraws, nobs))
 
@@ -179,6 +184,10 @@ test_that("posterior_epred for advanced count data distributions runs without er
 
   prep$family <- brmsfamily("com_poisson")
   pred <- suppressWarnings(brms:::posterior_epred_com_poisson(prep))
+  expect_equal(dim(pred), c(ns, nobs))
+
+  prep$family <- brmsfamily("gen_poisson1")
+  pred <- brms:::posterior_epred_gen_poisson1(prep)
   expect_equal(dim(pred), c(ns, nobs))
 })
 

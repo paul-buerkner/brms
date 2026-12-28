@@ -557,6 +557,30 @@ dist_registry_populate <- function(reset = TRUE) {
   ))
 
   dist_registry_add(dist_entry(
+    name = "gen_poisson1",
+    backend = "gen_poisson1",
+    type = "discrete",
+    d = brms:::dgen_poisson1,
+    p = brms:::pgen_poisson1,
+    q = brms:::qgen_poisson1,
+    r = brms:::rgen_poisson1,
+    # underdispersed (sigma < 1) so that the truncated support is exercised
+    params = list(mu = 4, sigma = 0.7),
+    support = c(0, Inf),
+    pp_fun = brms:::posterior_predict_gen_poisson1,
+    prep_builder = function(ns = 25, nobs = 4, ...) {
+      p <- make_prep_count(
+        ns = ns, nobs = nobs, mu = 4,
+        Y = rep(4L, nobs), ...
+      )
+      p$dpars$sigma <- rep(0.7, p$ndraws)
+      p
+    },
+    q_ref = 4,
+    flags = list(truncation = TRUE)
+  ))
+
+  dist_registry_add(dist_entry(
     name = "hurdle_poisson",
     backend = "hurdle_poisson",
     type = "discrete",

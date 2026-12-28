@@ -1699,6 +1699,237 @@ mean_com_poisson <- function(mu, shape, M = 100000, thres = 1e-12,
   com_poisson_normalizer(log(mu), shape, M, thres, approx)$mean
 }
 
+# PMF of the generalized Poisson distribution (GP-1)
+# gen_poisson1 in brms uses the mean-dispersion parameterization
+# theta = mu / sigma and lambda = 1 - 1 / sigma of Consul's GP
+dgen_poisson1 <- function(x, mu, sigma, log = FALSE) {
+  gen_poisson1_check_pars(mu, sigma)
+  args <- expand(x = round(x), mu = mu, sigma = sigma)
+  x <- args$x
+  theta <- args$mu / args$sigma
+  lambda <- (args$sigma - 1) / args$sigma
+  z <- theta + lambda * x
+  out <- rep(-Inf, length(x))
+  valid <- x >= 0 & z > 0
+  out[valid] <- log(theta[valid]) + (x[valid] - 1) * log(z[valid]) -
+    z[valid] - lgamma(x[valid] + 1)
+  if (!log) {
+    out <- exp(out)
+  }
+  out <- gen_poisson1_nan_invalid(out, args$mu, args$sigma)
+  dim(out) <- attributes(args)$max_dim
+  out
+}
+
+# random numbers from the generalized Poisson distribution (GP-1)
+rgen_poisson1 <- function(n, mu, sigma) {
+  n <- check_n_rdist(n, mu, sigma)
+  qgen_poisson1(runif(n), mu, sigma)
+}
+
+# CDF of the generalized Poisson distribution (GP-1)
+pgen_poisson1 <- function(q, mu, sigma, lower.tail = TRUE, log.p = FALSE) {
+  gen_poisson1_check_pars(mu, sigma)
+  args <- expand(q = floor(q), mu = mu, sigma = sigma)
+  q <- args$q
+  mu <- args$mu
+  sigma <- args$sigma
+  out <- rep(if (lower.tail) -Inf else 0, length(q))
+  out[is.na(q)] <- q[is.na(q)]
+  out[which(q == Inf)] <- if (lower.tail) 0 else -Inf
+  valid <- which(is.finite(q) & q >= 0 & gen_poisson1_valid_pars(mu, sigma))
+  if (length(valid)) {
+    out[valid] <- gen_poisson1_log_cdf(
+      q[valid], mu[valid], sigma[valid], lower.tail = lower.tail
+    )
+  }
+  if (!log.p) {
+    out <- exp(out)
+  }
+  out <- gen_poisson1_nan_invalid(out, mu, sigma)
+  dim(out) <- attributes(args)$max_dim
+  out
+}
+
+# quantile function of the generalized Poisson distribution (GP-1)
+qgen_poisson1 <- function(p, mu, sigma, lower.tail = TRUE, log.p = FALSE,
+                          M = 10000) {
+  gen_poisson1_check_pars(mu, sigma)
+  p <- validate_p_dist(p, lower.tail = lower.tail, log.p = log.p)
+  args <- expand(p = p, mu = mu, sigma = sigma)
+  p <- args$p
+  mu <- args$mu
+  sigma <- args$sigma
+  ymax <- gen_poisson1_ymax(mu, sigma)
+  out <- rep(NA_real_, length(p))
+  invalid <- !gen_poisson1_valid_pars(mu, sigma)
+  # with unrenormalized PMF, the CDF may never reach p
+  # so the end of the support is returned instead
+  is_one <- !is.na(p) & p >= 1 & !invalid
+  out[is_one] <- ymax[is_one]
+  todo <- !is.na(p) & !is_one & !invalid
+  # accumulate the CDF exactly as in gen_poisson1_log_cdf so that both
+  # return bitwise identical CDF values for the same arguments
+  lcdf <- rep(-Inf, length(p))
+  k <- 0
+  while (any(todo) && k <= M) {
+    term <- dgen_poisson1(k, mu[todo], sigma[todo], log = TRUE)
+    if (k == 0) {
+      lcdf[todo] <- term
+    } else {
+      lcdf[todo] <- log_sum_exp(lcdf[todo], term)
+    }
+    done <- todo & (exp(pmin(lcdf, 0)) >= p | k >= ymax)
+    out[done] <- k
+    todo <- todo & !done
+    k <- k + 1
+  }
+  if (any(todo)) {
+    out[todo] <- M
+    warning2(
+      "Computing quantiles of the 'gen_poisson1' distribution was ",
+      "stopped at M = ", M, " for some values."
+    )
+  }
+  out <- gen_poisson1_nan_invalid(out, mu, sigma)
+  dim(out) <- attributes(args)$max_dim
+  out
+}
+
+# Finite nonnegative cutoffs only. The lower tail is always summed directly.
+# The upper tail is a direct sum if ymax <= 40, where the PMF's sum can be
+# off 1 by up to ~4e-3, and is otherwise the complement of the lower tail
+# unless that is below delta and the direct sum is predicted to stop within
+# M terms. This mirrors gen_poisson1_lccdf in Stan.
+gen_poisson1_log_cdf <- function(x, mu, sigma, lower.tail = TRUE,
+                                 delta = 1e-4, M = 1000) {
+  ymax <- gen_poisson1_ymax(mu, sigma)
+  # sum the PMF over 0, ..., x; the unrenormalized PMF may sum to slightly
+  # more than 1, so the result is capped at 0
+  lcdf <- dgen_poisson1(0, mu, sigma, log = TRUE)
+  # terms beyond the truncated support are zero and can be skipped
+  kmax <- max(pmin(x, ymax))
+  k <- 1
+  while (k <= kmax) {
+    sel <- which(x >= k)
+    term <- dgen_poisson1(k, mu[sel], sigma[sel], log = TRUE)
+    lcdf[sel] <- log_sum_exp(lcdf[sel], term)
+    k <- k + 1
+  }
+  lcdf <- pmin(lcdf, 0)
+  if (lower.tail) {
+    return(lcdf)
+  }
+  out <- rep(-Inf, length(x))
+  small <- which(ymax <= 40)
+  if (length(small)) {
+    out[small] <- gen_poisson1_upper_sum(
+      x[small], mu[small], sigma[small], M = 40
+    )
+  }
+  large <- which(!ymax <= 40)
+  out[large] <- log1m_prob(lcdf[large])
+  direct <- large[which(
+    lcdf[large] > log1p(-delta) & gen_poisson1_short_tail(sigma[large], M)
+  )]
+  if (length(direct)) {
+    upper_sum <- gen_poisson1_upper_sum(
+      x[direct], mu[direct], sigma[direct], M = M
+    )
+    conv <- !is.na(upper_sum)
+    out[direct[conv]] <- upper_sum[conv]
+  }
+  out
+}
+
+# Upper tail P(Y > x) summed directly. Past the mode, the ratios of
+# successive terms decrease if lambda < 0 and otherwise first decrease and
+# then increase towards lambda * exp(1 - lambda) from below, so r, the larger
+# of the current and the limiting ratio, bounds all later ratios: after a
+# term a, the omitted mass is at most a * r / (1 - r).
+# M limits the number of terms; NA where the sum did not converge within
+# them. thres controls the relative omitted mass.
+gen_poisson1_upper_sum <- function(x, mu, sigma, M = 1000, thres = 1e-12) {
+  lambda <- (sigma - 1) / sigma
+  lr_inf <- rep(-Inf, length(lambda))
+  pos <- lambda > 0
+  lr_inf[pos] <- log(lambda[pos]) + 1 - lambda[pos]
+  k <- x + 1
+  lt <- dgen_poisson1(k, mu, sigma, log = TRUE)
+  total <- lt
+  todo <- seq_along(x)
+  steps <- 0
+  while (length(todo) && steps < M) {
+    lr <- dgen_poisson1(k[todo] + 1, mu[todo], sigma[todo], log = TRUE) -
+      lt[todo]
+    r <- pmax(lr, lr_inf[todo])
+    # lt is -Inf if x + 1 lies beyond a finite support
+    done <- lt[todo] == -Inf |
+      r < 0 & lt[todo] + r - log1m_exp(r) <= log(thres) + total[todo]
+    go <- todo[!done]
+    lt[go] <- lt[go] + lr[!done]
+    k[go] <- k[go] + 1
+    total[go] <- log_sum_exp(total[go], lt[go])
+    todo <- go
+    steps <- steps + 1
+  }
+  total[todo] <- NA_real_
+  total
+}
+
+# Whether the direct sum of the upper tail is predicted to stop within M
+# terms: past the mode, the terms decay at least as fast as
+# lambda * exp(1 - lambda) if lambda > 0, and faster otherwise.
+gen_poisson1_short_tail <- function(sigma, M, thres = 1e-12) {
+  lambda <- (sigma - 1) / sigma
+  out <- rep(TRUE, length(lambda))
+  pos <- which(lambda > 0)
+  lr_inf <- log(lambda[pos]) + 1 - lambda[pos]
+  out[pos] <- lr_inf < 0 & (log(thres) + log1m_exp(lr_inf)) / lr_inf <= M
+  out
+}
+
+# Largest value of the support, finite only if sigma < 1 (underdispersion).
+gen_poisson1_ymax <- function(mu, sigma) {
+  out <- rep(Inf, max(length(mu), length(sigma)))
+  mu <- rep_len(mu, length(out))
+  sigma <- rep_len(sigma, length(out))
+  under <- sigma < 1
+  # largest integer y with mu + (sigma - 1) * y > 0
+  out[under] <- ceiling(mu[under] / (1 - sigma[under])) - 1
+  out
+}
+
+# Consul's conditions lambda >= max(-1, -theta / 4), which ensure at least
+# five support points and keep the unrenormalized PMF close to summing to 1.
+gen_poisson1_valid_pars <- function(mu, sigma) {
+  sigma >= 0.5 & mu + 4 * (sigma - 1) > 0
+}
+
+# NaN, with a single warning, where Consul's conditions are violated.
+gen_poisson1_nan_invalid <- function(out, mu, sigma) {
+  invalid <- which(!gen_poisson1_valid_pars(mu, sigma))
+  if (length(invalid)) {
+    out[invalid] <- NaN
+    warning2(
+      "NaNs produced: some combinations of 'mu' and 'sigma' violate ",
+      "Consul's conditions for the 'gen_poisson1' distribution, ",
+      "that is, sigma >= 0.5 and, if mu < 4, sigma > 1 - mu / 4."
+    )
+  }
+  out
+}
+
+gen_poisson1_check_pars <- function(mu, sigma) {
+  if (isTRUE(any(mu <= 0))) {
+    stop2("mu must be positive.")
+  }
+  if (isTRUE(any(sigma <= 0))) {
+    stop2("sigma must be positive.")
+  }
+  invisible(TRUE)
+}
+
 #' The Dirichlet Distribution
 #'
 #' Density function and random number generation for the dirichlet

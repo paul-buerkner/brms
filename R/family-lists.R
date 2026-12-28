@@ -275,6 +275,29 @@
   )
 }
 
+.family_gen_poisson1 <- function() {
+  list(
+    links = c("log", "identity", "sqrt", "softplus", "squareplus"),
+    dpars = c("mu", "sigma"), type = "int",
+    ybounds = c(0, Inf), closed = c(TRUE, NA),
+    ad = c("weights", "subset", "cens", "trunc", "rate", "index"),
+    include = "fun_gen_poisson1.stan",
+    prior = function(dpar, link = "identity", ...) {
+      if (dpar == "sigma" && link == "identity") {
+        return("student_t(3, 1, 2.5)")
+      }
+      NULL
+    },
+    bounds = function(dpar, ...) {
+      # Consul's condition lambda >= -1
+      if (dpar == "sigma") {
+        return(list(lb = "0.5", ub = ""))
+      }
+      NULL
+    }
+  )
+}
+
 .family_geometric <- function() {
   list(
     links = c("log", "identity", "sqrt", "softplus", "squareplus"),

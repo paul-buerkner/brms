@@ -534,6 +534,15 @@ negbinomial2 <- function(link = "log", link_sigma = "log") {
               link_sigma = link_sigma)
 }
 
+# not yet officially supported
+# @rdname brmsfamily
+# @export
+gen_poisson1 <- function(link = "log", link_sigma = "log") {
+  slink <- substitute(link)
+  .brmsfamily("gen_poisson1", link = link, slink = slink,
+              link_sigma = link_sigma)
+}
+
 #' @rdname brmsfamily
 #' @export
 geometric <- function(link = "log") {

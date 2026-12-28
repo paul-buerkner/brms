@@ -531,6 +531,19 @@ log_lik_com_poisson <- function(i, prep) {
   log_lik_weight(out, i = i, prep = prep)
 }
 
+log_lik_gen_poisson1 <- function(i, prep) {
+  mu <- get_dpar(prep, "mu", i)
+  mu <- multiply_dpar_rate_denom(mu, prep, i = i)
+  args <- list(mu = mu, sigma = get_dpar(prep, "sigma", i))
+  out <- log_lik_censor(
+    dist = "gen_poisson1", args = args, i = i, prep = prep
+  )
+  out <- log_lik_truncate(
+    out, cdf = pgen_poisson1, args = args, i = i, prep = prep
+  )
+  log_lik_weight(out, i = i, prep = prep)
+}
+
 log_lik_exponential <- function(i, prep) {
   args <- list(rate = 1 / get_dpar(prep, "mu", i))
   out <- log_lik_censor(dist = "exp", args = args, i = i, prep = prep)
