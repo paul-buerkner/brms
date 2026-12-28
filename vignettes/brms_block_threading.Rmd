@@ -1,0 +1,114 @@
+---
+title: "Threading custom likelihoods over blocks"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Threading custom likelihoods over blocks}
+  %\VignetteEngine{knitr::rmarkdown}
+  \usepackage[utf8]{inputenc}
+---
+
+Some likelihoods factorize over groups of rows rather than individual rows.
+Use `threading(..., block_var = "series")` to keep each group together.
+Blocks must occupy contiguous rows; grainsize counts blocks. The custom
+likelihood must accept any chunk of complete blocks, including several at once.
+
+Here each block is an independent hidden Markov time series with four states.
+Conditional on state $k$, the response is normal with mean
+$\alpha + \beta x + d_k$ and standard deviation $\sigma$.
+The state offsets and transition probabilities are known; only $\alpha$,
+$\beta$ and $\sigma$ are estimated. There are no random effects.
+[Stan's `hmm_marginal()`](https://mc-stan.org/docs/functions-reference/hidden-markov-models.html)
+integrates out the states using the forward algorithm. Many long series make
+likelihood evaluation substantial even with only three parameters.
+
+The following example is not evaluated during package builds.
+
+```{r block-example, eval=FALSE}
+library(brms)
+set.seed(123)
+
+state_offset <- c(-1.5, -0.5, 0.5, 1.5)
+transition <- matrix(0.02, 4, 4)
+diag(transition) <- 0.94
+initial <- rep(0.25, 4)
+lengths <- sample(500:1000, 256, replace = TRUE)
+dat <- do.call(rbind, lapply(seq_along(lengths), function(i) {
+  n <- lengths[i]
+  state <- integer(n)
+  state[1] <- sample.int(4, 1, prob = initial)
+  for (t in 2:n) {
+    state[t] <- sample.int(4, 1, prob = transition[state[t - 1], ])
+  }
+  x <- rnorm(n)
+  data.frame(series = i, x = x,
+             y = rnorm(n, 0.3 + 0.6 * x + state_offset[state], 0.7))
+}))
+
+stan_code <- '
+real series_hmm_lpdf(vector y, vector mu, real sigma,
+                     data array[] int id, data matrix transition,
+                     data vector initial, data vector state_offset) {
+  int N = num_elements(y);
+  int K = num_elements(initial);
+  int first = 1;
+  real lp = 0;
+  real log_normalizer = -log(sigma) - 0.5 * log(2 * pi());
+  while (first <= N) {
+    int last = first;
+    while (last < N && id[last + 1] == id[first]) {
+      last += 1;
+    }
+    {
+      int T = last - first + 1;
+      vector[T] residual = segment(y, first, T) - segment(mu, first, T);
+      matrix[K, T] log_omega;
+      for (k in 1:K) {
+        log_omega[k] = to_row_vector(
+          log_normalizer - 0.5 * square((residual - state_offset[k]) / sigma));
+      }
+      lp += hmm_marginal(log_omega, transition, initial);
+    }
+    first = last + 1;
+  }
+  return lp;
+}'
+family <- custom_family(
+  "series_hmm", dpars = c("mu", "sigma"),
+  links = c("identity", "log"), lb = c(NA, 0), type = "real",
+  loop = FALSE,
+  vars = c("vint1[slice]", "transition", "initial", "state_offset")
+)
+sv <- stanvar(scode = stan_code, block = "functions") +
+  stanvar(x = transition, name = "transition") +
+  stanvar(x = initial, name = "initial") +
+  stanvar(x = state_offset, name = "state_offset")
+form <- bf(y | vint(series) ~ x)
+priors <- prior(normal(0, 1), class = Intercept) +
+  prior(normal(0, 1), class = b) +
+  prior(exponential(1), class = sigma)
+
+fit <- brm(
+  form, data = dat, family = family, stanvars = sv, prior = priors,
+  threads = threading(2, block_var = "series", grainsize = 1),
+  backend = "rstan", chains = 2, cores = 1, iter = 1000, seed = 123
+)
+# For the serial model, use the same call with threads = NULL.
+```
+
+`block_var` controls scheduling; `vint(series)` separately supplies the IDs to
+the likelihood. In `vars`, `[slice]` selects the same observation rows as the
+response and predictors; without threading it passes the full array. The
+transition matrix, initial probabilities and state offsets remain shared.
+The likelihood restarts the forward algorithm at each change in ID.
+
+This interface currently requires a single-response custom family with
+`loop = FALSE`; only `vint`/`vreal` response additions are supported. Prepare
+complete data beforehand: missing-row removal, response subsetting and
+automatic row ordering are rejected. If reordering for load balance, move
+whole blocks and preserve their internal time order. Spread large blocks
+throughout the data rather than placing them together.
+
+Speedup depends on hardware, block sizes and grainsize. Compare serial and
+threaded gradient evaluations at identical parameter values before drawing
+conclusions about performance. Custom prediction and block-level log-likelihood
+methods for this family are not supplied here.
