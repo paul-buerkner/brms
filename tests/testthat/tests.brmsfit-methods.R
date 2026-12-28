@@ -585,9 +585,7 @@ test_that("loo_* methods use the same draws for PSIS weights and predictions", {
 
   # 'ndraws' selects the draws with the first call of sample()
   nd <- 15
-  methods <- list(
-    loo_epred, loo_linpred, loo_predict, loo_predictive_interval, loo_R2
-  )
+  methods <- list(loo_epred, loo_linpred, loo_predict, loo_predictive_interval)
   for (method in methods) {
     set.seed(1234)
     out <- SW(method(fit1, ndraws = nd))
@@ -595,6 +593,11 @@ test_that("loo_* methods use the same draws for PSIS weights and predictions", {
     draw_ids <- sample(seq_len(ndraws(fit1)), nd)
     expect_equal(out, SW(method(fit1, draw_ids = draw_ids)))
   }
+  # argument 'seed' of loo_R2() also applies to this selection
+  R2 <- SW(loo_R2(fit1, ndraws = nd, seed = 1234))
+  set.seed(1234)
+  draw_ids <- sample(seq_len(ndraws(fit1)), nd)
+  expect_equal(R2, SW(loo_R2(fit1, draw_ids = draw_ids)))
 
   psis <- SW(loo(fit1, save_psis = TRUE))$psis_object
   expect_equal(SW(loo_epred(fit1, psis_object = psis)), SW(loo_epred(fit1)))
