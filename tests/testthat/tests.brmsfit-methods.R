@@ -788,6 +788,13 @@ test_that("pp_check computes PIT values from the predictive CDF", {
   pp <- SM(SW(pp_check(fit1, type = "loo_pit_ecdf", method = "correlated",
                        pareto_pit = TRUE, cores = 1)))
   expect_ggplot(pp)
+  # bayesplot needs y to warn about binary data
+  newdata <- fit1$data
+  newdata$count <- rep(0:1, length.out = nrow(newdata))
+  expect_warning(
+    SM(pp_check(fit1, type = "loo_pit_overlay", newdata = newdata, cores = 1)),
+    "not recommended for binary data"
+  )
 })
 
 test_that("posterior_epred has reasonable outputs", {

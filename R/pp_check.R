@@ -263,7 +263,11 @@ pp_check.brmsfit <- function(object, type, ndraws = NULL, prefix = c("ppc", "ppd
       pit <- colMeans(ppc_args$yrep)
     }
     ppc_args$pit <- limit_pit(pit)
-    ppc_args[c("y", "yrep", "lw", "psis_object")] <- NULL
+    ppc_args[c("yrep", "lw", "psis_object")] <- NULL
+    if (type != "loo_pit_overlay") {
+      # only 'loo_pit_overlay' uses y, to warn about binary data
+      ppc_args$y <- NULL
+    }
   }
 
   # most ... arguments are meant for the prediction function
@@ -287,7 +291,7 @@ has_pit_output <- function(bterms, resp = NULL) {
   # TODO: the PIT values of continuous families with a point mass are not
   # randomized
   no_pit <- c(
-    pp_output_random_only_families, "custom", "ordbeta",
+    pp_output_random_only_families, "custom",
     "hurdle_gamma", "hurdle_lognormal", "xbeta", "zero_inflated_beta",
     "zero_one_inflated_beta", "zero_inflated_asym_laplace"
   )
