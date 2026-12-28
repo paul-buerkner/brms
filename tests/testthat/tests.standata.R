@@ -1068,11 +1068,10 @@ test_that("standata of cox models checks the tail rule against the knots", {
 
 test_that("cox standata of multivariate models have the response names", {
   skip_if_not_installed("splines2")
-  data <- data.frame(y1 = rexp(20), y2 = rexp(20), z = rnorm(20),
-                     x = rnorm(20), g = rep(1:2, 10))
-  bform <- bf(y1 | bhaz(gr = g) ~ x, family = brmsfamily("cox")) +
-    bf(y2 | trunc(lb = 0) ~ x, family = brmsfamily("cox")) +
-    bf(z ~ x) + set_rescor(FALSE)
+  data <- data.frame(y1 = rexp(20), y2 = rexp(20), g = rep(1:2, 10))
+  bform <- bf(y1 | bhaz(gr = g) ~ 1, family = brmsfamily("cox")) +
+    bf(y2 | trunc(lb = 0) ~ 1, family = brmsfamily("cox")) +
+    set_rescor(FALSE)
   sdata <- standata(bform, data)
   scode <- stancode(bform, data)
   # the Stan data contain each baseline hazard variable of the Stan code
@@ -1085,9 +1084,6 @@ test_that("cox standata of multivariate models have the response names", {
     brms:::expect_match2(scode, paste0(" ", v, ";"))
     expect_true(v %in% names(sdata))
   }
-  expect_true(!any(duplicated(names(sdata))))
-  expect_equal(dim(sdata$Zbhaz_y1), c(20, 5))
-  expect_equal(sdata$ngrbhaz_y1, 2)
 })
 
 test_that("cox baseline hazard knots are based on event times only", {

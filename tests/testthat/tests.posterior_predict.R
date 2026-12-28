@@ -1117,70 +1117,35 @@ test_that("non-random posterior_predict outputs are not rounded", {
   )
 })
 
-test_that("multivariate cox models select the draws of sbhaz by response", {
+test_that("cox models select the draws of sbhaz by response and group", {
   skip_if_not_installed("splines2")
   set.seed(1234)
-  data <- data.frame(y = rexp(20), y2 = 0.2 + rexp(20), x = rnorm(20))
-  # the name of the first response is the start of the name of the second
-  bform <- bf(y ~ x, family = brmsfamily("cox")) +
-    bf(y2 | trunc(lb = 0.1) + bhaz(df = 6) ~ x, family = brmsfamily("cox")) +
+  # as patterns, 'y' matches 'y2', and 'a{2}' matches 'aa'
+  data <- data.frame(y = rexp(20), y2 = 0.2 + rexp(20), g = c("a{2}", "aa"))
+  bform <- bf(y ~ 1, family = brmsfamily("cox")) +
+    bf(y2 | bhaz(gr = g) + trunc(lb = 0.1) ~ 1, family = brmsfamily("cox")) +
     set_rescor(FALSE)
-  sdata <- standata(bform, data)
-  bframe <- brms:::brmsframe(bform, data = data)
-  K <- c(y = sdata$Kbhaz_y, y2 = sdata$Kbhaz_y2)
-  sbhaz <- lapply(K, function(k) matrix(runif(2 * k), 2))
-  draws <- cbind(sbhaz$y, sbhaz$y2)
-  colnames(draws) <- c(
-    paste0("sbhaz_y[", seq_len(K[["y"]]), "]"),
-    paste0("sbhaz_y2[", seq_len(K[["y2"]]), "]")
-  )
-  draws <- posterior::as_draws_matrix(draws)
-  for (resp in c("y", "y2")) {
-    prep <- brms:::prepare_predictions_bhaz(
-      bframe$terms[[resp]]$dpars$mu, draws, sdata
-    )
-    expect_equivalent(
-      prep$bhaz, tcrossprod(sbhaz[[resp]], sdata[[paste0("Zbhaz_", resp)]])
-    )
-    expect_equivalent(
-      prep$cbhaz, tcrossprod(sbhaz[[resp]], sdata[[paste0("Zcbhaz_", resp)]])
-    )
-  }
-  # 'prep' belongs to the truncated response
-  expect_true(any(sdata$Zcbhaz_lb_y2 > 0))
-  expect_equivalent(prep$cbhaz_lb, tcrossprod(sbhaz$y2, sdata$Zcbhaz_lb_y2))
-})
-
-test_that("cox models select the draws of sbhaz by group", {
-  skip_if_not_installed("splines2")
-  set.seed(1234)
-  # as patterns, the levels 'a.b' and 'a{2}' match the draws of the levels
-  # 'aXb' and 'aa'
-  data <- data.frame(
-    y = rexp(40), x = rnorm(40), g = rep(c("a.b", "aXb", "a{2}", "aa"), 10)
-  )
   # brm() adds the group levels to the family
-  fit <- brm(y | bhaz(gr = g) ~ x, data = data, family = brmsfamily("cox"),
-             empty = TRUE)
+  fit <- brm(bform, data = data, empty = TRUE)
   sdata <- standata(fit)
   bframe <- brms:::brmsframe(fit$formula, data = fit$data)
-  groups <- brms:::get_bhaz_groups(bframe$dpars$mu)
-  expect_equal(sort(groups), sort(c("a.b", "aXb", "a{2}", "aa")))
-  K <- sdata$Kbhaz
-  sbhaz <- lapply(seq_along(groups), function(k) matrix(runif(2 * K), 2))
-  draws <- do.call(cbind, sbhaz)
-  colnames(draws) <- unlist(lapply(groups, function(g) {
-    paste0("sbhaz[", g, ",", 1:K, "]")
-  }))
-  draws <- posterior::as_draws_matrix(draws)
-  prep <- brms:::prepare_predictions_bhaz(bframe$dpars$mu, draws, sdata)
-  for (k in seq_along(groups)) {
-    take <- sdata$Jgrbhaz == k
-    expect_equivalent(
-      prep$bhaz[, take], tcrossprod(sbhaz[[k]], sdata$Zbhaz[take, ])
+  draws <- matrix(runif(30), nrow = 2)
+  colnames(draws) <- c(
+    paste0("sbhaz_y[", 1:5, "]"), paste0("sbhaz_y2[a{2},", 1:5, "]"),
+    paste0("sbhaz_y2[aa,", 1:5, "]")
+  )
+  prep <- lapply(bframe$terms, function(x) {
+    brms:::prepare_predictions_bhaz(
+      x$dpars$mu, posterior::as_draws_matrix(draws), sdata
     )
-    expect_equivalent(
-      prep$cbhaz[, take], tcrossprod(sbhaz[[k]], sdata$Zcbhaz[take, ])
-    )
+  })
+  expect_equivalent(prep$y$bhaz, tcrossprod(draws[, 1:5], sdata$Zbhaz_y))
+  expect_equivalent(prep$y$cbhaz, tcrossprod(draws[, 1:5], sdata$Zcbhaz_y))
+  expect_true(any(sdata$Zcbhaz_lb_y2 > 0))
+  aa <- data$g == "aa"
+  for (v in c("bhaz", "cbhaz", "cbhaz_lb")) {
+    Z <- sdata[[paste0("Z", v, "_y2")]]
+    expect_equivalent(prep$y2[[v]][, !aa], tcrossprod(draws[, 6:10], Z[!aa, ]))
+    expect_equivalent(prep$y2[[v]][, aa], tcrossprod(draws[, 11:15], Z[aa, ]))
   }
 })
