@@ -81,6 +81,12 @@ For a detailed explanation of each of the ppc functions,
 see the \code{\link[bayesplot:PPC-overview]{PPC}}
 documentation of the \pkg{\link[bayesplot:bayesplot-package]{bayesplot}}
 package.
+
+For the PIT types (for example \code{"loo_pit_ecdf"} and \code{"pit_ecdf"}),
+\code{pp_check} computes the PIT values from the predictive CDF for most
+models (see argument \code{output} of \code{\link{posterior_predict.brmsfit}}).
+For the other models, \pkg{bayesplot} estimates them from random predictive
+draws.
 }
 \examples{
 \dontrun{
@@ -93,7 +99,7 @@ pp_check(fit, type = "error_hist", ndraws = 11)
 pp_check(fit, type = "scatter_avg", ndraws = 100)
 pp_check(fit, type = "stat_2d")
 pp_check(fit, type = "rootogram")
-pp_check(fit, type = "loo_pit")
+pp_check(fit, type = "loo_pit_ecdf")
 
 ## get an overview of all valid types
 pp_check(fit, type = "xyz")

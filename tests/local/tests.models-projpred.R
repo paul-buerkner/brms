@@ -93,12 +93,13 @@ sim_latent_data <- function(N = 100) {
 # compare the response-scale functions of brms for the latent projection with
 # the brms results, and run varsel(), project(), and proj_predict()
 # @param cens censoring indicators of the observations or NULL
-# @param trials numbers of trials of the observations or NULL
+# @param data_oscale data frame with the numbers of trials or the standard
+#   errors of the observations or NULL
 # @return a list with the reference model 'ref' and the draws 'ppd' of
 #   proj_predict()
-check_latent_oscale <- function(fit, cens = NULL, trials = NULL, info = NULL) {
+check_latent_oscale <- function(fit, cens = NULL, data_oscale = NULL,
+                                info = NULL) {
   ref <- projpred::get_refmodel(fit, latent = TRUE)
-  data_oscale <- if (!is.null(trials)) data.frame(trials)
   # the functions of brms do not keep the fit through an argument that was
   # not evaluated
   env <- environment(ref$family$latent_ilink)
@@ -238,7 +239,7 @@ test_that("projpred latent projection supports families with trials",
     cens <- list(binomial_cens = dat$c_bin)
     for (fam in names(fits)) {
       out <- check_latent_oscale(fits[[fam]], cens = cens[[fam]],
-                                 trials = dat$n, info = fam)
+                                 data_oscale = data.frame(dat$n), info = fam)
       expect_true(all(out$ppd == round(out$ppd)), info = fam)
       expect_true(all(t(out$ppd) <= dat$n), info = fam)
       if (fam == "binomial_trunc") {
@@ -469,7 +470,7 @@ test_that("projpred stops for 'se' with 'sigma = FALSE' and missing responses",
 
     fit_se0 <- brm(y | se(se_y) ~ x1, dat, empty = TRUE)
     expect_error(projpred::get_refmodel(fit_se0),
-                 "'se' with 'sigma = FALSE'", fixed = TRUE)
+                 "Use 'latent = TRUE'", fixed = TRUE)
     fit_mi <- brm(y_mis | mi() ~ x1, dat, empty = TRUE)
     expect_error(projpred::get_refmodel(fit_mi), "missing response values",
                  fixed = TRUE)
@@ -499,6 +500,47 @@ test_that("projpred latent projection supports Gaussian 'cens' and 'trunc'",
     # the latent projection supports them
     out <- check_latent_oscale(fit, cens = dat$c_y)
     expect_equal(out$ref$dis, as.data.frame(fit, variable = "sigma")$sigma)
+}))
+
+test_that("projpred latent projection supports Gaussian 'se'",
+  suppressWarnings({
+    set.seed(1234)
+    N <- 100
+    dat <- data.frame(x1 = rnorm(N), x2 = rnorm(N), x3 = rnorm(N))
+    dat$se_y <- runif(N, 0.2, 1)
+    eta <- 10 + 0.5 * dat$x1 - 0.3 * dat$x2
+    dat$y0 <- rnorm(N, eta, dat$se_y)
+    # normal distribution truncated at 9 and censored at 12
+    sd_y <- sqrt(0.5^2 + dat$se_y^2)
+    y <- qnorm(runif(N, pnorm(9, eta, sd_y), 1), eta, sd_y)
+    dat$c_y <- ifelse(y > 12, "right", "none")
+    dat$y <- pmin(y, 12)
+
+    fit <- brm(y | se(se_y, sigma = TRUE) + cens(c_y) + trunc(lb = 9) ~
+                 x1 + x2 + x3, data = dat, refresh = 0)
+    expect_warning(projpred::get_refmodel(fit),
+                   "Use 'latent = TRUE'", fixed = TRUE)
+    out <- check_latent_oscale(fit, cens = dat$c_y,
+                               data_oscale = data.frame(dat$se_y))
+    expect_equal(out$ref$dis, as.data.frame(fit, variable = "sigma")$sigma)
+    # 'sigma' is fixed at 0
+    fit0 <- brm(y0 | se(se_y) ~ x1 + x2 + x3, data = dat, refresh = 0)
+    out <- check_latent_oscale(fit0, data_oscale = data.frame(dat$se_y))
+    expect_equal(out$ref$dis, rep(0, ndraws(fit0)))
+
+    # LOO uses the standard errors of the left-out observations
+    cvvs <- projpred::cv_varsel(out$ref, nterms_max = 1, verbose = FALSE,
+                                validate_search = FALSE)
+    expect_equal(unname(summary(cvvs, stats = "elpd")$perf_ref["elpd"]),
+                 loo(fit0)$estimates["elpd_loo", "Estimate"],
+                 tolerance = 0.01)
+    # the predictive draws use the standard errors of new observations
+    dat_new <- dat[1:2, ]
+    dat_new$se_y <- c(0.1, 3)
+    prj <- projpred::project(out$ref, predictor_terms = "x1", nclusters = 5)
+    ppd <- projpred::proj_predict(prj, newdata = dat_new,
+                                  nresample_clusters = 1000)
+    expect_gt(var(ppd[, 2]), var(ppd[, 1]) + 5)
 }))
 
 test_that("projpred methods can be run with monotonic terms",
