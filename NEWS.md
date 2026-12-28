@@ -28,6 +28,8 @@ Argument `p` of `predict` no longer partially matches `probs`.
 Thanks to Aki Vehtari. (#2002)
 * Fix `cox` models with truncation or interval censoring. 
 Thanks to Aki Vehtari. (#2006)
+* Fix `posterior_epred` of truncated `poisson`, `negbinomial`,
+`negbinomial2`, `geometric`, and `binomial` models. Thanks to Aki Vehtari. (#2013)
 
 # brms 2.24.1
 
