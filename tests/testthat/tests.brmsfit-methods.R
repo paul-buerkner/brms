@@ -828,8 +828,10 @@ test_that("pp_check passes binary events to the calibration types", {
     pp <- SM(do_call(pp_check, c(args, type = "calibration")))
     set.seed(1)
     yrep <- posterior_predict(args[[1]])
-    ref <- bayesplot::ppc_calibration(1L * (get_y(args[[1]]) <= args$q),
-                                      yrep = 1L * (yrep <= args$q))
+    ref <- bayesplot::ppc_calibration(
+      1L * (get_y(args[[1]]) <= args$q), yrep = 1L * (yrep <= args$q),
+      interval = args$interval %||% "consistency"
+    )
     expect_equal(pp$data, ref$data)
   }
 

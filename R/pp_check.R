@@ -56,7 +56,7 @@
 #' CDF in \pkg{brms}, for example \code{mixture} models, and for types that do
 #' not support probabilities in \pkg{bayesplot}.
 #'
-#' With predicted probabilities, the default band is
+#' The default band of the calibration types is
 #' \code{interval = "consistency"}. It shows where the calibration curve of a
 #' correct model would lie. For \code{interval = "confidence"}, \code{pp_check}
 #' uses random events by default, because this band can have a width of zero
@@ -322,10 +322,10 @@ pp_check.brmsfit <- function(object, type, ndraws = NULL, prefix = c("ppc", "ppd
     # matched draws, but the probabilities come from the original draws
     ppc_args$prep <- ppc_args$yrep
     ppc_args$yrep <- NULL
-    if ("interval" %in% names(formals(ppc_fun)) &&
-        is.null(dots[["interval"]])) {
-      ppc_args$interval <- "consistency"
-    }
+  }
+  if ("interval" %in% names(formals(ppc_fun)) && is.null(dots$interval)) {
+    # default band of the calibration types
+    ppc_args$interval <- "consistency"
   }
 
   # most ... arguments are meant for the prediction function

@@ -100,7 +100,7 @@ predicted probabilities. This is the default for models without a predictive
 CDF in \pkg{brms}, for example \code{mixture} models, and for types that do
 not support probabilities in \pkg{bayesplot}.
 
-With predicted probabilities, the default band is
+The default band of the calibration types is
 \code{interval = "consistency"}. It shows where the calibration curve of a
 correct model would lie. For \code{interval = "confidence"}, \code{pp_check}
 uses random events by default, because this band can have a width of zero
