@@ -2944,31 +2944,21 @@ test_that("Grouping prior weights are added to the Stan code", {
 })
 
 test_that("smooths with a basis of package scam give an error", {
-  dat <- data.frame(x = runif(50, 0, 10), z = runif(50),
+  dat <- data.frame(y = rnorm(50), x = runif(50), z = runif(50),
                     g = factor(rep(c("a", "b"), 25)))
-  dat$y <- dat$x + rnorm(50)
-  expect_error(
-    stancode(y ~ s(x, bs = "mpi"), data = dat),
-    "Smooth term 's\\(x\\)' uses basis 'mpi' of package 'scam'"
+  # the basis can also be in a tensor product margin or in a factor smooth
+  smooths <- c(
+    "s(x, bs = 'mpd')", "s(x, bs = 'mpi', by = g)",
+    "t2(x, z, bs = c('cr', 'mpi'))", "s(x, g, bs = 'fs', xt = 'mpi')",
+    "s(x, g, bs = 'fs', xt = list(bs = 'mpi'))"
   )
-  expect_error(
-    standata(y ~ s(x, bs = "mpd"), data = dat),
-    "does not support the shape constraints"
-  )
-  expect_error(
-    stancode(y ~ s(x, bs = "mpi", by = g), data = dat),
-    "uses basis 'mpi' of package 'scam'"
-  )
-  # a margin of a tensor product smooth
-  expect_error(
-    stancode(y ~ t2(x, z, bs = c("mpi", "cr")), data = dat),
-    "uses basis 'mpi' of package 'scam'"
-  )
-  # the inner basis of a factor smooth
-  expect_error(
-    stancode(y ~ s(x, g, bs = "fs", xt = list(bs = "mpi")), data = dat),
-    "uses basis 'mpi' of package 'scam'"
-  )
+  for (smooth in smooths) {
+    bform <- as.formula(paste("y ~", smooth))
+    msg <- paste0("Smooth term '(s|t2)\\(x.*' uses basis 'mp[id]' of package ",
+                  "'scam'.*does not support the shape constraints")
+    expect_error(stancode(bform, data = dat), msg)
+    expect_error(standata(bform, data = dat), msg)
+  }
   # bases of package 'mgcv' still work
   expect_match2(stancode(y ~ s(x), data = dat), "Zs_1_1")
 })
