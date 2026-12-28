@@ -26,6 +26,8 @@ truncation. Thanks to Aki Vehtari. (#2001)
 `hurdle_cumulative` models, whose category probabilities were wrong before.
 Argument `p` of `predict` no longer partially matches `probs`.
 Thanks to Aki Vehtari. (#2002)
+* Fix multivariate models with `cox` responses, which could not be fitted.
+Thanks to Aki Vehtari. (#2007)
 * Fix `cox` models with truncation or interval censoring. 
 Thanks to Aki Vehtari. (#2006)
 * Fix `posterior_epred` of truncated `poisson`, `negbinomial`,
