@@ -8,6 +8,8 @@ Thanks to Aki Vehtari. (#1980, #1981)
 survival models. Thanks to Aki Vehtari. (#2003)
 * Compute the PIT values of `pp_check` from the predictive CDF instead of random
 predictive draws for most families. Thanks to Aki Vehtari. (#2020)
+* Use predicted probabilities in the calibration plots of `pp_check`, and support
+families other than `bernoulli` via argument `q`. Thanks to Aki Vehtari. (#2021)
 
 ### Bug Fixes
 
