@@ -905,7 +905,7 @@ test_that("posterior_predict uses one value of q per observation", {
     )
   }
 
-  # models with more than one response accept only a single value
+  # with more than one response, only a single value is accepted
   q <- rep(2, nobs(fit6))
   expect_equivalent(
     posterior_predict(fit6, output = "probability", q = 2)[, , "count"],
