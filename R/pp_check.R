@@ -52,8 +52,15 @@
 #' gives the event \eqn{y = q}. This is the only event for \code{categorical}
 #' models, where \code{q} is the number of a category. With
 #' \code{output = "random"}, \code{pp_check} uses random events instead of the
-#' predicted probabilities. This is the default for custom families and for
-#' types that do not support probabilities in \pkg{bayesplot}.
+#' predicted probabilities. This is the default for models without a predictive
+#' CDF in \pkg{brms}, for example \code{mixture} models, and for types that do
+#' not support probabilities in \pkg{bayesplot}.
+#'
+#' With predicted probabilities, the default band is
+#' \code{interval = "consistency"}. It shows where the calibration curve of a
+#' correct model would lie. For \code{interval = "confidence"}, \code{pp_check}
+#' uses random events by default, because this band can have a width of zero
+#' with predicted probabilities.
 #'
 #' @examples
 #' \dontrun{
@@ -135,10 +142,13 @@ pp_check.brmsfit <- function(object, type, ndraws = NULL, prefix = c("ppc", "ppd
   }
   # the calibration types compare binary events with their probabilities
   calib <- NULL
+  bterms <- brmsterms(object$formula)
   if (prefix == "ppc" && grepl("calibration", type) &&
       !"prep" %in% names(dots)) {
-    calib <- calibration_args(family, dots, ppc_fun)
-    dots[c("output", "q", "lower.tail", "log.p")] <- NULL
+    calib <- calibration_args(
+      family, dots, ppc_fun, has_cdf = has_cdf_output(bterms, resp = resp)
+    )
+    dots[c("output", "q", "lower.tail", "log.p", "log")] <- NULL
   }
   if (type == "error_binned") {
     if (is_polytomous(family)) {
@@ -196,7 +206,6 @@ pp_check.brmsfit <- function(object, type, ndraws = NULL, prefix = c("ppc", "ppd
   if (isTRUE(calib$output %in% c("probability", "density"))) {
     c(pred_args) <- calib[c("output", "q", "lower.tail")]
   }
-  bterms <- brmsterms(object$formula)
   # PIT values from the predictive CDF replace the PIT values that
   # bayesplot computes from the predictive draws
   pit_args <- c("pit", "pareto_pit", "output", "q", "lower.tail", "log.p")
@@ -313,6 +322,10 @@ pp_check.brmsfit <- function(object, type, ndraws = NULL, prefix = c("ppc", "ppd
     # matched draws, but the probabilities come from the original draws
     ppc_args$prep <- ppc_args$yrep
     ppc_args$yrep <- NULL
+    if ("interval" %in% names(formals(ppc_fun)) &&
+        is.null(dots[["interval"]])) {
+      ppc_args$interval <- "consistency"
+    }
   }
 
   # most ... arguments are meant for the prediction function
@@ -327,20 +340,27 @@ pp_check.brmsfit <- function(object, type, ndraws = NULL, prefix = c("ppc", "ppd
 # @param resp optional name of the response
 # @return TRUE or FALSE
 has_pit_output <- function(bterms, resp = NULL) {
+  # TODO: the PIT values of continuous families with a point mass are not
+  # randomized
+  no_pit <- c(
+    "hurdle_gamma", "hurdle_lognormal", "xbeta", "zero_inflated_beta",
+    "zero_one_inflated_beta", "zero_inflated_asym_laplace"
+  )
+  has_cdf_output(bterms, resp = resp, exclude = no_pit)
+}
+
+# can 'pp_check' use the predictive CDF of 'posterior_predict'?
+# @param exclude names of further families without this output
+# @return TRUE or FALSE
+has_cdf_output <- function(bterms, resp = NULL, exclude = NULL) {
   if (is.mvbrmsterms(bterms)) {
     if (bterms$rescor) {
       return(FALSE)
     }
     bterms <- bterms$terms[[resp]]
   }
-  # TODO: the PIT values of continuous families with a point mass are not
-  # randomized
-  no_pit <- c(
-    pp_output_random_only_families, "custom",
-    "hurdle_gamma", "hurdle_lognormal", "xbeta", "zero_inflated_beta",
-    "zero_one_inflated_beta", "zero_inflated_asym_laplace"
-  )
-  !prepare_family(bterms)$fun %in% no_pit
+  exclude <- c(pp_output_random_only_families, "custom", exclude)
+  !prepare_family(bterms)$fun %in% exclude
 }
 
 # limit PIT values to the open interval (0, 1), which rounding can leave
@@ -353,9 +373,10 @@ limit_pit <- function(pit) {
 # @param family family of the response
 # @param dots list of the '...' arguments of 'pp_check'
 # @param ppc_fun the bayesplot function
+# @param has_cdf does the model support the outputs of the predictive CDF?
 # @return a list with the elements 'q', 'lower.tail', 'event' ("le", "gt" or
 #   "eq") and 'output' ("epred", "probability", "density" or "random")
-calibration_args <- function(family, dots, ppc_fun) {
+calibration_args <- function(family, dots, ppc_fun, has_cdf) {
   # '[[' avoids partial matching, for example of 'q' with 'qdots_quantiles'
   q <- dots[["q"]]
   if (!is.null(q)) {
@@ -363,22 +384,27 @@ calibration_args <- function(family, dots, ppc_fun) {
   }
   lower.tail <- as_one_logical(dots[["lower.tail"]] %||% TRUE)
   output <- dots[["output"]]
+  interval <- dots[["interval"]]
   # does the type support predicted probabilities or random events?
   has_prep <- "prep" %in% names(formals(ppc_fun))
   has_yrep <- "yrep" %in% names(formals(ppc_fun))
   if (!is.null(output)) {
     output <- match.arg(output, c("probability", "density", "random"))
-  } else if (has_prep && !is.null(q) && !is.customfamily(family)) {
+  } else if (!has_prep || (has_yrep && identical(interval, "confidence"))) {
+    # the confidence band can have a width of zero with probabilities
+    output <- "random"
+  } else if (!is.null(q) && has_cdf) {
     output <- "probability"
-  } else if (has_prep && is.null(q) && family$family == "bernoulli") {
+  } else if (is.null(q) && family$family == "bernoulli") {
     output <- "epred"
   } else {
     output <- "random"
   }
 
   if (output == "random" && !has_yrep) {
-    stop2("This type needs predicted probabilities. Set argument 'q' and ",
-          "output = 'probability' or 'density'.")
+    stop2("This type needs predicted probabilities. ",
+          str_if(has_cdf, "Set 'q' and output = 'probability' or 'density'.",
+                 "They are not available for this model."))
   }
   if (output != "random" && !has_prep) {
     stop2("This type supports only output = 'random' in this version of ",

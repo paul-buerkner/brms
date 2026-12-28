@@ -307,9 +307,14 @@ test_that("pp_check passes predicted probabilities to calibration plots",
   dat$y <- rbinom(100, 1, plogis(dat$x))
   fit <- brm(y ~ x + g, data = dat, family = bernoulli(), refresh = 0)
 
+  set.seed(1)
   pp <- SM(pp_check(fit, type = "calibration", ndraws = NULL))
-  pp_ref <- bayesplot::ppc_calibration(dat$y, prep = posterior_epred(fit))
+  set.seed(1)
+  pp_ref <- bayesplot::ppc_calibration(
+    dat$y, prep = posterior_epred(fit), interval = "consistency"
+  )
   expect_equal(pp$data, pp_ref$data)
+  expect_true(mean(pp$data$ub - pp$data$lb) > 0.1)
   expect_ggplot(SM(pp_check(fit, type = "calibration_overlay", ndraws = 10)))
   expect_ggplot(SM(pp_check(fit, type = "calibration_overlay_grouped",
                             group = "g", ndraws = 10)))
@@ -319,7 +324,7 @@ test_that("pp_check passes predicted probabilities to calibration plots",
     pp <- SM(pp_check(fit, type = "loo_calibration"))
     set.seed(1)
     pp_ref <- bayesplot::ppc_loo_calibration(
-      dat$y, prep = posterior_epred(fit), lw = lw
+      dat$y, prep = posterior_epred(fit), lw = lw, interval = "consistency"
     )
     expect_equal(pp$data, pp_ref$data)
   } else {

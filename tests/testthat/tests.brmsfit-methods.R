@@ -803,37 +803,38 @@ test_that("pp_check passes binary events to the calibration types", {
   skip_if_not(exists("ppc_calibration", asNamespace("bayesplot")))
   skip_if_not("prep" %in% names(formals(bayesplot::ppc_calibration)))
   y4 <- get_y(fit4)
-  check_calibration <- function(pp_args, y, ...) {
+  cases <- list(
+    list(args = list(q = 2, output = "probability"), y = y4 <= 2),
+    list(args = list(q = 2, output = "probability", lower.tail = FALSE),
+         y = y4 > 2),
+    list(args = list(q = 2, output = "density"), y = y4 == 2)
+  )
+  for (case in cases) {
     set.seed(1)
-    pp <- SM(do_call(pp_check, c(list(fit4, "calibration", ndraws = NULL),
-                                 pp_args)))
+    pp <- SM(do_call(pp_check, c(list(fit4, "calibration"), case$args)))
     set.seed(1)
-    ref <- bayesplot::ppc_calibration(y, ...)
+    ref <- bayesplot::ppc_calibration(
+      1L * case$y, prep = do_call(posterior_predict, c(list(fit4), case$args)),
+      interval = "consistency"
+    )
     expect_equal(pp$data, ref$data)
   }
-  p_lower <- posterior_predict(fit4, output = "probability", q = 2)
-  check_calibration(list(q = 2), as.integer(y4 <= 2), prep = p_lower)
-  p_upper <- posterior_predict(
-    fit4, output = "probability", q = 2, lower.tail = FALSE
-  )
-  check_calibration(list(q = 2, lower.tail = FALSE), as.integer(y4 > 2),
-                    prep = p_upper)
-  p_equal <- posterior_predict(fit4, output = "density", q = 2)
-  check_calibration(list(q = 2, output = "density"), as.integer(y4 == 2),
-                    prep = p_equal)
-  set.seed(1)
-  pp <- SM(pp_check(fit4, "calibration", ndraws = NULL, q = 2,
-                    lower.tail = FALSE, output = "random"))
-  set.seed(1)
-  yrep <- posterior_predict(fit4)
-  ref <- bayesplot::ppc_calibration(as.integer(y4 > 2),
-                                    yrep = 1L * (yrep > 2))
-  expect_equal(pp$data, ref$data)
+  # the confidence band uses random events by default
+  for (args in list(list(output = "random"), list(interval = "confidence"))) {
+    set.seed(1)
+    pp <- SM(do_call(pp_check, c(list(fit4, "calibration", q = 2), args)))
+    set.seed(1)
+    yrep <- posterior_predict(fit4)
+    ref <- bayesplot::ppc_calibration(1L * (y4 <= 2), yrep = 1L * (yrep <= 2))
+    expect_equal(pp$data, ref$data)
+  }
 
   expect_ggplot(SM(pp_check(fit4, "calibration_overlay", q = 2)))
   expect_ggplot(SM(pp_check(fit4, "calibration", q = 2,
                             newdata = fit4$data[1:20, ])))
   expect_ggplot(SM(pp_check(fit2, "calibration", q = 1)))
+  expect_ggplot(SM(pp_check(fit4, "calibration", q = 2, output = "density",
+                            log = TRUE)))
   expect_error(SM(pp_check(fit4, "calibration_overlay", q = 2,
                            output = "random")),
                "needs predicted probabilities")
@@ -844,8 +845,10 @@ test_that("pp_check passes binary events to the calibration types", {
                "requires a discrete family")
   expect_error(SM(pp_check(fit4, "calibration", q = 1.5, output = "density")),
                "needs a whole number")
-  expect_error(SM(pp_check(fit5, "calibration", q = 0)),
-               "not yet implemented for family 'mixture'")
+  # mixture models have only random events
+  expect_ggplot(SM(pp_check(fit5, "calibration", q = 0)))
+  expect_error(SM(pp_check(fit5, "calibration_overlay", q = 0)),
+               "not available for this model")
 })
 
 test_that("posterior_epred has reasonable outputs", {

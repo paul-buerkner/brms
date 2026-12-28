@@ -96,8 +96,15 @@ defines the event \eqn{y \le q}, or \eqn{y > q} with
 gives the event \eqn{y = q}. This is the only event for \code{categorical}
 models, where \code{q} is the number of a category. With
 \code{output = "random"}, \code{pp_check} uses random events instead of the
-predicted probabilities. This is the default for custom families and for
-types that do not support probabilities in \pkg{bayesplot}.
+predicted probabilities. This is the default for models without a predictive
+CDF in \pkg{brms}, for example \code{mixture} models, and for types that do
+not support probabilities in \pkg{bayesplot}.
+
+With predicted probabilities, the default band is
+\code{interval = "consistency"}. It shows where the calibration curve of a
+correct model would lie. For \code{interval = "confidence"}, \code{pp_check}
+uses random events by default, because this band can have a width of zero
+with predicted probabilities.
 }
 \examples{
 \dontrun{
