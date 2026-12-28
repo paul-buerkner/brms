@@ -804,28 +804,32 @@ test_that("pp_check passes binary events to the calibration types", {
   skip_if_not("prep" %in% names(formals(bayesplot::ppc_calibration)))
   y4 <- get_y(fit4)
   cases <- list(
-    list(args = list(q = 2, output = "probability"), y = y4 <= 2),
-    list(args = list(q = 2, output = "probability", lower.tail = FALSE),
-         y = y4 > 2),
+    list(args = list(q = 2), y = y4 <= 2),
+    list(args = list(q = 2, lower.tail = FALSE), y = y4 > 2),
     list(args = list(q = 2, output = "density"), y = y4 == 2)
   )
   for (case in cases) {
     set.seed(1)
     pp <- SM(do_call(pp_check, c(list(fit4, "calibration"), case$args)))
+    args <- modifyList(list(output = "probability"), case$args)
+    prep <- do_call(posterior_predict, c(list(fit4), args))
     set.seed(1)
-    ref <- bayesplot::ppc_calibration(
-      1L * case$y, prep = do_call(posterior_predict, c(list(fit4), case$args)),
-      interval = "consistency"
-    )
+    ref <- bayesplot::ppc_calibration(1L * case$y, prep = prep,
+                                      interval = "consistency")
     expect_equal(pp$data, ref$data)
   }
-  # the confidence band uses random events by default
-  for (args in list(list(output = "random"), list(interval = "confidence"))) {
+  # random events for the confidence band and for mixture models
+  cases <- list(
+    list(fit4, q = 2, output = "random"),
+    list(fit4, q = 2, interval = "confidence"), list(fit5, q = 20)
+  )
+  for (args in cases) {
     set.seed(1)
-    pp <- SM(do_call(pp_check, c(list(fit4, "calibration", q = 2), args)))
+    pp <- SM(do_call(pp_check, c(args, type = "calibration")))
     set.seed(1)
-    yrep <- posterior_predict(fit4)
-    ref <- bayesplot::ppc_calibration(1L * (y4 <= 2), yrep = 1L * (yrep <= 2))
+    yrep <- posterior_predict(args[[1]])
+    ref <- bayesplot::ppc_calibration(1L * (get_y(args[[1]]) <= args$q),
+                                      yrep = 1L * (yrep <= args$q))
     expect_equal(pp$data, ref$data)
   }
 
@@ -845,9 +849,7 @@ test_that("pp_check passes binary events to the calibration types", {
                "requires a discrete family")
   expect_error(SM(pp_check(fit4, "calibration", q = 1.5, output = "density")),
                "needs a whole number")
-  # mixture models have only random events
-  expect_ggplot(SM(pp_check(fit5, "calibration", q = 0)))
-  expect_error(SM(pp_check(fit5, "calibration_overlay", q = 0)),
+  expect_error(SM(pp_check(fit5, "calibration_overlay", q = 20)),
                "not available for this model")
 })
 

@@ -140,9 +140,9 @@ pp_check.brmsfit <- function(object, type, ndraws = NULL, prefix = c("ppc", "ppd
       stop2("Variable '", x, "' could not be found in the data.")
     }
   }
+  bterms <- brmsterms(object$formula)
   # the calibration types compare binary events with their probabilities
   calib <- NULL
-  bterms <- brmsterms(object$formula)
   if (prefix == "ppc" && grepl("calibration", type) &&
       !"prep" %in% names(dots)) {
     calib <- calibration_args(
