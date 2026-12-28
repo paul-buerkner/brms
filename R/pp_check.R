@@ -129,6 +129,7 @@ pp_check.brmsfit <- function(object, type, ndraws = NULL, prefix = c("ppc", "ppd
   uses_loo <- any(c("lw", "psis_object") %in% names(formals(ppc_fun)))
   if (!ndraws_given) {
     aps_types <- c(
+      "calibration", "calibration_grouped",
       "error_scatter_avg", "error_scatter_avg_vs_x",
       "intervals", "intervals_grouped",
       "loo_intervals", "loo_pit", "loo_pit_overlay",

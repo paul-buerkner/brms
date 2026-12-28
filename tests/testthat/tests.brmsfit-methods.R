@@ -704,6 +704,13 @@ test_that("pp_check has reasonable outputs", {
       "Using all posterior draws"
     )
   }
+  if (exists("ppc_calibration", asNamespace("bayesplot"))) {
+    # the calibration intervals use all draws by default
+    expect_message(
+      expect_error(pp_check(fit1, type = "calibration"), "must be 0 or 1"),
+      "Using all posterior draws"
+    )
+  }
 
   # ppd plots work
   expect_ggplot(pp_check(fit1, prefix = "ppd"))
