@@ -160,7 +160,7 @@ scam_bases <- function() {
   c("cpop", "cv", "cvBy", "cx", "cxBy", "dpo", "ipo", "lipl", "lmpi",
     "mdcv", "mdcvBy", "mdcx", "mdcxBy", "micv", "micvBy", "micx", "micxBy",
     "mifo", "miso", "mpd", "mpdBy", "mpi", "mpiBy", "po", "tecvcv",
-    "tecxcv", "tecxcx", "tedecv", "tedecx", "tedmd", "tedmi", "temicv",
-    "temicx", "tescv", "tescx", "tesmd1", "tesmd2", "tesmi1", "tesmi2",
-    "tismd", "tismi")
+    "tecxcv", "tecxcx", "tedecv", "tedecx", "tedi", "tedmd", "tedmi",
+    "teid", "temicv", "temicx", "tescv", "tescx", "tesmd1", "tesmd2",
+    "tesmi1", "tesmi2", "tismd", "tismi")
 }
