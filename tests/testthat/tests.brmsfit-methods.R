@@ -561,6 +561,52 @@ test_that("loo_predictive_interval has reasonable outputs", {
   expect_equal(dim(llp), c(nobs(fit3), 2))
 })
 
+test_that("loo_* methods use the same draws for PSIS weights and predictions", {
+  skip_on_cran()
+
+  # weights and predictions computed separately from the same draws
+  ids <- c(3, 7, 11, 20)
+  psis <- SW(loo(fit1, draw_ids = ids, save_psis = TRUE))$psis_object
+  for (fun in c("epred", "linpred", "predict")) {
+    set.seed(1234)
+    out <- SW(get(paste0("loo_", fun))(fit1, draw_ids = ids))
+    set.seed(1234)
+    preds <- get(paste0("posterior_", fun))(fit1, draw_ids = ids)
+    expect_equal(out, SW(brms:::E_loo_value(preds, psis)))
+  }
+  ll <- log_lik(fit1, draw_ids = ids, sort = TRUE)
+  ypred <- posterior_epred(fit1, draw_ids = ids, sort = TRUE)
+  r_eff <- brms:::r_eff_log_lik(ll, fit1)
+  set.seed(1234)
+  R2 <- SW(brms:::.loo_R2(get_y(fit1), ypred, ll, r_eff))
+  expect_equivalent(
+    SW(loo_R2(fit1, draw_ids = ids, seed = 1234, summary = FALSE)), R2
+  )
+
+  # 'ndraws' selects the draws with the first call of sample()
+  nd <- 15
+  methods <- list(loo_epred, loo_linpred, loo_predict, loo_predictive_interval)
+  for (method in methods) {
+    set.seed(1234)
+    out <- SW(method(fit1, ndraws = nd))
+    set.seed(1234)
+    draw_ids <- sample(seq_len(ndraws(fit1)), nd)
+    expect_equal(out, SW(method(fit1, draw_ids = draw_ids)))
+  }
+  # argument 'seed' of loo_R2() also applies to this selection
+  R2 <- SW(loo_R2(fit1, ndraws = nd, seed = 1234))
+  set.seed(1234)
+  draw_ids <- sample(seq_len(ndraws(fit1)), nd)
+  expect_equal(R2, SW(loo_R2(fit1, draw_ids = draw_ids)))
+
+  psis <- SW(loo(fit1, save_psis = TRUE))$psis_object
+  expect_equal(SW(loo_epred(fit1, psis_object = psis)), SW(loo_epred(fit1)))
+  expect_error(
+    loo_epred(fit1, psis_object = psis, ndraws = nd),
+    "must have the same draws and observations"
+  )
+})
+
 test_that("loo_model_weights has reasonable outputs", {
   skip_on_cran()
 

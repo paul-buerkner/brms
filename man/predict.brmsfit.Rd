@@ -92,9 +92,10 @@ function. Only used if \code{summary} is \code{TRUE}.}
 information.}
 
 \item{q}{Optional values at which to evaluate probabilities, PIT
-values, or densities. Only used if \code{output} is
-\code{"probability"}, \code{"pit"}, or \code{"density"}.
-Defaults to the observed responses. See Details.}
+values, or densities: a single value or one value per observation.
+Only used if \code{output} is \code{"probability"}, \code{"pit"},
+or \code{"density"}. Defaults to the observed responses. See
+Details.}
 
 \item{p}{Probabilities at which to evaluate quantiles. Only used
 and required if \code{output = "quantile"}.}

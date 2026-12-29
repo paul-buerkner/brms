@@ -20,9 +20,14 @@ Vehtari. (#1998)
 constraints were ignored before. Thanks to Aki Vehtari. (#2009)
 * Fix missing prior draws of `sample_prior = "yes"` when `normalize = FALSE`.
 Thanks to Aki Vehtari. (#1991)
+* Fix `posterior_predict` with one value of `q` per observation, which gave
+wrong results before. Thanks to Aki Vehtari. (#2033)
 * Fix infinite log probabilities of `posterior_predict` with
 `output = "probability"` for small tail probabilities in models without
 truncation. Thanks to Aki Vehtari. (#2001)
+* Use the same posterior draws for the PSIS weights and the predictions in
+`loo_predict`, `loo_epred`, `loo_linpred`, `loo_predictive_interval`, and
+`loo_R2`. Thanks to Aki Vehtari. (#2032)
 * Pass `q`, `p`, `lower.tail`, `log.p`, and `log` from `predict` to
 `posterior_predict`, and include the hurdle category in the `predict` summary of
 `hurdle_cumulative` models, whose category probabilities were wrong before.
