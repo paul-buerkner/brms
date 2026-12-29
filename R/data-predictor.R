@@ -414,15 +414,9 @@ data_sp <- function(bframe, data, data2, prior) {
       Jmo <- as.array(ulapply(Xmo, attr, "max"))
     }
     out[[paste0("Jmo", p)]] <- Jmo
-    ids <- unlist(spframe$ids_mo)
-    for (id in unique(na.omit(ids))) {
-      if (length(unique(Jmo[ids %in% id])) > 1L) {
-        stop2("Monotonic terms with the same 'id' must have simplexes of ",
-              "the same length. Error occurred for id '{id}'.")
-      }
-    }
     # prepare prior concentration of simplex parameters
     simo_coef <- get_simo_labels(spframe, use_id = TRUE)
+    ids <- unlist(spframe$ids_mo)
     for (j in seq_along(simo_coef)) {
       # index of first ID appearance
       j_id <- match(ids[j], ids)

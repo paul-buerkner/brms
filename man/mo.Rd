@@ -23,9 +23,9 @@ knots: \code{0} (steps, the default), \code{1} (linear) or \code{2}
 (quadratic with a continuous first derivative). See 'Details'.}
 
 \item{knots}{Optional knots for \code{degree} 1 or 2: either a vector of
-at least two numbers (the boundary knots included) or a single integer,
-the number of knots at the quantiles of the unique values of \code{x}.
-See 'Details'.}
+numbers (the boundary knots included), written with \code{c()} or
+\code{seq()}, or the number of knots at quantiles of the unique values of
+\code{x}. See 'Details'.}
 }
 \description{
 Specify a monotonic predictor term in \pkg{brms}. The function does not
@@ -38,34 +38,18 @@ See Bürkner and Charpentier (2020) for the underlying theory. For
 
   \bold{Monotonic splines}
 
-  With \code{degree = 0}, the effect of \code{x} is a step function with
-  one step between each two adjacent levels of \code{x}, and the levels
-  are the knots. With \code{degree} 1 or 2, the effect is a monotonic
-  spline of \code{x}. The parameters have the same meaning for each
-  degree: the coefficient \code{bsp} is the average change of the effect
-  per knot interval, and the simplex \code{simo} gives the share of the
-  total change in each basis function. Each basis function is
-  nondecreasing and has the same total change, so the effect is monotonic
-  for all values of the parameters. With \code{degree = 1}, the basis
-  functions are linear between two adjacent knots, and the effect is
-  linear between the knots. With \code{degree = 2}, the basis functions
-  are integrals of linear B-splines, the quadratic I-splines of Ramsay
-  (1988), and the first derivative of the effect is continuous between
-  the first and the last knot. Meyer (2008) shows that for these bases,
-  every monotonic spline of this degree with these knots has such a
-  representation.
+  With \code{degree = 0}, the effect of \code{x} is a step function with a
+  step at each level. With \code{degree} 1 or 2, it is a monotonic spline
+  (Ramsay, 1988) that is piecewise linear or quadratic between the knots
+  and constant outside of them. The coefficient \code{bsp} is the average
+  change per knot interval, and the simplex \code{simo} gives the share of
+  the total change in each basis function.
 
-  The knots are fixed with the data of the model, and new data use the
-  same knots. For an ordered factor with \code{L} levels, the values are
-  the positions \code{0, ..., L - 1}, and these positions are the default
-  knots. For an integer variable with at most 11 integers from its
-  minimum to its maximum, these integers are the default knots.
-  Otherwise, the default is 11 knots at the quantiles of the unique
-  values of \code{x}. A single integer in \code{knots} gives the number
-  of these quantiles. If \code{x} has at most this number of unique
-  values, these values are the knots. The values of \code{knots} must be
-  numbers, not names of variables. Below the first knot and above the
-  last knot, the effect is constant.
+  The default knots are the levels of an ordered factor, all integers from
+  the minimum to the maximum of an integer variable, or the unique values
+  of another numeric variable. If this gives more than 11 knots for a
+  numeric variable, the knots are 11 quantiles of its unique values. New
+  data use the knots of the original data.
 }
 \examples{
 \dontrun{
@@ -107,9 +91,6 @@ plot(conditional_effects(fit4), points = TRUE)
 Bürkner P. C. & Charpentier E. (2020). Modeling Monotonic Effects of Ordinal
 Predictors in Regression Models. British Journal of Mathematical and
 Statistical Psychology. doi:10.1111/bmsp.12195
-
-Meyer M. C. (2008). Inference Using Shape-Restricted Regression Splines.
-The Annals of Applied Statistics, 2(3), 1013-1033. doi:10.1214/08-AOAS167
 
 Ramsay J. O. (1988). Monotone Regression Splines in Action. Statistical
 Science, 3(4), 425-441. doi:10.1214/ss/1177012761

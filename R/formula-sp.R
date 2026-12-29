@@ -166,9 +166,9 @@ mi <- function(x, idx = NA) {
 #'   knots: \code{0} (steps, the default), \code{1} (linear) or \code{2}
 #'   (quadratic with a continuous first derivative). See 'Details'.
 #' @param knots Optional knots for \code{degree} 1 or 2: either a vector of
-#'   at least two numbers (the boundary knots included) or a single integer,
-#'   the number of knots at the quantiles of the unique values of \code{x}.
-#'   See 'Details'.
+#'   numbers (the boundary knots included), written with \code{c()} or
+#'   \code{seq()}, or the number of knots at quantiles of the unique values of
+#'   \code{x}. See 'Details'.
 #'
 #' @details See Bürkner and Charpentier (2020) for the underlying theory. For
 #'   detailed documentation of the formula syntax used for monotonic terms,
@@ -176,34 +176,18 @@ mi <- function(x, idx = NA) {
 #'
 #'   \bold{Monotonic splines}
 #'
-#'   With \code{degree = 0}, the effect of \code{x} is a step function with
-#'   one step between each two adjacent levels of \code{x}, and the levels
-#'   are the knots. With \code{degree} 1 or 2, the effect is a monotonic
-#'   spline of \code{x}. The parameters have the same meaning for each
-#'   degree: the coefficient \code{bsp} is the average change of the effect
-#'   per knot interval, and the simplex \code{simo} gives the share of the
-#'   total change in each basis function. Each basis function is
-#'   nondecreasing and has the same total change, so the effect is monotonic
-#'   for all values of the parameters. With \code{degree = 1}, the basis
-#'   functions are linear between two adjacent knots, and the effect is
-#'   linear between the knots. With \code{degree = 2}, the basis functions
-#'   are integrals of linear B-splines, the quadratic I-splines of Ramsay
-#'   (1988), and the first derivative of the effect is continuous between
-#'   the first and the last knot. Meyer (2008) shows that for these bases,
-#'   every monotonic spline of this degree with these knots has such a
-#'   representation.
+#'   With \code{degree = 0}, the effect of \code{x} is a step function with a
+#'   step at each level. With \code{degree} 1 or 2, it is a monotonic spline
+#'   (Ramsay, 1988) that is piecewise linear or quadratic between the knots
+#'   and constant outside of them. The coefficient \code{bsp} is the average
+#'   change per knot interval, and the simplex \code{simo} gives the share of
+#'   the total change in each basis function.
 #'
-#'   The knots are fixed with the data of the model, and new data use the
-#'   same knots. For an ordered factor with \code{L} levels, the values are
-#'   the positions \code{0, ..., L - 1}, and these positions are the default
-#'   knots. For an integer variable with at most 11 integers from its
-#'   minimum to its maximum, these integers are the default knots.
-#'   Otherwise, the default is 11 knots at the quantiles of the unique
-#'   values of \code{x}. A single integer in \code{knots} gives the number
-#'   of these quantiles. If \code{x} has at most this number of unique
-#'   values, these values are the knots. The values of \code{knots} must be
-#'   numbers, not names of variables. Below the first knot and above the
-#'   last knot, the effect is constant.
+#'   The default knots are the levels of an ordered factor, all integers from
+#'   the minimum to the maximum of an integer variable, or the unique values
+#'   of another numeric variable. If this gives more than 11 knots for a
+#'   numeric variable, the knots are 11 quantiles of its unique values. New
+#'   data use the knots of the original data.
 #'
 #' @seealso \code{\link{brmsformula}}
 #'
@@ -211,9 +195,6 @@ mi <- function(x, idx = NA) {
 #' Bürkner P. C. & Charpentier E. (2020). Modeling Monotonic Effects of Ordinal
 #' Predictors in Regression Models. British Journal of Mathematical and
 #' Statistical Psychology. doi:10.1111/bmsp.12195
-#'
-#' Meyer M. C. (2008). Inference Using Shape-Restricted Regression Splines.
-#' The Annals of Applied Statistics, 2(3), 1013-1033. doi:10.1214/08-AOAS167
 #'
 #' Ramsay J. O. (1988). Monotone Regression Splines in Action. Statistical
 #' Science, 3(4), 425-441. doi:10.1214/ss/1177012761
@@ -264,24 +245,11 @@ mo <- function(x, id = NA, degree = 0, knots = NULL) {
   }
   degree <- as.integer(degree)
   if (!is.null(knots)) {
-    if (degree == 0L) {
-      stop2("Argument 'knots' of 'mo' requires 'degree' 1 or 2.")
-    }
     knots <- SW(as.numeric(knots))
-    if (!length(knots) || !all(is.finite(knots))) {
-      stop2("Argument 'knots' of 'mo' must contain finite numbers.")
-    }
-    if (length(knots) == 1L) {
-      if (!is_wholenumber(knots) || knots < 2) {
-        stop2("A single value of argument 'knots' of 'mo' must be ",
-              "an integer of at least 2.")
-      }
-    } else {
-      knots <- sort(unique(knots))
-      if (length(knots) < 2L) {
-        stop2("Argument 'knots' of 'mo' must contain at least ",
-              "two different values.")
-      }
+    is_count <- length(knots) == 1L && is_wholenumber(knots) && knots >= 2
+    if (!all(is.finite(knots)) || (length(knots) < 2L && !is_count)) {
+      stop2("Argument 'knots' of 'mo' must be a vector of numbers or ",
+            "a single integer of at least 2.")
     }
   }
   label <- deparse0(match.call())
@@ -686,13 +654,14 @@ get_mo_values <- function(term, data, knots = NULL) {
   term <- get_sp_term(term)
   stopifnot(is.mo_term(term))
   x <- eval2(term$term, data)
-  if (term$degree > 0L) {
-    return(get_mo_basis(x, term, knots = knots))
-  }
+  is_spline <- term$degree > 0L
   if (is.ordered(x)) {
     # counting starts at zero
     max_value <- length(levels(x)) - 1
     x <- as.numeric(x) - 1
+    term$knots <- term$knots %||% seq(0, max_value)
+  } else if (is_spline && is.numeric(x)) {
+    x <- as.vector(x)
   } else if (all(is_wholenumber(x))) {
     min_value <- attr(x, "min")
     if (is.null(min_value)) {
@@ -702,44 +671,34 @@ get_mo_values <- function(term, data, knots = NULL) {
     max_value <- max(x)
   } else {
     stop2(
-      "Monotonic predictors must be integers or ordered ",
-      "factors. Error occurred for variable '", term$term, "'."
+      "Monotonic predictors must be ", str_if(is_spline, "numeric", "integers"),
+      " or ordered factors. Error occurred for variable '", term$term, "'."
     )
   }
-  x <- as.array(x)
-  attr(x, "max") <- max_value
-  x
-}
+  if (!is_spline) {
+    x <- as.array(x)
+    attr(x, "max") <- max_value
+    return(x)
+  }
 
-# basis functions of a monotonic spline
-# @param x values of the monotonic variable
-# @param term a 'mo_term' object with 'degree' 1 or 2
-# @param knots optional knots of the original data
-# @return a matrix with one column per element of the simplex and the
-#   attributes 'max' (the number of columns) and 'knots'
-get_mo_basis <- function(x, term, knots = NULL) {
-  positions <- NULL
-  if (is.ordered(x)) {
-    # counting starts at zero
-    positions <- seq_along(levels(x)) - 1
-    x <- as.numeric(x) - 1
-  } else if (!is.numeric(x)) {
-    stop2(
-      "Monotonic predictors must be numeric or ordered factors. ",
-      "Error occurred for variable '", term$term, "'."
-    )
+  require_package("splines2", version = "0.5.0")
+  knots <- knots %||% mo_knots(x, term$knots)
+  nknots <- length(knots)
+  if (nknots < 2L) {
+    stop2("Monotonic splines need at least two different knots. ",
+          "Error occurred for variable '", term$term, "'.")
   }
-  x <- as.vector(x)
-  if (is.null(knots)) {
-    knots <- mo_knots(x, term$knots, positions = positions)
-    if (length(knots) < 2L) {
-      stop2(
-        "Monotonic splines need at least two different knots. ",
-        "Error occurred for variable '", term$term, "'."
-      )
-    }
-  }
-  out <- mo_basis(x, term$degree, knots)
+  # the effect is constant outside of the boundary knots
+  x <- pmin(pmax(x, knots[1]), knots[nknots])
+  # the additional first value is required if all values of 'x' are missing
+  basis <- splines2::iSpline(
+    c(knots[1], x), knots = knots[-c(1, nknots)], intercept = TRUE,
+    Boundary.knots = knots[c(1, nknots)], degree = term$degree - 1
+  )
+  out <- matrix(basis[-1, ], nrow = length(x))
+  # the Stan function 'mo' multiplies by the number of columns, so this factor
+  # makes 'bsp' the average change per knot interval
+  out <- out * (nknots - 1) / ncol(out)
   attr(out, "max") <- ncol(out)
   attr(out, "knots") <- knots
   out
@@ -747,15 +706,11 @@ get_mo_basis <- function(x, term, knots = NULL) {
 
 # knots of a monotonic spline
 # @param x values of the monotonic variable
-# @param knots the argument 'knots' of 'mo'
-# @param positions the positions of the levels of an ordered factor
+# @param knots a vector of knots, the number of knots, or NULL
 # @return a sorted vector of unique knots
-mo_knots <- function(x, knots = NULL, positions = NULL) {
+mo_knots <- function(x, knots = NULL) {
   if (length(knots) > 1L) {
-    return(knots)
-  }
-  if (is.null(knots) && !is.null(positions)) {
-    return(positions)
+    return(sort(unique(knots)))
   }
   # the default number of knots is 11
   nknots <- knots %||% 11
@@ -770,49 +725,6 @@ mo_knots <- function(x, knots = NULL, positions = NULL) {
   # quantiles of the unique values avoid knots at the same value
   probs <- seq(0, 1, length.out = nknots)
   unique(quantile(x, probs = probs, names = FALSE))
-}
-
-# evaluate the basis functions of a monotonic spline
-# @param x numeric values
-# @param degree 1 or 2
-# @param knots sorted vector of unique knots
-# @return a matrix with one column per basis function
-mo_basis <- function(x, degree, knots) {
-  nk <- length(knots)
-  # the basis functions are constant outside of the boundary knots
-  x <- pmin(pmax(x, knots[1]), knots[nk])
-  if (degree == 1L) {
-    # piecewise linear functions from 0 at one knot to 1 at the next knot
-    out <- matrix(0, nrow = length(x), ncol = nk - 1)
-    for (j in seq_cols(out)) {
-      out[, j] <- (x - knots[j]) / (knots[j + 1] - knots[j])
-    }
-    out[] <- pmin(pmax(out, 0), 1)
-    return(out)
-  }
-  # quadratic I-splines: integrals of the linear B-splines with peaks at
-  # the knots, divided by their total integral
-  lower <- knots[c(1, seq_len(nk - 1))]
-  upper <- knots[c(seq(2, nk), nk)]
-  out <- matrix(0, nrow = length(x), ncol = nk)
-  for (j in seq_cols(out)) {
-    lo <- lower[j]
-    mid <- knots[j]
-    hi <- upper[j]
-    rise <- fall <- 0
-    if (mid > lo) {
-      u <- pmin(pmax(x - lo, 0), mid - lo)
-      rise <- u^2 / (2 * (mid - lo))
-    }
-    if (hi > mid) {
-      u <- pmin(pmax(x - mid, 0), hi - mid)
-      fall <- u - u^2 / (2 * (hi - mid))
-    }
-    out[, j] <- (rise + fall) / ((hi - lo) / 2)
-  }
-  # the Stan function 'mo' multiplies by the number of columns, here 'nk'
-  # this factor makes 'bsp' the average change per knot interval
-  out * (nk - 1) / nk
 }
 
 # find names of variables in monotonic terms with 'degree' 0

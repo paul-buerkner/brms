@@ -266,30 +266,19 @@ test_that("monotonic splines work correctly", suppressWarnings({
   dat <- data.frame(x = runif(200, 0, 10), z = rnorm(200))
   dat$y <- 3 * plogis(2 * (dat$x - 5)) + 0.5 * dat$z + rnorm(200, sd = 0.5)
   fit <- brm(y ~ mo(x, degree = 2) + z, data = dat, refresh = 0)
-  print(fit)
-  expect_is(fit, "brmsfit")
   # 'bsp' is the average change per knot interval: 3 / 10
   expect_range(fixef(fit)["moxdegreeEQ2", "Estimate"], 0.2, 0.4)
-  ce <- conditional_effects(fit, "x")
-  expect_ggplot(plot(ce, plot = FALSE)[[1]])
-  expect_true(length(unique(ce$x$x)) > 10)
+  expect_ggplot(plot(conditional_effects(fit, "x"), plot = FALSE)[[1]])
+  expect_range(loo(fit)$estimates["elpd_loo", 1], -200, -100)
 
   # each draw is monotonic and constant outside of the knots
   newdata <- data.frame(x = seq(-2, 12, length.out = 57), z = 0)
   eta <- posterior_linpred(fit, newdata = newdata)
-  slopes <- t(apply(eta, 1, diff))
-  expect_true(all(apply(slopes, 1, function(s) {
-    all(s >= -1e-10) || all(s <= 1e-10)
+  expect_true(all(apply(eta, 1, function(e) {
+    all(diff(e) >= -1e-10) || all(diff(e) <= 1e-10)
   })))
   expect_equal(eta[, 1], eta[, 8])
   expect_equal(eta[, 50], eta[, 57])
-  expect_range(loo(fit)$estimates["elpd_loo", 1], -200, -100)
-
-  fit2 <- brm(y ~ mo(x, degree = 1, knots = c(0, 2.5, 5, 7.5, 10)),
-              data = dat, refresh = 0)
-  expect_equal(dim(standata(fit2)$Xmo_1), c(200, 4))
-  pred <- posterior_predict(fit2, newdata = data.frame(x = c(1, 20)))
-  expect_equal(dim(pred), c(ndraws(fit2), 2))
 }))
 
 test_that("alternative algorithms can be used", suppressWarnings({

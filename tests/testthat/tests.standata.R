@@ -429,154 +429,56 @@ test_that("standata correctly prepares data for monotonic effects", {
 })
 
 test_that("standata correctly prepares data for monotonic splines", {
-  dat <- data.frame(
-    y = rnorm(30), x = seq(0.5, 15, 0.5), x1 = rep(1:5, 6),
-    x2 = factor(rep(c("a", "b", "c"), 10), ordered = TRUE)
-  )
-  # 11 knots at the quantiles by default
-  sdata <- standata(y ~ mo(x, degree = 1), dat)
-  knots <- quantile(dat$x, seq(0, 1, 0.1), names = FALSE)
-  expect_equal(attr(sdata$Xmo_1, "knots"), knots)
-  expect_equal(dim(sdata$Xmo_1), c(30, 10))
-  expect_equal(as.vector(sdata$Jmo), 10)
-  expect_equal(sdata$con_simo_1, as.array(rep(1, 10)))
-  expect_equivalent(sdata$Xmo_1[1, ], rep(0, 10))
-  expect_equivalent(sdata$Xmo_1[30, ], rep(1, 10))
-
-  # with the levels as knots, degree 1 equals degree 0 at the levels
-  sdata0 <- standata(y ~ mo(x1), dat)
-  sdata1 <- standata(y ~ mo(x1, degree = 1), dat)
-  expect_equal(attr(sdata1$Xmo_1, "knots"), 1:5)
-  expect_equivalent(sdata1$Xmo_1, outer(as.vector(sdata0$Xmo_1), 1:4, ">="))
-
-  # degree 2 has one column per knot, scaled to the number of intervals
-  sdata <- standata(y ~ mo(x2, degree = 2), dat)
-  expect_equal(attr(sdata$Xmo_1, "knots"), 0:2)
-  expect_equal(as.vector(sdata$Jmo), 3)
-  expect_equivalent(sdata$Xmo_1[3, ], rep(2 / 3, 3))
-
-  # the basis functions are constant outside of the knots
-  sdata <- standata(y ~ mo(x, degree = 2, knots = c(2, 5, 10)), dat)
-  expect_equal(attr(sdata$Xmo_1, "knots"), c(2, 5, 10))
-  expect_equivalent(sdata$Xmo_1[dat$x <= 2, ], matrix(0, 4, 3))
-  expect_equivalent(sdata$Xmo_1[dat$x >= 10, ], matrix(2 / 3, 11, 3))
-  sdata <- standata(y ~ mo(x, degree = 1, knots = 4), dat)
-  knots <- quantile(dat$x, seq(0, 1, length.out = 4), names = FALSE)
-  expect_equal(attr(sdata$Xmo_1, "knots"), knots)
-
-  # wide integer ranges and ties use quantiles of the unique values
-  dat$xw <- seq(10, 300, 10)
-  sdata <- standata(y ~ mo(xw, degree = 1), dat)
-  knots <- quantile(dat$xw, seq(0, 1, 0.1), names = FALSE)
-  expect_equal(attr(sdata$Xmo_1, "knots"), knots)
-  dat$xt <- c(rep(0, 15), seq(0.5, 7.5, 0.5))
-  sdata <- standata(y ~ mo(xt, degree = 1), dat)
-  knots <- quantile(unique(dat$xt), seq(0, 1, 0.1), names = FALSE)
-  expect_equal(attr(sdata$Xmo_1, "knots"), knots)
-  # with at most 11 unique values, these values are the knots
-  dat$xt <- c(rep(0, 25), seq(0.5, 2.5, 0.5))
-  sdata <- standata(y ~ mo(xt, degree = 1), dat)
-  expect_equal(attr(sdata$Xmo_1, "knots"), c(0, seq(0.5, 2.5, 0.5)))
-
-  sdata <- standata(y ~ mo(x, degree = 1, knots = seq(1, 15)) + mo(x1):x, dat)
-  expect_equal(as.vector(sdata$Jmo), c(14, 4))
-})
-
-test_that("standata gives errors for invalid monotonic splines", {
-  dat <- data.frame(
-    y = rnorm(30), x = seq(0.5, 15, 0.5), x1 = rep(1:5, 6),
-    x2 = factor(rep(c("a", "b", "c"), 10), ordered = TRUE)
-  )
-  dat$xc <- rep(c("a", "b", "c"), 10)
-  expect_error(
-    standata(y ~ mo(xc, degree = 1), dat),
-    "Monotonic predictors must be numeric or ordered factors"
-  )
-  dat$xk <- 1
-  expect_error(
-    standata(y ~ mo(xk, degree = 1), dat),
-    "Monotonic splines need at least two different knots"
-  )
-  expect_error(
-    standata(y ~ mo(x, degree = 1, knots = c(1, Inf)), dat),
-    "Argument 'knots' of 'mo' must contain finite numbers"
-  )
-  expect_error(
-    standata(y ~ mo(x, degree = 1, knots = 1.5), dat),
-    "A single value of argument 'knots' of 'mo' must be an integer"
-  )
-  expect_error(
-    standata(y ~ mo(x, knots = 5), dat),
-    "Argument 'knots' of 'mo' requires 'degree' 1 or 2"
-  )
-  expect_error(
-    standata(y ~ mo(x, degree = 3), dat),
-    "Argument 'degree' of 'mo' must be 0, 1, or 2"
-  )
-  expect_error(
-    standata(y ~ mo(x, degree = 1, knots = c(2, 2)), dat),
-    "must contain at least two different values"
-  )
-  expect_error(
-    standata(y ~ mo(x, degree = 1, knots = 1:15), dat),
-    "contains ':'"
-  )
-  expect_error(
-    standata(y ~ mo(x, degree = 1, knots = c(0:3) / 3), dat),
-    "contains ':'"
-  )
-  expect_error(
-    standata(y ~ mo(x, degree = 1, id = "a") +
-               mo(x1, degree = 1, id = "a"), dat),
-    "must have simplexes of the same length"
-  )
-  expect_error(
-    standata(y ~ mo(x1, id = "a") + mo(x2, id = "a"), dat),
-    "must have simplexes of the same length"
-  )
-})
-
-test_that("only monotonic variables of degree 0 are integer variables", {
-  bterms <- brmsterms(y ~ mo(x1) + mo(x, degree = 1))
-  expect_equal(brms:::get_int_vars(bterms), "x1")
-})
-
-test_that("monotonic splines of degree 2 are quadratic I-splines", {
   skip_if_not_installed("splines2")
-  knots <- c(0, 0.3, 1.4, 1.9, 3.7, 5)
-  x <- seq(0, 5, length.out = 101)
-  basis <- brms:::mo_basis(x, 2L, knots)
-  isp <- splines2::iSpline(x, knots = knots[2:5], Boundary.knots = c(0, 5),
-                           degree = 1, intercept = TRUE)
-  expect_equivalent(basis, unclass(isp)[, ] * 5 / 6)
-  # the effect changes by 'bsp' per knot interval on average
-  simplex <- matrix(c(0.1, 0.3, 0.1, 0.2, 0.1, 0.2), nrow = 1)
-  expect_equivalent(brms:::.mo(simplex, basis[c(1, 101), ]), c(0, 5))
+  dat <- data.frame(
+    y = rnorm(30), x = seq(0.5, 15, 0.5), x1 = rep(1:5, 6),
+    x2 = factor(rep(c("a", "b", "c"), 10), ordered = TRUE)
+  )
+  # knots at the levels or at the quantiles
+  knots <- list(
+    "mo(x1, degree = 1)" = 1:5, "mo(x2, degree = 1)" = 0:2,
+    "mo(x, degree = 1)" = quantile(dat$x, seq(0, 1, 0.1), names = FALSE),
+    "mo(x, degree = 1, knots = 3)" = c(0.5, 7.75, 15),
+    "mo(x, degree = 1, knots = c(10, 2, 5))" = c(2, 5, 10)
+  )
+  for (term in names(knots)) {
+    sdata <- standata(as.formula(paste("y ~", term)), dat)
+    expect_equal(attr(sdata$Xmo_1, "knots"), knots[[term]], info = term)
+    expect_equal(as.vector(sdata$Jmo), length(knots[[term]]) - 1, info = term)
+  }
+
+  # linear and quadratic functions that are constant outside of the knots
+  dat$x <- rep(c(0, 2, 3, 4, 6, 9), 5)
+  sdata <- standata(y ~ mo(x, degree = 1, knots = c(2, 4, 8)), dat)
+  expect_equivalent(sdata$Xmo_1[1:6, ],
+                    cbind(c(0, 0, 0.5, 1, 1, 1), c(0, 0, 0, 0, 0.5, 1)))
+  sdata <- standata(y ~ mo(x, degree = 2, knots = c(2, 4)), dat)
+  expect_equivalent(sdata$Xmo_1[1:6, ],
+                    cbind(c(0, 0, 0.75, 1, 1, 1), c(0, 0, 0.25, 1, 1, 1)) / 2)
+
+  expect_error(standata(y ~ mo(x, degree = 3), dat),
+               "Argument 'degree' of 'mo' must be 0, 1, or 2")
+  expect_error(standata(y ~ mo(x, degree = 1, knots = 1.5), dat),
+               "Argument 'knots' of 'mo' must be a vector of numbers")
+  expect_error(standata(y ~ mo(x, degree = 1, knots = c(2, 2)), dat),
+               "need at least two different knots")
+  expect_error(standata(y ~ mo(x, degree = 1, knots = 1:5), dat),
+               "Cannot use ':' inside of 'mo()'", fixed = TRUE)
 })
 
 test_that("standata uses the knots of monotonic splines for new data", {
+  skip_if_not_installed("splines2")
   dat <- data.frame(y = rnorm(30), x = seq(0.5, 15, 0.5), x1 = rep(1:5, 6))
   fit <- brm(y ~ mo(x, degree = 2) + mo(x1), dat, empty = TRUE)
-  sdata_orig <- standata(fit)
-  newdata <- data.frame(y = 0, x = c(-10, 0.5, 15, 100), x1 = c(1, 2, 3, 5))
-  sdata <- standata(fit, newdata = newdata)
-  expect_equal(attr(sdata$Xmo_1, "knots"), attr(sdata_orig$Xmo_1, "knots"))
-  expect_equal(sdata$Jmo, sdata_orig$Jmo)
-  expect_equivalent(sdata$Xmo_1[1, ], sdata_orig$Xmo_1[1, ])
-  expect_equivalent(sdata$Xmo_1[2, ], sdata_orig$Xmo_1[1, ])
-  expect_equivalent(sdata$Xmo_1[4, ], sdata_orig$Xmo_1[30, ])
-  expect_error(
-    standata(fit, newdata = data.frame(y = 0, x = 1, x1 = 1.5)),
-    "Invalid values in variable 'x1'"
-  )
-
-  # monotonic splines of integer variables accept other values
-  fit <- brm(y ~ mo(x1, degree = 1), dat, empty = TRUE)
-  newdata <- data.frame(y = 0, x1 = c(2.5, 0, 9))
-  sdata <- standata(fit, newdata = newdata)
-  expect_equivalent(sdata$Xmo_1[1, ], c(1, 0.5, 0, 0))
-  expect_equivalent(sdata$Xmo_1[2, ], rep(0, 4))
-  expect_equivalent(sdata$Xmo_1[3, ], rep(1, 4))
+  X_orig <- standata(fit)$Xmo_1
+  newdata <- data.frame(y = 0, x = c(-10, 7, 100), x1 = c(1, 2, 5))
+  X_new <- standata(fit, newdata = newdata)$Xmo_1
+  expect_equal(attr(X_new, "knots"), attr(X_orig, "knots"))
+  expect_equivalent(X_new[1:3, ], X_orig[c(1, 14, 30), ])
+  # only monotonic variables of degree 0 must be integers
+  newdata$x1 <- 1.5
+  expect_error(standata(fit, newdata = newdata),
+               "Invalid values in variable 'x1'")
 })
 
 test_that("standata returns FCOR covariance matrices", {

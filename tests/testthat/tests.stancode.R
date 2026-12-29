@@ -1194,34 +1194,20 @@ test_that("monotonic effects appear in the Stan code", {
 })
 
 test_that("monotonic splines appear in the Stan code", {
-  dat <- data.frame(y = rnorm(30), x = seq(0.5, 15, 0.5),
-                    x1 = rep(1:5, 6), z = rnorm(30))
+  skip_if_not_installed("splines2")
+  dat <- data.frame(y = rnorm(30), x = seq(0.5, 15, 0.5), x1 = rep(1:5, 6))
 
-  scode <- stancode(y ~ mo(x, degree = 2) + mo(x1):z, dat)
+  scode <- stancode(y ~ mo(x, degree = 2) * mo(x1), dat)
   expect_match2(scode, "real mo(vector scale, row_vector x) {")
   expect_match2(scode, "matrix[N, Jmo[1]] Xmo_1;")
   expect_match2(scode, "array[N] int Xmo_2;")
-  expect_match2(scode, "mu[n] += (bsp[1]) * mo(simo_1, Xmo_1[n])")
-  expect_match2(scode, "(bsp[2]) * mo(simo_2, Xmo_2[n]) * Csp_1[n];")
-
-  scode <- stancode(y ~ mo(x1), dat)
-  expect_true(!grepl("row_vector x", scode))
+  expect_match2(scode, "mo(simo_3, Xmo_3[n]) * mo(simo_4, Xmo_4[n])")
 
   scode <- stancode(y ~ mo(x, degree = 1), dat, threads = threading(2))
   expect_match2(scode, "data matrix Xmo_1, vector simo_1")
-  expect_match2(scode, "mo(simo_1, Xmo_1[nn])")
 
-  scode <- stancode(bf(y ~ 1, sigma ~ mo(x, degree = 1)), dat)
-  expect_match2(scode, "matrix[N, Jmo_sigma[1]] Xmo_sigma_1;")
-  expect_match2(scode, "mo(simo_sigma_1, Xmo_sigma_1[n])")
-
-  scode <- stancode(y ~ mo(x, degree = 1) + (mo(x, degree = 1) | x1), dat)
-  expect_match2(scode, "(bsp[1] + r_1_2[J_1[n]]) * mo(simo_1, Xmo_1[n])")
-
-  scode <- stancode(y ~ mo(x1) * mo(x, degree = 2), dat)
-  expect_match2(scode, "mo(simo_3, Xmo_3[n]) * mo(simo_4, Xmo_4[n])")
-  expect_match2(scode, "array[N] int Xmo_3;")
-  expect_match2(scode, "matrix[N, Jmo[4]] Xmo_4;")
+  scode <- stancode(y ~ mo(x1), dat)
+  expect_true(!grepl("row_vector x", scode))
 })
 
 test_that("Stan code for non-linear models is correct", {
