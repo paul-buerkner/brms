@@ -1,3 +1,51 @@
+# brms (development version)
+
+### New Features
+
+* Support latent projective predictions for `projpred` methods.
+Thanks to Aki Vehtari. (#1980, #1981)
+* Support `posterior_predict` and `posterior_epred` for `cox`
+survival models. Thanks to Aki Vehtari. (#2003)
+* Compute the PIT values of `pp_check` from the predictive CDF instead of random
+predictive draws for most families. Thanks to Aki Vehtari. (#2020)
+* Use predicted probabilities in the calibration plots of `pp_check`, and support
+families other than `bernoulli` via argument `q`. Thanks to Aki Vehtari. (#2021)
+
+### Bug Fixes
+
+* Fix `posterior_epred` of truncated `gaussian` and `student` models with
+`se()`, and of `gaussian` models truncated far in the tails. Thanks to Aki
+Vehtari. (#1998)
+* Raise an error for smooth terms with shape constraints, for example of package
+`scam`, which were ignored before. Thanks to Aki Vehtari. (#2009)
+* Fix missing prior draws of `sample_prior = "yes"` when `normalize = FALSE`.
+Thanks to Aki Vehtari. (#1991)
+* Fix `posterior_predict` with one value of `q` per observation, which gave
+wrong results before. Thanks to Aki Vehtari. (#2033)
+* Fix infinite log probabilities of `posterior_predict` with
+`output = "probability"` for small tail probabilities in models without
+truncation. Thanks to Aki Vehtari. (#2001)
+* Use the same posterior draws for the PSIS weights and the predictions in
+`loo_predict`, `loo_epred`, `loo_linpred`, `loo_predictive_interval`, and
+`loo_R2`. Thanks to Aki Vehtari. (#2032)
+* Pass `q`, `p`, `lower.tail`, `log.p`, and `log` from `predict` to
+`posterior_predict`, and include the hurdle category in the `predict` summary of
+`hurdle_cumulative` models, whose category probabilities were wrong before.
+Argument `p` of `predict` no longer partially matches `probs`.
+Thanks to Aki Vehtari. (#2002)
+* Fix multivariate models with `cox` responses, which could not be fitted.
+Thanks to Aki Vehtari. (#2007)
+* Fix `cox` models with truncation or interval censoring. 
+Thanks to Aki Vehtari. (#2006)
+* Fix `posterior_epred` of truncated `poisson`, `negbinomial`,
+`negbinomial2`, `geometric`, and `binomial` models. Thanks to Aki Vehtari. (#2013)
+
+# brms 2.24.1
+
+* Minor release to fix some errors in CRAN checks.
+* Recognize namespace-qualified autocorrelation terms such as `brms::ar()`.
+(#1749)
+
 # brms 2.24.0
 
 ### New Features

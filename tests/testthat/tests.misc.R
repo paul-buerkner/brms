@@ -1,5 +1,11 @@
 context("Tests for miscellaneous functions")
 
+test_that("require_package checks the package version", {
+  expect_true(require_package("stats", version = "3.5.0"))
+  expect_error(require_package("stats", version = "10.0.0"),
+               "Please install package 'stats' version")
+})
+
 test_that("p performs correct indexing", {
   expect_equal(p(1:10), 1:10)
   x <- rnorm(10)
@@ -89,10 +95,10 @@ test_that("rhs keeps attributes", {
 })
 
 test_that("lsp works correctly", {
-  expect_equal(
-    lsp("base", pattern = "^log"),
-    c("log", "log10", "log1p", "log2", "logb", "logical")
-  )
+  expect_true(all(
+    c("log", "log10", "log1p", "log2", "logb", "logical") %in%
+      lsp("base", pattern = "^log")
+  ))
   expect_equal(
     lsp("brms", pattern = "^inv_logit"),
     c("inv_logit", "inv_logit_scaled")

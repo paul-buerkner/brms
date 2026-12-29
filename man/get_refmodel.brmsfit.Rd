@@ -40,7 +40,8 @@ based on \code{\link{kfold.brmsfit}}.}
 
 \item{latent}{See argument \code{latent} of
 \code{\link[projpred:extend_family]{extend_family}}. Setting this to
-\code{TRUE} requires a \pkg{projpred} version >= 2.4.0.}
+\code{TRUE} requires a \pkg{projpred} version >= 3.1.0. See 'Details'
+for the supported families.}
 
 \item{brms_seed}{A seed used to infer seeds for \code{\link{kfold.brmsfit}}
 and for sampling group-level effects for new levels (in multilevel models).
@@ -84,6 +85,24 @@ The \code{extract_model_data} function used internally by
   \code{\link[projpred:proj_predict]{proj_predict}}, and
   \code{\link[projpred:predict.refmodel]{predict.refmodel}} are passed to
   \code{wrhs} and \code{orhs}, respectively.
+
+  With \code{latent = TRUE}, results on the response scale are available for
+  the families \code{gaussian}, \code{bernoulli}, \code{binomial},
+  \code{beta_binomial}, \code{poisson}, \code{negbinomial}, \code{weibull},
+  \code{lognormal}, \code{cox}, and \code{cumulative}, for the zero-inflated
+  versions of the binomial and count families, and for the hurdle versions
+  of the count families. The addition terms \code{se}, \code{trials},
+  \code{cens}, and \code{trunc} are supported for most of these families.
+  With \code{se}, use only the results on the response scale. \pkg{brms}
+  gives a warning if it does not support the response scale for a model.
+
+  For \code{cox} models, \pkg{projpred} gets relative hazards and not event
+  times as predictions, so use only the performance statistics ELPD, MLPD,
+  and GMPD.
+
+  With \code{latent = FALSE}, \pkg{projpred} ignores the addition terms
+  \code{se}, \code{mi}, \code{trunc}, \code{cens}, and \code{rate}, and
+  \pkg{brms} gives a warning.
 }
 \examples{
 \dontrun{

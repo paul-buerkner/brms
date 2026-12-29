@@ -28,6 +28,10 @@
 #' @template details-newdata-na
 #' @template details-allow_new_levels
 #'
+#' @details For family \code{cox}, the expected values are the mean event
+#'   times, or the mean event times up to argument \code{horizon} if given (the
+#'   restricted mean survival time).
+#'
 #' @examples
 #' \dontrun{
 #' ## fit a model
@@ -497,9 +501,157 @@ posterior_epred_zero_inflated_asym_laplace <- function(prep) {
   posterior_epred_asym_laplace(prep) * (1 - prep$dpars$zi)
 }
 
+# mean event time of the cox model, restricted to 'horizon' if given, as
+# the integral of the survival function from zero to 'horizon'
 posterior_epred_cox <- function(prep) {
-  stop2("Cannot compute expected values of the posterior predictive ",
-        "distribution for family 'cox'.")
+  horizon <- prep$bhaz$horizon %||% Inf
+  message_extrapolation_cox(prep, to = horizon)
+  tail <- prep$bhaz$tail
+  out <- matrix(NA_real_, nrow = prep$ndraws, ncol = prep$nobs)
+  for (g in seq_along(prep$bhaz$sbhaz)) {
+    take <- prep$bhaz$Jgrbhaz == g
+    if (!any(take)) {
+      # new data can lack some groups of the baseline hazard
+      next
+    }
+    out[, take] <- integrate_surv_cox(
+      prep$dpars$mu[, take, drop = FALSE], prep$bhaz$sbhaz[[g]],
+      prep$bhaz$basis, from = 0, to = horizon, tail = tail,
+      nnodes = prep$bhaz$nnodes
+    )
+  }
+  out
+}
+
+# message if 'posterior_epred' of cox models integrates the survival
+# function after the upper boundary knot
+# @param to upper limits of the integrals
+message_extrapolation_cox <- function(prep, to) {
+  upper_knot <- attr(prep$bhaz$basis, "Boundary.knots")[2]
+  if (any(to > upper_knot, na.rm = TRUE)) {
+    message(
+      "The mean event times depend on an extrapolation of the baseline ",
+      "hazard (tail = '", prep$bhaz$tail, "') after its last knot (",
+      format(upper_knot, digits = 4), "). ",
+      "To avoid this, set argument 'horizon' to a time before this knot. ",
+      "The results are then the mean event times up to 'horizon'."
+    )
+  }
+  invisible(NULL)
+}
+
+# integral of the survival function of the cox model between two times,
+# relative to the survival at 'from'
+# @param mu matrix of the location parameter with one row per draw
+# @param sbhaz matrix of the spline coefficients of the baseline hazard
+#   with one row per draw
+# @param basis M-spline basis matrix of the baseline hazard
+# @param from,to limits of the integral with 0 <= from
+# @param tail rule after the upper boundary knot (see 'bhaz_tail')
+# @param cbhaz_from cumulative baseline hazard at 'from' with one value per
+#   draw, or zero for the survival function itself
+# @param nnodes optional number of quadrature nodes per interval
+# @return a matrix of the same dimension as 'mu'
+integrate_surv_cox <- function(mu, sbhaz, basis, from, to, tail,
+                               cbhaz_from = 0, nnodes = NULL) {
+  lower_knot <- attr(basis, "Boundary.knots")[1]
+  upper_knot <- attr(basis, "Boundary.knots")[2]
+  # the survival function is one before the lower boundary knot, where
+  # 'cbhaz_from' is zero
+  out <- matrix(
+    max(min(to, lower_knot) - from, 0), nrow = nrow(mu), ncol = ncol(mu)
+  )
+  lower <- max(from, lower_knot)
+  upper <- min(to, upper_knot)
+  if (upper > lower) {
+    Zcbhaz_upper <- bhaz_basis_matrix(upper, integrate = TRUE, basis = basis)
+    cbhaz_upper <- as.vector(tcrossprod(sbhaz, Zcbhaz_upper))
+    # for splines with 0 to 6 interior knots, the default of 32 nodes per
+    # interval gives a relative error below 1e-9 up to a cumulative hazard
+    # of 100 over the integral, and twice as many nodes are used above it
+    nnodes <- nnodes %||% 32L
+    max_cumhaz <- max(mu * (cbhaz_upper - cbhaz_from))
+    if (!isTRUE(max_cumhaz <= 100)) {
+      nnodes <- 2L * nnodes
+    }
+    quad <- quad_nodes_cox(lower, upper, basis, nnodes = nnodes)
+    Zcbhaz <- bhaz_basis_matrix(quad$t, integrate = TRUE, basis = basis)
+    cbhaz <- tcrossprod(sbhaz, Zcbhaz)
+    for (j in seq_along(quad$t)) {
+      out <- out + quad$w[j] * exp(-mu * (cbhaz[, j] - cbhaz_from))
+    }
+  }
+  if (to > upper_knot) {
+    Zbhaz_knot <- bhaz_basis_matrix(upper_knot, basis = basis)
+    Zcbhaz_knot <- bhaz_basis_matrix(
+      upper_knot, integrate = TRUE, basis = basis
+    )
+    bhaz_knot <- as.vector(tcrossprod(sbhaz, Zbhaz_knot))
+    cbhaz_knot <- as.vector(tcrossprod(sbhaz, Zcbhaz_knot))
+    out <- out + integrate_surv_tail_cox(
+      mu, upper_knot, bhaz_knot, cbhaz_knot, from = max(from, upper_knot),
+      to = to, tail = tail, cbhaz_from = cbhaz_from
+    )
+  }
+  out
+}
+
+# nodes and weights of Gauss-Legendre quadrature between 'lower' and 'upper'
+# with one interval between each pair of knots of the baseline hazard
+# in each interval, the substitution t = start + width * u^2 puts more nodes
+# near the start of the interval, where the survival function can fall fast
+# @param lower,upper limits of the integral inside the boundary knots
+# @param basis M-spline basis matrix of the baseline hazard
+# @param nnodes number of nodes per interval
+# @return a list with elements 't' and 'w'
+quad_nodes_cox <- function(lower, upper, basis, nnodes) {
+  require_package("statmod")
+  rule <- statmod::gauss.quad(nnodes, kind = "legendre")
+  u <- (rule$nodes + 1) / 2
+  knots <- attr(basis, "knots")
+  breaks <- c(lower, knots[knots > lower & knots < upper], upper)
+  width <- diff(breaks)
+  start <- breaks[-length(breaks)]
+  t <- as.vector(outer(u^2, width) + rep(start, each = nnodes))
+  w <- as.vector(outer(u * rule$weights, width))
+  nlist(t, w)
+}
+
+# integral of the survival function of the cox model after the upper
+# boundary knot of the spline, relative to the survival at 'from'
+# @param mu matrix of the location parameter with one row per draw
+# @param upper_knot upper boundary knot of the spline
+# @param bhaz_knot,cbhaz_knot baseline hazard and cumulative baseline hazard
+#   at 'upper_knot' with one value per draw
+# @param from,to limits of the integral with upper_knot <= from
+# @param tail rule after the upper boundary knot (see 'bhaz_tail')
+# @param cbhaz_from cumulative baseline hazard at 'from' with one value per
+#   draw, or zero for the survival function itself
+# @return a matrix of the same dimension as 'mu'
+integrate_surv_tail_cox <- function(mu, upper_knot, bhaz_knot, cbhaz_knot,
+                                    from, to, tail, cbhaz_from = 0) {
+  if (tail == "constant") {
+    rate <- mu * bhaz_knot
+    H_from <- mu * (cbhaz_knot + bhaz_knot * (from - upper_knot) - cbhaz_from)
+    out <- exp(-H_from) * -expm1(-rate * (to - from)) / rate
+  } else if (tail == "loglinear") {
+    # S(t) = exp(-H * (t / upper_knot)^k) with H = mu * cbhaz_knot gives an
+    # incomplete gamma function with shape 1 / k
+    k <- upper_knot * bhaz_knot / cbhaz_knot
+    shape <- 1 / k
+    H <- mu * cbhaz_knot
+    lq_from <- pgamma(H * (from / upper_knot)^k, shape, lower.tail = FALSE,
+                      log.p = TRUE)
+    lq_to <- pgamma(H * (to / upper_knot)^k, shape, lower.tail = FALSE,
+                    log.p = TRUE)
+    out <- exp(
+      log(upper_knot) - log(k) - shape * log(H) + lgamma(shape) +
+        log_diff_exp(lq_from, lq_to) + mu * cbhaz_from
+    )
+  } else {
+    stop2("Tail rule '", tail, "' is not supported.")
+  }
+  out
 }
 
 posterior_epred_hurdle_poisson <- function(prep) {
@@ -780,16 +932,18 @@ posterior_epred_trunc <- function(prep) {
 # @param ub upper truncation bound
 # @return draws of the truncated mean parameter
 posterior_epred_trunc_gaussian <- function(prep, lb, ub) {
-  zlb <- (lb - prep$dpars$mu) / prep$dpars$sigma
-  zub <- (ub - prep$dpars$mu) / prep$dpars$sigma
-  # truncated mean of standard normal; see Wikipedia
-  trunc_zmean <- (dnorm(zlb) - dnorm(zub)) / (pnorm(zub) - pnorm(zlb))
-  prep$dpars$mu + trunc_zmean * prep$dpars$sigma
+  # the SD of the response includes the standard errors given in 'se'
+  sigma <- add_sigma_se(prep$dpars$sigma, prep)
+  zlb <- (lb - prep$dpars$mu) / sigma
+  zub <- (ub - prep$dpars$mu) / sigma
+  prep$dpars$mu + trunc_mean_std_normal(zlb, zub) * sigma
 }
 
 posterior_epred_trunc_student <- function(prep, lb, ub) {
-  zlb <- with(prep$dpars, (lb - mu) / sigma)
-  zub <- with(prep$dpars, (ub - mu) / sigma)
+  # the scale of the response includes the standard errors given in 'se'
+  sigma <- add_sigma_se(prep$dpars$sigma, prep)
+  zlb <- (lb - prep$dpars$mu) / sigma
+  zub <- (ub - prep$dpars$mu) / sigma
   nu <- prep$dpars$nu
   # see Kim 2008: Moments of truncated Student-t distribution
   G1 <- gamma((nu - 1) / 2) * nu^(nu / 2) /
@@ -798,7 +952,7 @@ posterior_epred_trunc_student <- function(prep, lb, ub) {
   A <- (nu + zlb^2) ^ (-(nu - 1) / 2)
   B <- (nu + zub^2) ^ (-(nu - 1) / 2)
   trunc_zmean <- G1 * (A - B)
-  prep$dpars$mu + trunc_zmean * prep$dpars$sigma
+  prep$dpars$mu + trunc_zmean * sigma
 }
 
 posterior_epred_trunc_lognormal <- function(prep, lb, ub) {
@@ -852,96 +1006,121 @@ posterior_epred_trunc_weibull <- function(prep, lb, ub) {
   )
 }
 
+# mean event time of truncated cox models, restricted to 'horizon' if
+# given, as the integral of the survival function conditional on the
+# truncation bounds
+# @param lb,ub matrices of the truncation bounds with one row per draw
+posterior_epred_trunc_cox <- function(prep, lb, ub) {
+  horizon <- prep$bhaz$horizon %||% Inf
+  lb0 <- pmax(lb[1, ], 0)
+  # observations with all event times after the horizon need no integral
+  to <- ifelse(horizon > lb0, pmin(ub[1, ], horizon), -Inf)
+  message_extrapolation_cox(prep, to = to)
+  tail <- prep$bhaz$tail
+  out <- matrix(horizon, nrow = prep$ndraws, ncol = prep$nobs)
+  for (i in seq_len(prep$nobs)) {
+    if (to[i] == -Inf) {
+      next
+    }
+    lb_i <- lb0[i]
+    to_i <- to[i]
+    mu <- prep$dpars$mu[, i, drop = FALSE]
+    cbhaz_lb <- prep$bhaz$cbhaz_lb[, i] %||% 0
+    cbhaz_ub <- prep$bhaz$cbhaz_ub[, i] %||% Inf
+    sbhaz <- prep$bhaz$sbhaz[[prep$bhaz$Jgrbhaz[i]]]
+    # the conditional survival function between the bounds is
+    # (S(t) - S(ub)) / (S(lb) - S(ub)), computed relative to S(lb)
+    int_surv <- integrate_surv_cox(
+      mu, sbhaz, prep$bhaz$basis, from = lb_i, to = to_i, tail = tail,
+      cbhaz_from = cbhaz_lb, nnodes = prep$bhaz$nnodes
+    )
+    surv_ub <- exp(-mu * (cbhaz_ub - cbhaz_lb))
+    # S(ub) is zero for an infinite 'ub', where 'to_i' can be infinite
+    int_surv_ub <- if (is.finite(to_i)) surv_ub * (to_i - lb_i) else 0
+    prob <- -expm1(-mu * (cbhaz_ub - cbhaz_lb))
+    out[, i] <- lb_i + (int_surv - int_surv_ub) / prob
+  }
+  out
+}
+
 posterior_epred_trunc_binomial <- function(prep, lb, ub) {
-  lb <- ifelse(lb < -1, -1, lb)
-  max_value <- max(prep$data$trials)
-  ub <- ifelse(ub > max_value, max_value, ub)
-  trials <- prep$data$trials
+  # a 1-d array of trials does not conform with the S x N matrix 'mu'
+  trials <- as.vector(prep$data$trials)
   if (length(trials) > 1) {
     trials <- data2draws(trials, dim_mu(prep))
   }
-  args <- list(size = trials, prob = prep$dpars$mu)
-  posterior_epred_trunc_discrete(dist = "binom", args = args, lb = lb, ub = ub)
+  mu <- prep$dpars$mu
+  args <- list(size = trials, prob = mu)
+  # x * dbinom(x, n, p) = n * p * dbinom(x - 1, n - 1, p)
+  args_x <- list(size = pmax(trials - 1, 0), prob = mu)
+  posterior_epred_trunc_discrete(
+    dist = "binom", args = args, args_x = args_x, scale = trials * mu,
+    lb = lb, ub = ub
+  )
 }
 
 posterior_epred_trunc_poisson <- function(prep, lb, ub) {
-  lb <- ifelse(lb < -1, -1, lb)
   mu <- multiply_dpar_rate_denom(prep$dpars$mu, prep)
-  max_value <- 3 * max(mu)
-  ub <- ifelse(ub > max_value, max_value, ub)
+  # x * dpois(x, mu) = mu * dpois(x - 1, mu)
   args <- list(lambda = mu)
-  posterior_epred_trunc_discrete(dist = "pois", args = args, lb = lb, ub = ub)
+  posterior_epred_trunc_discrete(
+    dist = "pois", args = args, args_x = args, scale = mu, lb = lb, ub = ub
+  )
 }
 
 posterior_epred_trunc_negbinomial <- function(prep, lb, ub) {
-  lb <- ifelse(lb < -1, -1, lb)
   mu <- multiply_dpar_rate_denom(prep$dpars$mu, prep)
-  max_value <- 3 * max(mu)
-  ub <- ifelse(ub > max_value, max_value, ub)
   shape <- multiply_dpar_rate_denom(prep$dpars$shape, prep)
-  args <- list(mu = mu, size = shape)
-  posterior_epred_trunc_discrete(dist = "nbinom", args = args, lb = lb, ub = ub)
+  posterior_epred_trunc_nbinom(mu = mu, shape = shape, lb = lb, ub = ub)
 }
 
 posterior_epred_trunc_negbinomial2 <- function(prep, lb, ub) {
-  lb <- ifelse(lb < -1, -1, lb)
   mu <- multiply_dpar_rate_denom(prep$dpars$mu, prep)
-  max_value <- 3 * max(mu)
-  ub <- ifelse(ub > max_value, max_value, ub)
   shape <- multiply_dpar_rate_denom(1 / prep$dpars$sigma, prep)
-  args <- list(mu = mu, size = shape)
-  posterior_epred_trunc_discrete(dist = "nbinom", args = args, lb = lb, ub = ub)
+  posterior_epred_trunc_nbinom(mu = mu, shape = shape, lb = lb, ub = ub)
 }
 
 posterior_epred_trunc_geometric <- function(prep, lb, ub) {
-  lb <- ifelse(lb < -1, -1, lb)
   mu <- multiply_dpar_rate_denom(prep$dpars$mu, prep)
-  max_value <- 3 * max(mu)
-  ub <- ifelse(ub > max_value, max_value, ub)
   shape <- multiply_dpar_rate_denom(1, prep)
-  args <- list(mu = mu, size = shape)
-  posterior_epred_trunc_discrete(dist = "nbinom", args = args, lb = lb, ub = ub)
+  posterior_epred_trunc_nbinom(mu = mu, shape = shape, lb = lb, ub = ub)
 }
 
-# posterior_epred values for truncated discrete distributions
-posterior_epred_trunc_discrete <- function(dist, args, lb, ub) {
-  stopifnot(is.matrix(lb), is.matrix(ub))
-  message(
-    "Computing posterior_epred values for truncated ",
-    "discrete models may take a while."
+# truncated mean of the negative binomial distribution with mean 'mu' and
+# size 'shape'
+posterior_epred_trunc_nbinom <- function(mu, shape, lb, ub) {
+  args <- list(mu = mu, size = shape)
+  # x * dnbinom(x, shape, mu) = mu * dnbinom(x - 1, shape + 1, mu_x) with
+  # mu_x = mu * (shape + 1) / shape, which has the same success probability
+  args_x <- list(mu = mu * (1 + 1 / shape), size = shape + 1)
+  posterior_epred_trunc_discrete(
+    dist = "nbinom", args = args, args_x = args_x, scale = mu,
+    lb = lb, ub = ub
   )
-  pdf <- get(paste0("d", dist), mode = "function")
+}
+
+# truncated mean of a discrete distribution over ceiling(lb):floor(ub)
+# @param dist name of the distribution with the function p<dist>
+# @param args list of the arguments of p<dist>
+# @param args_x list of the arguments of p<dist> for which
+#   x * p(x | args) = scale * p(x - 1 | args_x)
+# @param scale factor of this identity
+# @param lb lower truncation bound (S x N matrix)
+# @param ub upper truncation bound (S x N matrix)
+# @return S x N matrix of truncated means
+posterior_epred_trunc_discrete <- function(dist, args, args_x, scale, lb, ub) {
+  stopifnot(is.matrix(lb), is.matrix(ub))
   cdf <- get(paste0("p", dist), mode = "function")
-  mean_kernel <- function(x, args) {
-    # just x * density(x)
-    x * do_call(pdf, c(x, args))
-  }
-  if (any(is.infinite(c(lb, ub)))) {
-    stop("lb and ub must be finite")
-  }
   # integer responses admit ceiling(lb):floor(ub), and log_lik_truncate()
-  # rounds the same way; without this a single non-integer bound turns the
-  # whole kernel grid fractional and zeroes every observation
+  # rounds the same way; the bounds are inclusive, as in the Stan code and in
+  # log_lik; see #1923
   lb <- ceiling(lb)
   ub <- floor(ub)
-  # simplify lb and ub back to vector format
-  vec_lb <- lb[1, ]
-  vec_ub <- ub[1, ]
-  min_lb <- min(vec_lb)
-  # the bounds are inclusive for integer responses, as in the Stan code and
-  # in log_lik; see #1923
-  # array of dimension S x N x length(lb:ub)
-  mk <- lapply(min_lb:max(vec_ub), mean_kernel, args = args)
-  mk <- do_call(abind, c(mk, along = 3))
-  m1 <- vector("list", ncol(mk))
-  for (n in seq_along(m1)) {
-    # summarize only over non-truncated values for this observation
-    J <- (vec_lb[n] - min_lb + 1):(vec_ub[n] - min_lb + 1)
-    m1[[n]] <- rowSums(mk[, n, ][, J, drop = FALSE])
-  }
-  rm(mk)
-  m1 <- do.call(cbind, m1)
-  m1 / (do.call(cdf, c(list(ub), args)) - do.call(cdf, c(list(lb - 1), args)))
+  # the sum of x * p(x) over lb:ub is scale * P(lb - 1 <= X_x <= ub - 1);
+  # log_prob_interval() keeps the precision of both probabilities in the tails
+  log_p <- log_prob_interval(cdf, args, lower = lb - 1, upper = ub)
+  log_p_x <- log_prob_interval(cdf, args_x, lower = lb - 2, upper = ub - 1)
+  scale * exp(log_p_x - log_p)
 }
 
 #' @export
