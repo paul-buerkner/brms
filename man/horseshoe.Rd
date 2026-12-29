@@ -114,10 +114,8 @@ The horseshoe prior is a special shrinkage prior initially proposed by
   latent residuals), \code{sdcar} (SD of spatial CAR structures), \code{sd}
   (SD of varying coefficients).
 
-  Coefficients of class \code{b} that have their own prior (set with
-  argument \code{coef} of \code{\link{set_prior}}) are excluded from the
-  horseshoe prior. Arguments \code{par_ratio} and \code{scale_global} then
-  refer to the other coefficients only.
+  The prior does not apply to coefficients of class \code{b} that have their
+  own prior (see \code{\link{set_prior}}).
 }
 \examples{
 set_prior(horseshoe(df = 3, par_ratio = 0.1))

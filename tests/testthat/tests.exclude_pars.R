@@ -26,7 +26,7 @@ test_that("exclude_pars returns expected parameter names", {
 
   fit <- brm(y ~ s(x1) + x2, dat, empty = TRUE)
   ep <- brms:::exclude_pars(fit)
-  expect_true("zs_1_1" %in% ep)
+  expect_true(all(c("zs_1_1", "par_b", "par_bs") %in% ep))
 
   fit <- brm(bf(y ~ eta, eta ~ x1 + s(x2), nl = TRUE), dat, empty = TRUE)
   ep <- brms:::exclude_pars(fit)

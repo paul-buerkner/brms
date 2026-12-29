@@ -511,27 +511,22 @@ stan_prior_non_centered <- function(class = "b", suffix = "", suffix_class = "",
   lpdf <- stan_lpdf_name(normalize)
   excluded <- special_prior_excluded(prior, px, coef)
   if (any(excluded)) {
-    # only coefficients of prior class 'b' can have their own prior
-    stopifnot(class == "b", !nzchar(suffix_class))
-    px <- check_prefix(px)
     if (all(excluded)) {
       # the special prior does not apply to any of these coefficients
       class_prior <- find_rows(
         prior, class = "b", coef = "", group = "", ls = px
       )
       prior$prior[class_prior] <- ""
-      out <- stan_prior(
+      return(stan_prior(
         prior, class = "b", coef = coef, type = glue("vector[{Ksfx}]"),
         px = px, suffix = suffix, header_type = "vector",
         comment = comment, normalize = normalize
-      )
-      return(out)
+      ))
     }
-    out <- stan_prior_non_centered_excl(
+    return(stan_prior_non_centered_excl(
       suffix = suffix, Ksfx = Ksfx, prior = prior, coef = coef,
       px = px, excluded = excluded, normalize = normalize
-    )
-    return(out)
+    ))
   }
   str_add(out$tpar_def) <- glue(
     "  vector[{Ksfx}] {csfx2};  // scaled coefficients\n"

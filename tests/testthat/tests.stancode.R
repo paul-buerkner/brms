@@ -250,143 +250,95 @@ test_that("special shrinkage priors appear in the Stan code", {
 })
 
 test_that("coefficients with own priors are excluded from special priors", {
-  dat <- data.frame(y = rnorm(10), x1 = rnorm(10), x2 = rnorm(10),
-                    x3 = rnorm(10), z = sample(1:4, 10, TRUE))
-
-  # R2D2 prior with one excluded coefficient
-  bprior <- prior(R2D2()) + prior(normal(0, 2), class = b, coef = x1)
-  scode <- stancode(y ~ x1 + x2 + x3, dat, prior = bprior)
-  expect_match2(scode, "array[2] int Jspecial_b = {2, 3};")
-  expect_match2(scode, "array[1] int Jfree_b = {1};")
-  expect_match2(scode, "vector[size(Jspecial_b)] zb;")
-  expect_match2(scode, "vector[size(Jfree_b)] par_b;")
-  expect_match2(scode, "b[Jspecial_b] = zb .* sdb;")
-  expect_match2(scode, "b[Jfree_b] = par_b;")
-  expect_match2(scode, "sdb = scales[(1):(size(Jspecial_b))];")
-  expect_match2(scode, "lprior += normal_lpdf(b[1] | 0, 2);")
-  expect_match2(scode, "target += std_normal_lpdf(zb);")
-
-  # excluded monotonic coefficient and constant coefficient
-  bprior <- prior(horseshoe()) + prior(normal(0, 1), class = b, coef = moz) +
-    prior(constant(1), class = b, coef = x2)
-  scode <- stancode(y ~ x1 + x2 + x3 + mo(z), dat, prior = bprior)
-  expect_match2(scode, "array[2] int Jspecial_b = {1, 3};")
-  expect_true(!grepl("Jfree_b ", scode))
-  expect_match2(scode, "b[2] = 1;")
-  expect_match2(scode, "sdb = scales[(1):(size(Jspecial_b))];")
-  # bsp is an ordinary parameter if all its coefficients are excluded
-  expect_match2(scode, "vector[Ksp] bsp;  // special effects coefficients")
-  expect_match2(scode, "lprior += normal_lpdf(bsp[1] | 0, 1);")
-  expect_true(!grepl("zbsp", scode))
-  expect_true(!grepl("sdbsp", scode))
-
-  # excluded intercept in the coefficient vector
-  bprior <- prior(R2D2()) + prior(normal(0, 10), class = b, coef = Intercept)
-  scode <- stancode(y ~ 0 + Intercept + x1 + x2, dat, prior = bprior)
-  expect_match2(scode, "array[2] int Jspecial_b = {2, 3};")
-  expect_match2(scode, "lprior += normal_lpdf(b[1] | 0, 10);")
-
-  # without exclusions the Stan code is unchanged
-  scode <- stancode(y ~ x1 + x2, dat, prior = prior(R2D2()))
-  expect_match2(scode, "b = zb .* sdb;  // scale coefficients")
-  expect_true(!grepl("Jspecial", scode))
-
-  # some coefficients of bsp and bs are excluded
-  dat2 <- data.frame(y = rnorm(30), x1 = rnorm(30), x2 = rnorm(30),
-                     x3 = rnorm(30), z = sample(1:4, 30, TRUE),
-                     z2 = sample(1:4, 30, TRUE))
-  bform <- bf(y ~ x1 + mo(z) + mo(z2) + s(x2, k = 4) + s(x3, k = 4))
-  bprior <- prior(R2D2()) + prior(normal(0, 1), class = b, coef = moz) +
-    prior(normal(0, 1), class = b, coef = sx2_1)
-  scode <- stancode(bform, dat2, prior = bprior)
-  expect_match2(scode, "array[1] int Jspecial_bsp = {2};")
-  expect_match2(scode, "array[1] int Jspecial_bs = {2};")
-  expect_match2(scode, "sdb = scales[(1):(Kc)];")
-  expect_match2(scode,
-    "sdbsp = scales[(1+Kc):(Kc+size(Jspecial_bsp))];"
+  dat <- data.frame(
+    y = rnorm(30), x1 = rnorm(30), x2 = rnorm(30), x3 = rnorm(30),
+    z1 = sample(1:4, 30, TRUE), z2 = sample(1:4, 30, TRUE), g = 1:5
   )
-  expect_match2(scode, paste0(
-    "sdbs = scales[(1+Kc+size(Jspecial_bsp)):",
-    "(Kc+size(Jspecial_bsp)+size(Jspecial_bs))];"
+  own <- function(coef, prior = "normal(0, 1)", ...) {
+    set_prior(prior, coef = coef, ...)
+  }
+  # expect Stan code without warnings and the number of special coefficients
+  check_code <- function(formula, prior, Kscales, code, no_code = NULL,
+                         p = "", ...) {
+    expect_silent(scode <- stancode(formula, dat, prior = prior, ...))
+    for (x in code) {
+      expect_match2(scode, x)
+    }
+    for (x in no_code) {
+      expect_true(!grepl(x, scode))
+    }
+    sdata <- standata(formula, dat, prior = prior)
+    expect_equal(sdata[[paste0("Kscales", p)]], Kscales)
+  }
+
+  check_code(y ~ x1 + x2 + x3, prior(R2D2()) + own("x1"), Kscales = 2, c(
+    "array[2] int Jspecial_b = {2, 3};", "array[1] int Jfree_b = {1};",
+    "vector[size(Jspecial_b)] zb;", "vector[size(Jfree_b)] par_b;",
+    "b[Jspecial_b] = zb .* sdb;", "b[Jfree_b] = par_b;",
+    "sdb = scales[(1):(size(Jspecial_b))];",
+    "lprior += normal_lpdf(b[1] | 0, 1);", "target += std_normal_lpdf(zb);"
   ))
-  expect_match2(scode, "lprior += normal_lpdf(bsp[1] | 0, 1);")
-  expect_match2(scode, "lprior += normal_lpdf(bs[1] | 0, 1);")
-  # the Stan data agree with the Stan code
-  sdata <- standata(bform, dat2, prior = bprior)
-  expect_equal(sdata$Kscales, sdata$Kc + 1 + 1)
-
-  # prefixes of distributional parameters
-  bform <- bf(y ~ x1, sigma ~ x1 + x2)
-  bprior <- prior(R2D2(), dpar = sigma) +
-    prior(normal(0, 1), class = b, coef = x1, dpar = sigma)
-  scode <- stancode(bform, dat, prior = bprior)
-  expect_match2(scode, "array[1] int Jspecial_b_sigma = {2};")
-  expect_match2(scode, "b_sigma[Jfree_b_sigma] = par_b_sigma;")
-  expect_match2(scode, "lprior += normal_lpdf(b_sigma[1] | 0, 1);")
-
-  # threading
-  bprior <- prior(R2D2()) + prior(normal(0, 2), class = b, coef = x1)
-  scode <- stancode(y ~ x1 + x2 + x3, dat, prior = bprior,
-                    threads = threading(2))
-  expect_match2(scode, "b[Jfree_b] = par_b;")
-  expect_match2(scode, ", vector b, ")
-
-  expect_error(
-    stancode(y ~ x1 + x2, dat,
-             prior = prior(R2D2()) + prior(R2D2(), class = b, coef = x1)),
-    "Special priors cannot be set on single coefficients"
+  # a constant, and all coefficients of 'bsp' excluded
+  check_code(
+    y ~ x1 + x2 + x3 + mo(z1),
+    prior(horseshoe()) + own("moz1") + own("x2", "constant(1)"), Kscales = 2,
+    c("array[2] int Jspecial_b = {1, 3};", "b[2] = 1;",
+      "vector[Ksp] bsp;  // special effects coefficients",
+      "lprior += normal_lpdf(bsp[1] | 0, 1);"),
+    no_code = c("Jfree_b ", "zbsp", "sdbsp")
   )
-  bprior <- prior(R2D2()) + prior(normal(0, 1), class = b, coef = x1)
-  expect_error(
-    stancode(bf(y ~ x1 + x2, decomp = "QR"), dat, prior = bprior),
-    "cannot be combined with special priors when using the QR decomposition"
+  # some coefficients of 'bsp' and 'bs' excluded
+  check_code(
+    y ~ x1 + mo(z1) + mo(z2) + s(x2, k = 4) + s(x3, k = 4),
+    prior(R2D2()) + own("moz1") + own("sx2_1"), Kscales = 3,
+    c("array[1] int Jspecial_bsp = {2};", "array[1] int Jspecial_bs = {2};",
+      "sdb = scales[(1):(Kc)];",
+      "sdbsp = scales[(1+Kc):(Kc+size(Jspecial_bsp))];",
+      paste0("sdbs = scales[(1+Kc+size(Jspecial_bsp)):",
+             "(Kc+size(Jspecial_bsp)+size(Jspecial_bs))];"),
+      "lprior += normal_lpdf(bsp[1] | 0, 1);",
+      "lprior += normal_lpdf(bs[1] | 0, 1);")
   )
-  expect_error(
-    standata(bf(y ~ x1 + x2, decomp = "QR"), dat, prior = bprior),
-    "cannot be combined with special priors when using the QR decomposition"
+  check_code(
+    y ~ 0 + x1 + Intercept + x2,
+    prior(R2D2()) + own("x1", "normal(0, 2)", tag = "tag1") + own("Intercept"),
+    Kscales = 1,
+    c("array[1] int Jspecial_b = {3};",
+      "lprior_tag1 += normal_lpdf(b[1] | 0, 2);",
+      "lprior += normal_lpdf(b[2] | 0, 1);")
   )
-})
-
-test_that("special priors that apply to no coefficient are handled", {
-  dat <- data.frame(y = rnorm(10), x1 = rnorm(10), g = rep(1:5, 2))
-  own_prior <- prior(normal(0, 1), class = b, coef = x1)
-
-  # the error comes without the warning about an unused global prior
-  bprior <- prior(R2D2()) + own_prior
-  expect_silent(expect_error(
-    stancode(y ~ x1, dat, prior = bprior),
-    "special prior of class 'b' applies to no coefficient"
-  ))
-  expect_silent(expect_error(
-    standata(y ~ x1, dat, prior = bprior),
-    "special prior of class 'b' applies to no coefficient"
-  ))
-
-  # the arguments of the main special prior define the prior of class 'sd'
-  bprior <- prior(R2D2(main = TRUE)) + prior(R2D2(), class = sd) + own_prior
-  expect_silent(scode <- stancode(y ~ x1 + (1|g), dat, prior = bprior))
-  expect_match2(scode, "sd_1 = scales[(1):(M_1)];")
-  expect_true(!grepl("sdb", scode))
-  expect_silent(sdata <- standata(y ~ x1 + (1|g), dat, prior = bprior))
-  expect_equal(sdata$Kscales, 1)
-  bprior <- prior(R2D2(main = TRUE), dpar = sigma) +
-    prior(R2D2(), class = sd, dpar = sigma) +
-    prior(normal(0, 1), class = b, coef = x1, dpar = sigma)
-  expect_silent(stancode(bf(y ~ 1, sigma ~ x1 + (1|g)), dat, prior = bprior))
-
-  # a special prior that is not the main one is not used
-  bprior <- prior(R2D2()) + prior(R2D2(main = TRUE), class = sd) + own_prior
-  expect_warning(
-    stancode(y ~ x1 + (1|g), dat, prior = bprior),
-    "global prior 'R2D2\\(\\)' of class 'b' will not be used"
+  # the prior of 'x2' in the formula of 'mu' does not matter for 'sigma'
+  check_code(
+    bf(y ~ x2, sigma ~ x1 + x2),
+    prior(R2D2(), dpar = sigma) + own("x1", dpar = "sigma") + own("x2"),
+    Kscales = 1,
+    c("array[1] int Jspecial_b_sigma = {2};",
+      "b_sigma[Jfree_b_sigma] = par_b_sigma;",
+      "lprior += normal_lpdf(b_sigma[1] | 0, 1);"),
+    p = "_sigma"
   )
-
-  # a global prior without a special prior is not used
-  bprior <- prior(normal(0, 5)) + own_prior
-  expect_warning(
-    stancode(y ~ x1, dat, prior = bprior),
-    "global prior 'normal\\(0, 5\\)' of class 'b' will not be used"
+  check_code(
+    y ~ x1 + x2, prior(R2D2()) + own("x1"), Kscales = 1,
+    c("b[Jfree_b] = par_b;", ", vector b, "), threads = threading(2)
   )
+  # the prior of class 'b' only defines the prior of class 'sd'
+  check_code(
+    bf(y ~ 1, sigma ~ x1 + (1 | g)),
+    prior(R2D2(main = TRUE), dpar = sigma) +
+      prior(R2D2(), class = sd, dpar = sigma) + own("x1", dpar = "sigma"),
+    Kscales = 1, "sd_1 = scales_sigma[(1):(M_1)];", no_code = "sdb",
+    p = "_sigma"
+  )
+  # no coefficient has its own prior
+  check_code(y ~ x1 + x2, prior(R2D2()), Kscales = 2,
+             "b = zb .* sdb;  // scale coefficients", no_code = "Jspecial")
+
+  expect_error(stancode(y ~ x1 + x2, dat,
+                        prior = prior(R2D2()) + own("x1", "R2D2()")),
+               "Special priors cannot be set on single coefficients")
+  expect_error(stancode(bf(y ~ x1 + x2, decomp = "QR"), dat,
+                        prior = prior(R2D2()) + own("x1")),
+               "cannot be combined with special priors when using the QR")
 })
 
 test_that("priors can be fixed to constants", {

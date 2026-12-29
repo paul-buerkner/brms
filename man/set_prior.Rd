@@ -359,11 +359,10 @@ Define priors for specific parameters or classes of parameters.
   \code{sdcar} (SD of spatial CAR structures), \code{sd} (SD of varying
   coefficients).
 
-  If a shrinkage prior is set on class \code{b}, single coefficients
-  can still have their own prior, for example,
+  If a shrinkage prior is set on class \code{b}, single coefficients can
+  still have their own prior, for example,
   \code{set_prior("R2D2()") + set_prior("normal(0, 1)", coef = "x1")}.
-  These coefficients are then excluded from the shrinkage prior. This is not
-  possible together with the QR decomposition of the design matrix.
+  The shrinkage prior then applies only to the other coefficients.
 
   11. Fixing parameters to constants
 
