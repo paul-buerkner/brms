@@ -873,6 +873,59 @@ test_that("posterior_predict forwards p for quantile output without matching pro
   expect_true(all(qs_lo <= qs_hi))
 })
 
+test_that("posterior_predict uses one value of q per observation", {
+  skip_on_cran()
+  fit1 <- brms:::rename_pars(brms:::brmsfit_example1)
+  fit3 <- brms:::rename_pars(brms:::brmsfit_example3)
+  fit6 <- brms:::rename_pars(brms:::brmsfit_example6)
+
+  # q gives the same results as a model with q as its response
+  preps <- list(
+    prepare_predictions(fit3), prepare_predictions(fit6, resp = "volume")
+  )
+  for (prep in preps) {
+    prep_q <- prep
+    prep_q$data$Y <- rev(prep$data$Y)
+    for (output in c("probability", "density")) {
+      expect_equal(
+        posterior_predict(prep, output = output, q = prep_q$data$Y),
+        posterior_predict(prep_q, output = output)
+      )
+    }
+  }
+
+  # autocorrelation terms sort the observations internally
+  newdata <- fit1$data[c(21:40, 1:20), ]
+  prep <- prepare_predictions(fit1, newdata = newdata)
+  for (sort in c(FALSE, TRUE)) {
+    expect_equal(
+      posterior_predict(prep, output = "density", q = newdata$count,
+                        sort = sort),
+      posterior_predict(prep, output = "density", sort = sort)
+    )
+  }
+
+  # with more than one response, only a single value is accepted
+  q <- rep(2, nobs(fit6))
+  expect_equivalent(
+    posterior_predict(fit6, output = "probability", q = 2)[, , "count"],
+    posterior_predict(fit6, output = "probability", q = q, resp = "count")
+  )
+  expect_error(
+    posterior_predict(fit6, output = "density", q = q),
+    "Argument 'q' must be a single value in models with more than one"
+  )
+  expect_error(
+    posterior_predict(fit3, output = "pit", q = 1:3),
+    "Argument 'q' must have length 1 or length 30"
+  )
+  # outputs other than probabilities and densities ignore q
+  set.seed(1234)
+  pp_q <- posterior_predict(fit6, output = "random", q = q)
+  set.seed(1234)
+  expect_equal(pp_q, posterior_predict(fit6, output = "random"))
+})
+
 test_that("predict passes the arguments of the non-random outputs", {
   fit <- brms:::rename_pars(brms:::brmsfit_example3)
   draw_ids <- seq_len(5)
