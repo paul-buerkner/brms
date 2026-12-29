@@ -564,6 +564,19 @@ log_lik_weibull <- function(i, prep) {
   log_lik_weight(out, i = i, prep = prep)
 }
 
+log_lik_weibull_ph <- function(i, prep) {
+  shape <- get_dpar(prep, "shape", i = i)
+  scale <- get_dpar(prep, "mu", i = i)^(-1 / shape)
+  args <- list(shape = shape, scale = scale)
+  out <- log_lik_censor(
+    dist = "weibull", args = args, i = i, prep = prep
+  )
+  out <- log_lik_truncate(
+    out, cdf = pweibull, args = args, i = i, prep = prep
+  )
+  log_lik_weight(out, i = i, prep = prep)
+}
+
 log_lik_frechet <- function(i, prep) {
   nu <- get_dpar(prep, "nu", i = i)
   scale <- get_dpar(prep, "mu", i = i) / gamma(1 - 1 / nu)

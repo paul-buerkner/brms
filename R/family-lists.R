@@ -327,6 +327,15 @@
   )
 }
 
+.family_weibull_ph <- function() {
+  list(
+    links = c("log", "identity", "softplus", "squareplus"),
+    dpars = c("mu", "shape"), type = "real",
+    ybounds = c(0, Inf), closed = c(FALSE, NA),
+    ad = c("weights", "subset", "cens", "trunc", "mi", "index")
+  )
+}
+
 .family_exponential <- function() {
   list(
     links = c("log", "identity", "inverse", "softplus", "squareplus"),

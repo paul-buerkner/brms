@@ -1001,6 +1001,25 @@ test_that("Stan code of ordinal models is correct", {
   expect_match2(scode, "lprior += student_t_lpdf(fixed_Intercept | 3, 0, 2.5);")
 })
 
+test_that("Stan code for weibull_ph models is correct", {
+  dat <- data.frame(y = rexp(10), x = rnorm(10), cens = c(0, 1))
+  scode <- stancode(y ~ x, dat, family = weibull_ph())
+  expect_match2(scode, "mu = exp(mu);")
+  expect_match2(scode, "target += weibull_lpdf(Y | shape, exp(-log(mu) ./ shape));")
+
+  scode <- stancode(y | cens(cens) ~ x, dat, family = weibull_ph())
+  expect_match2(scode,
+    "target += weibull_lccdf(Y[Jrcens[1:Nrcens]] | shape, exp(-log(mu[Jrcens[1:Nrcens]]) ./ shape));"
+  )
+
+  scode <- stancode(bf(y ~ x, shape ~ x), dat, family = weibull_ph())
+  expect_match2(scode, "shape = exp(shape);")
+  expect_match2(scode, "target += weibull_lpdf(Y | shape, exp(-log(mu) ./ shape));")
+
+  scode <- stancode(y | trunc(ub = 10) ~ x, dat, family = weibull_ph())
+  expect_match2(scode, "weibull_lcdf(ub[n] | shape, exp(-log(mu[n]) ./ shape));")
+})
+
 test_that("Stan code for xbeta models is correct", {
   dat <- data.frame(y = rbeta(10, 1, 1), x = rnorm(10))
   scode <- stancode(y ~ x, dat, family = xbeta())

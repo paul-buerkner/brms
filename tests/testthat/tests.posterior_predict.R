@@ -192,6 +192,9 @@ test_that("posterior_predict for count and survival models runs without errors",
   prep$family$link <- "log"
   pred <- brms:::posterior_predict_weibull(i, prep = prep)
   expect_equal(length(pred), ns)
+
+  pred <- brms:::posterior_predict_weibull_ph(i, prep = prep)
+  expect_equal(length(pred), ns)
 })
 
 test_that("posterior_predict for bernoulli and beta models works correctly", {

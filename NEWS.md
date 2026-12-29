@@ -10,6 +10,9 @@ survival models. Thanks to Aki Vehtari. (#2003)
 predictive draws for most families. Thanks to Aki Vehtari. (#2020)
 * Use predicted probabilities in the calibration plots of `pp_check`, and support
 families other than `bernoulli` via argument `q`. Thanks to Aki Vehtari. (#2021)
+* Support the `weibull_ph` family, the Weibull distribution in the
+proportional hazards parameterization, whose regression coefficients are
+log hazard ratios under the default log link. (#1677)
 
 ### Bug Fixes
 

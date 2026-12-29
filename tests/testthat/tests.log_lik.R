@@ -338,6 +338,14 @@ test_that("log_lik for count and survival models works correctly", {
   ll <- brms:::log_lik_weibull(i, prep = prep)
   expect_equal(ll, c(ll_weibull))
 
+  # proportional hazards form: log h(y) + log S(y)
+  y <- prep$data$Y[i]
+  mu <- prep$dpars$mu[, i]
+  shape <- prep$dpars$shape
+  ll_weibull_ph <- log(mu) + log(shape) + (shape - 1) * log(y) - mu * y^shape
+  ll <- brms:::log_lik_weibull_ph(i, prep = prep)
+  expect_equal(ll, c(ll_weibull_ph))
+
   # keep test at the end
   prep$family$link <- "identity"
   prep$data$Y[i] <- 0

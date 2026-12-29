@@ -64,6 +64,10 @@ test_that("posterior_epred helper functions run without errors", {
   fit$family <- fit$formula$family <- weibull()
   expect_equal(dim(SW(posterior_epred(fit, summary = FALSE))), c(ndraws, nobs))
 
+  # pseudo weibull_ph model
+  fit$family <- fit$formula$family <- weibull_ph()
+  expect_equal(dim(SW(posterior_epred(fit, summary = FALSE))), c(ndraws, nobs))
+
   # pseudo binomial model
   old_formula <- fit$formula$formula
   fit$formula$formula <- update(fit$formula$formula, . | trials(100) ~ .)
@@ -124,6 +128,19 @@ test_that("posterior_epred helper functions run without errors", {
 
   mu <- SW(brms:::posterior_epred_trunc_weibull(prep, lb = -Inf, ub = Inf))
   expect_equal(dim(mu), c(ndraws, nobs))
+
+  mu <- SW(brms:::posterior_epred_trunc_weibull_ph(prep, lb = -Inf, ub = Inf))
+  expect_equal(dim(mu), c(ndraws, nobs))
+
+  # weibull_ph means for shape 2 and scale 2, that is mu = 2^(-2)
+  prep_ph <- list(dpars = list(mu = matrix(0.25, 2, 3), shape = c(2, 2)))
+  mu <- brms:::posterior_epred_weibull_ph(prep_ph)
+  expect_equal(mu, matrix(2 * gamma(1.5), 2, 3))
+  mu <- brms:::posterior_epred_trunc_weibull_ph(prep_ph, lb = -Inf, ub = Inf)
+  expect_equal(mu, matrix(2 * gamma(1.5), 2, 3))
+  mu <- brms:::posterior_epred_trunc_weibull_ph(prep_ph, lb = 0.5, ub = 4)
+  m1 <- integrate(function(y) y * dweibull(y, 2, 2), 0.5, 4)$value
+  expect_equal(mu, matrix(m1 / diff(pweibull(c(0.5, 4), 2, 2)), 2, 3))
 
   # truncated discrete models
   data <- list(Y = sample(100, 10), trials = 1:10, N = 10)
