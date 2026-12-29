@@ -71,7 +71,11 @@ as_brmsfit <- function(x, ...) {
 #' @export
 as_brmsfit.vsel <- function(x, nterms = NULL, ndraws = NULL, loo = TRUE, ...) {
   require_package("projpred", version = "3.1.0")
-  # check the model before the projection, which can take long
+  # check the input before the projection, which can take long
+  if (!is.null(list(...)[["nclusters"]])) {
+    stop2("Clustered projections are not supported. Please use argument ",
+          "'ndraws' instead of 'nclusters'.")
+  }
   check_projection_refmodel(x$refmodel)
   ndraws <- ndraws %||% ndraws(x$refmodel$fit)
   prj <- projpred::project(x, nterms = nterms, ndraws = ndraws, ...)

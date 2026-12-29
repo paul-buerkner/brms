@@ -235,6 +235,8 @@ test_that("as_brmsfit() stops for unsupported projections", {
   fit_ref <- ref_fit(y ~ x1 + x2)
   prj <- project(fit_ref, "x1", nclusters = 5)
   expect_error(as_brmsfit(prj), "Clustered projections are not supported")
+  vs <- structure(list(refmodel = prj$refmodel), class = "vsel")
+  expect_error(as_brmsfit(vs, nclusters = 5), "'ndraws' instead of 'nclusters'")
   prj <- project(fit_ref, "x1", ndraws = 1)
   expect_error(as_brmsfit(prj), "at least one projected draw")
   prj$refmodel$fit <- NULL
