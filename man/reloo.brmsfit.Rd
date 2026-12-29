@@ -84,6 +84,13 @@ to the total ELPD are then computed directly and substituted for the
 previous estimates from these \eqn{J} observations that are stored in the
 original \code{loo} object.
 
+Refitting on fewer observations can change model features that depend on
+the training data. Examples include the reference point of the intercept
+prior when predictors are centered, spline bases, and the domain used
+for an approximate Gaussian process. The ELPD can then combine
+contributions from refits with updated model specifications and
+contributions based on the original model.
+
 By default, this method uses \code{sample_new_levels = "gaussian"}
   to sample parameter values for new grouping-factor levels (see also
   \code{\link{prepare_predictions}}). This default will fail for models with

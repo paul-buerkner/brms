@@ -126,3 +126,11 @@ is.smframe <- function(x) {
 has_smooths <- function(bterms) {
   length(get_effect(bterms, target = "sm")) > 0L
 }
+
+# does a smooth have shape constraints, which brms cannot apply?
+# package 'scam' stores them in 'p.ident' and package 'mgcv' in 'Ain'
+# @param sm a smooth as returned by mgcv::smoothCon
+has_shape_constraints <- function(sm) {
+  sms <- c(list(sm), if (inherits(sm, "t2.smooth")) sm$margin)
+  any(ulapply(sms, function(x) !is.null(x$p.ident) || !is.null(x$Ain)))
+}

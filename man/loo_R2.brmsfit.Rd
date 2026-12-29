@@ -14,6 +14,8 @@
   seed = NULL,
   args_epred = list(),
   args_loglik = list(),
+  ndraws = NULL,
+  draw_ids = NULL,
   ...
 )
 }
@@ -43,6 +45,13 @@ generator.}
 
 \item{args_loglik}{A named list of further arguments passed only to
 \code{\link[brms:log_lik.brmsfit]{log_lik}}.}
+
+\item{ndraws}{Positive integer indicating how many posterior draws should
+be used. If \code{NULL} (the default) all draws are used. Ignored if
+\code{draw_ids} is not \code{NULL}.}
+
+\item{draw_ids}{An integer vector specifying the posterior draws to be used.
+If \code{NULL} (the default), all draws are used.}
 
 \item{...}{Further arguments passed to both
 \code{\link[brms:posterior_epred.brmsfit]{posterior_epred}} and

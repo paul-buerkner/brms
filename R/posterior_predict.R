@@ -31,9 +31,10 @@
 #'   \code{"density"}, or \code{"quantile"}. See Details for more
 #'   information.
 #' @param q Optional values at which to evaluate probabilities, PIT
-#'   values, or densities. Only used if \code{output} is
-#'   \code{"probability"}, \code{"pit"}, or \code{"density"}.
-#'   Defaults to the observed responses. See Details.
+#'   values, or densities: a single value or one value per observation.
+#'   Only used if \code{output} is \code{"probability"}, \code{"pit"},
+#'   or \code{"density"}. Defaults to the observed responses. See
+#'   Details.
 #' @param p Probabilities at which to evaluate quantiles. Only used
 #'   and required if \code{output = "quantile"}.
 #' @param lower.tail Logical; If \code{TRUE} (default), return
@@ -82,10 +83,12 @@
 #'   }
 #'
 #'   If \code{q} is \code{NULL}, the observed response values are used.
-#'   Argument \code{p} must be supplied when
-#'   \code{output = "quantile"}. Not all response families support
-#'   outputs other than \code{"random"} yet; requesting an unsupported
-#'   combination raises an error.
+#'   One value of \code{q} per observation follows the row order of the
+#'   data (or of \code{newdata}). In multivariate models with more than
+#'   one response, \code{q} must be a single value. Argument \code{p}
+#'   must be supplied when \code{output = "quantile"}. Not all response
+#'   families support outputs other than \code{"random"} yet; requesting
+#'   an unsupported combination raises an error.
 #'
 #'   For truncated discrete models only: In the absence of any general
 #'   algorithm to sample from truncated discrete distributions, rejection
@@ -169,13 +172,22 @@ posterior_predict.brmsfit <- function(
 }
 
 #' @export
-posterior_predict.mvbrmsprep <- function(object, ...) {
+posterior_predict.mvbrmsprep <- function(object, output = "random", q = NULL,
+                                         ...) {
+  output <- match.arg(
+    output, c("random", "probability", "pit", "density", "quantile")
+  )
+  if (output %in% c("probability", "pit", "density") && length(q) > 1L) {
+    stop2("Argument 'q' must be a single value in models with more than ",
+          "one response. Use argument 'resp' to select one response.")
+  }
   if (length(object$mvpars$rescor)) {
     object$mvpars$Mu <- get_Mu(object)
     object$mvpars$Sigma <- get_Sigma(object)
-    out <- posterior_predict.brmsprep(object, ...)
+    out <- posterior_predict.brmsprep(object, output = output, q = q, ...)
   } else {
-    out <- lapply(object$resps, posterior_predict, ...)
+    out <- lapply(object$resps, posterior_predict, output = output, q = q,
+                  ...)
     along <- ifelse(length(out) > 1L, 3, 2)
     out <- do_call(abind, c(out, along = along))
   }
@@ -187,7 +199,7 @@ posterior_predict.brmsprep <- function(object, transform = NULL, sort = FALSE,
                                        summary = FALSE, robust = FALSE,
                                        probs = c(0.025, 0.975),
                                        cores = NULL, output = "random",
-                                       p = NULL, ...) {
+                                       q = NULL, p = NULL, ...) {
   # pass p = NULL explicitly to avoid partial arg matching problem with probs
   output <- match.arg(
     output, c("random", "probability", "pit", "density", "quantile")
@@ -210,8 +222,9 @@ posterior_predict.brmsprep <- function(object, transform = NULL, sort = FALSE,
   pp_fun <- paste0("posterior_predict_", object$family$fun)
   pp_fun <- get(pp_fun, asNamespace("brms"))
   N <- choose_N(object)
-  out <- plapply(seq_len(N), pp_fun, .cores = cores, prep = object,
-    output = output, p = p, ...)
+  q <- validate_pp_q(q, output = output, prep = object, N = N)
+  out <- plapply(seq_len(N), pp_obs_with_q, .cores = cores, pp_fun = pp_fun,
+    q = q, prep = object, output = output, p = p, ...)
   if (grepl("_mv$", object$family$fun)) {
     out <- do_call(abind, c(out, along = 3))
     out <- aperm(out, perm = c(1, 3, 2))
@@ -241,12 +254,19 @@ posterior_predict.brmsprep <- function(object, transform = NULL, sort = FALSE,
     out <- do_call(transform, list(out))
   }
   attr(out, "levels") <- object$cats
+  # only for compatibility with the 'predict' method
   if (summary) {
-    # only for compatibility with the 'predict' method
-    if (is_ordinal(object$family)) {
+    # random draws and quantiles of ordinal and categorical models are
+    # categories, and the other outputs are numbers
+    is_category <- output %in% c("random", "quantile")
+    if (is_category && is_ordinal(object$family)) {
       levels <- seq_len(max(object$data$nthres) + 1)
+      if (has_extra_cat(object$family)) {
+        # the extra category has the value 0
+        levels <- c(0L, levels)
+      }
       out <- posterior_table(out, levels = levels)
-    } else if (is_categorical(object$family)) {
+    } else if (is_category && is_categorical(object$family)) {
       levels <- seq_len(object$data$ncat)
       out <- posterior_table(out, levels = levels)
     } else {
@@ -272,21 +292,25 @@ posterior_predict.brmsprep <- function(object, transform = NULL, sort = FALSE,
 #' @param probs  The percentiles to be computed by the \code{quantile}
 #'  function. Only used if \code{summary} is \code{TRUE}.
 #'
-#' @return An \code{array} of predicted response values.
+#' @return An \code{array} of predicted response values or related
+#'   quantities (see argument \code{output}).
 #'   If \code{summary = FALSE} the output resembles those of
 #'   \code{\link{posterior_predict.brmsfit}}.
 #'
 #'   If \code{summary = TRUE} the output depends on the family: For categorical
-#'   and ordinal families, the output is an N x C matrix, where N is the number
-#'   of observations, C is the number of categories, and the values are
-#'   predicted category probabilities. For all other families, the output is a N
-#'   x E matrix where E = \code{2 + length(probs)} is the number of summary
-#'   statistics: The \code{Estimate} column contains point estimates (either
-#'   mean or median depending on argument \code{robust}), while the
-#'   \code{Est.Error} column contains uncertainty estimates (either standard
-#'   deviation or median absolute deviation depending on argument
-#'   \code{robust}). The remaining columns starting with \code{Q} contain
-#'   quantile estimates as specified via argument \code{probs}.
+#'   and ordinal families with \code{output} \code{"random"} or
+#'   \code{"quantile"}, the output is an N x C matrix, where N is the number
+#'   of observations, C is the number of categories (for
+#'   \code{hurdle_cumulative}, including the extra hurdle category), and the
+#'   values are the proportions of the draws in each category. For all other
+#'   cases, the output is a N x E matrix where E = \code{2 + length(probs)}
+#'   is the number of summary statistics: The \code{Estimate} column contains
+#'   point estimates (either mean or median depending on argument
+#'   \code{robust}), while the \code{Est.Error} column contains uncertainty
+#'   estimates (either standard deviation or median absolute deviation
+#'   depending on argument \code{robust}). The remaining columns starting
+#'   with \code{Q} contain quantile estimates as specified via argument
+#'   \code{probs}.
 #'
 #' @seealso \code{\link{posterior_predict.brmsfit}}
 #'
@@ -319,7 +343,9 @@ predict.brmsfit <- function(object, newdata = NULL, re_formula = NULL,
                             negative_rt = FALSE, ndraws = NULL, draw_ids = NULL,
                             sort = FALSE, ntrys = 5, cores = NULL, summary = TRUE,
                             robust = FALSE, probs = c(0.025, 0.975),
-                            output = "random", ...) {
+                            output = "random", q = NULL, p = NULL,
+                            lower.tail = TRUE, log.p = FALSE, log = FALSE,
+                            ...) {
   contains_draws(object)
   object <- restructure(object)
   prep <- prepare_predictions(
@@ -329,7 +355,8 @@ predict.brmsfit <- function(object, newdata = NULL, re_formula = NULL,
   posterior_predict(
     prep, transform = transform, ntrys = ntrys, negative_rt = negative_rt,
     sort = sort, cores = cores, summary = summary, robust = robust,
-    probs = probs, output = output
+    probs = probs, output = output, q = q, p = p, lower.tail = lower.tail,
+    log.p = log.p, log = log
   )
 }
 
@@ -769,7 +796,8 @@ posterior_predict_xbeta <- function(i, prep, output = "random", ...) {
                             nu = kappa, ...)
 }
 
-posterior_predict_ordbeta <- function(i, prep, ...) {
+posterior_predict_ordbeta <- function(i, prep, output = "random", ...) {
+  validate_pp_output_support("ordbeta", output)
   # mu is already on response scale (0-1) after brms applies link function
   mu <- get_dpar(prep, "mu", i = i)
   phi <- get_dpar(prep, "phi", i = i)
@@ -822,9 +850,88 @@ posterior_predict_zero_inflated_asym_laplace <- function(i, prep,
   out
 }
 
-posterior_predict_cox <- function(i, prep, output = "random", ...) {
-  stop2("Cannot sample from the posterior predictive ",
-        "distribution for family 'cox'.")
+posterior_predict_cox <- function(i, prep, output = "random", q = NULL, ...) {
+  sbhaz <- prep$bhaz$sbhaz[[prep$bhaz$Jgrbhaz[i]]]
+  basis <- prep$bhaz$basis
+  tail <- prep$bhaz$tail
+  mu <- get_dpar(prep, "mu", i = i)
+  haz_q <- list()
+  if (output %in% c("probability", "pit", "density")) {
+    if (is.null(q)) {
+      q <- prep$data$Y[i]
+    }
+    # the CDF and the density need the baseline hazard at 'q'
+    haz_q <- bhaz_at_times(q, sbhaz, basis, tail)
+  }
+  if (is.null(prep$data$lb) && is.null(prep$data$ub)) {
+    out <- predict_continuous_helper(
+      i = i, prep = prep, output = output, distribution = "cox", q = q,
+      mu = mu, bhaz = haz_q$bhaz, cbhaz = haz_q$cbhaz, sbhaz = sbhaz,
+      basis = basis, tail = tail, ...
+    )
+  } else {
+    out <- posterior_predict_trunc_cox(
+      i, prep = prep, output = output, mu = mu, sbhaz = sbhaz,
+      basis = basis, tail = tail, q = q, haz_q = haz_q, ...
+    )
+  }
+  out
+}
+
+# predictions of truncated cox models
+# the generic helpers evaluate the CDF at the truncation bounds with the
+# arguments of the response, but the CDF of the cox model needs the
+# cumulative baseline hazard at each bound
+# @param i,prep,output,q,p,lower.tail,log.p,log see 'posterior_predict'
+# @param mu,sbhaz,basis,tail arguments of 'qcox'
+# @param haz_q baseline hazard and cumulative baseline hazard at 'q'
+# @return a vector with one value per draw
+posterior_predict_trunc_cox <- function(i, prep, output, mu, sbhaz, basis,
+                                        tail, q = NULL, haz_q = NULL,
+                                        p = NULL, lower.tail = TRUE,
+                                        log.p = FALSE, log = FALSE, ...) {
+  lb <- prep$data$lb[i] %||% -Inf
+  ub <- prep$data$ub[i] %||% Inf
+  cbhaz_lb <- prep$bhaz$cbhaz_lb[, i] %||% 0
+  cbhaz_ub <- prep$bhaz$cbhaz_ub[, i] %||% Inf
+  # log probability between the bounds relative to the survival at 'lb'
+  log_prob <- log1m_exp(mu * (cbhaz_lb - cbhaz_ub))
+  if (output %in% c("random", "quantile")) {
+    if (output == "random") {
+      # use inverse CDF sampling
+      p <- runif(prep$ndraws)
+    } else {
+      if (is.null(p)) {
+        stop2("Argument 'p' must be specified when output = 'quantile'.")
+      }
+      p <- validate_p_dist(p, lower.tail = lower.tail, log.p = log.p)
+    }
+    # log survival of the quantiles of the distribution without truncation
+    log_surv <- -mu * cbhaz_lb + log1p(-p * exp(log_prob))
+    out <- qcox(
+      log_surv, mu, sbhaz, basis, tail = tail, lower.tail = FALSE,
+      log.p = TRUE
+    )
+  } else if (output == "density") {
+    out <- log(mu * haz_q$bhaz) - mu * (haz_q$cbhaz - cbhaz_lb) - log_prob
+    out[q < lb | q > ub] <- -Inf
+    if (!log) {
+      out <- exp(out)
+    }
+  } else if (output %in% c("probability", "pit")) {
+    out <- exp(log1m_prob(mu * (cbhaz_lb - haz_q$cbhaz)) - log_prob)
+    out[q < lb] <- 0
+    out[q > ub] <- 1
+    if (!lower.tail) {
+      out <- 1 - out
+    }
+    if (log.p) {
+      out <- log(out)
+    }
+  } else {
+    stop2("Output '", output, "' is not supported for truncated cox models.")
+  }
+  out
 }
 
 posterior_predict_hurdle_poisson <- function(i, prep, output = "random", ...) {
@@ -1156,15 +1263,15 @@ posterior_predict_mixture <- function(i, prep, output = "random", ...) {
 
 # ------------ predict helper-functions ----------------------
 
-# families that currently only support output = "random"
-# (multivariate, time-series, compositional, and diffusion models)
+# families that currently only support output = "random" (multivariate,
+# time-series, compositional, diffusion, and ordered beta models)
 pp_output_random_only_families <- c(
   "gaussian_mv", "student_mv",
   "gaussian_time", "student_time",
   "gaussian_lagsar", "student_lagsar",
   "gaussian_errorsar", "student_errorsar",
   "gaussian_fcor", "student_fcor",
-  "wiener",
+  "wiener", "ordbeta",
   "multinomial", "dirichlet_multinomial",
   "dirichlet", "dirichlet2", "logistic_normal",
   "mixture"
@@ -1186,6 +1293,46 @@ validate_pp_output_support <- function(family_fun, output) {
     )
   }
   invisible(NULL)
+}
+
+# validate the values at which to evaluate non-random outputs
+# @param q NULL, a single value, or one value per observation
+#   in the row order of the data
+# @param output validated output type
+# @param prep a 'brmsprep' object
+# @param N number of observations
+# @return NULL or a vector of length N in the order of 'prep'
+validate_pp_q <- function(q, output, prep, N) {
+  if (is.null(q) || !output %in% c("probability", "pit", "density")) {
+    return(NULL)
+  }
+  if (length(q) == 1L) {
+    return(rep(q, N))
+  }
+  if (length(q) != N) {
+    stop2("Argument 'q' must have length 1 or length ", N,
+          " (the number of observations), not length ", length(q), ".")
+  }
+  if (length(prep$old_order)) {
+    # time series models sort the observations internally
+    q <- q[order(prep$old_order)]
+  }
+  q
+}
+
+# call a family-specific posterior_predict function for one observation
+# a function defined inside posterior_predict() would send the whole model fit
+# to each worker if 'cores' is larger than 1
+# @param i index of the observation
+# @param ... arguments passed to 'pp_fun'
+# @param pp_fun a family-specific posterior_predict function
+# @param q NULL or a vector with one value per observation
+# @return the output of 'pp_fun'
+pp_obs_with_q <- function(i, ..., pp_fun, q = NULL) {
+  if (is.null(q)) {
+    return(pp_fun(i, ...))
+  }
+  pp_fun(i, q = q[i], ...)
 }
 
 # random numbers from (possibly truncated) continuous distributions
@@ -1412,7 +1559,7 @@ predict_discrete_helper <- function(i, prep, output, distribution, ntrys = 5,
 # @param lb optional lower truncation bound
 # @param ub optional upper truncation bound
 # @param randomized logical indicating whether to use the randomized PIT
-# @param lower.tail logical; if TRUE (default) probabilities are P(X < x)
+# @param lower.tail logical; if TRUE (default) probabilities are P(X <= x)
 # otherwise, P(X > x)
 # @param log.p logical; if TRUE probabilities p are given as log(p)
 # @param ... additional arguments passed to the distribution functions
@@ -1426,6 +1573,15 @@ pp_cdf <- function(q, distribution, lb, ub, randomized, lower.tail = TRUE,
   int_response <- as_one_logical(int_response)
   args <- validate_distribution_args(distribution, fun_prefix = "p", ...)
   pdist <- paste0("p", distribution)
+  if (is.null(lb) && is.null(ub) && !randomized) {
+    pdist_formals <- names(formals(match.fun(pdist)))
+    if (all(c("lower.tail", "log.p") %in% pdist_formals)) {
+      # the distribution function computes the upper tail and the log itself,
+      # which keeps the precision of probabilities close to 0 or 1
+      return(do_call(pdist, c(list(q), args, lower.tail = lower.tail,
+                              log.p = log.p)))
+    }
+  }
   # the lower bound is inclusive for integer responses, and ceiling() keeps
   # a non-integer bound on the support it admits, as log_lik does; see #1923
   lb_internal <- if (int_response && !is.null(lb)) ceiling(lb) - 1 else lb

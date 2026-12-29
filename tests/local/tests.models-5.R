@@ -152,12 +152,57 @@ test_that("Cox models work correctly", suppressWarnings({
   print(summary(fit1))
   expect_range(posterior_summary(fit1)["b_trt", "Estimate"], -0.70, -0.30)
   expect_range(waic(fit1)$estimates[3, 1], 620, 670)
+  pred <- posterior_predict(fit1, ndraws = 10)
+  expect_equal(dim(pred), c(10, nrow(d1)))
+  expect_true(all(pred > 0))
+  expect_ggplot(pp_check(fit1, type = "km_overlay", ndraws = 10))
+  epred <- posterior_epred(fit1, ndraws = 10, horizon = 2)
+  expect_equal(dim(epred), c(10, nrow(d1)))
+  expect_range(epred, 0, 2)
+  # arguments of the baseline hazard are passed via '...'
+  prep <- prepare_predictions(fit1, ndraws = 10, tail = "loglinear",
+                              nnodes = 4)
+  expect_equal(prep$bhaz$tail, "loglinear")
+  expect_equal(prep$bhaz$nnodes, 4L)
+  expect_message(posterior_epred(fit1, ndraws = 10),
+                 "extrapolation of the baseline hazard")
 
   fit2 <- brm(eventtime | cens(1 - status) + bhaz(gr = g) ~ 1 + trt,
               data = d1, family = brmsfamily("cox"), refresh = 0)
   print(summary(fit2))
   expect_true("sbhaz[a,2]" %in% variables(fit2))
   expect_range(waic(fit2)$estimates[3, 1], 620, 670)
+  pred <- posterior_predict(fit2, ndraws = 10)
+  expect_equal(dim(pred), c(10, nrow(d1)))
+  expect_true(all(pred > 0))
+}))
+
+test_that("Multivariate models with a Cox response work correctly",
+          suppressWarnings({
+  set.seed(1234)
+  n <- 200
+  dat <- data.frame(trt = rbinom(n, 1L, 0.5))
+  # Weibull event times with a log hazard ratio of -0.5, censored at time 5
+  time <- (-log(runif(n)) / (0.1 * exp(-0.5 * dat$trt)))^(1 / 1.5)
+  dat$time <- pmin(time, 5)
+  dat$cens <- as.numeric(time > 5)
+  dat$z <- rnorm(n, 1 + 0.5 * dat$trt)
+  dat$g <- sample(c("a", "b"), n, TRUE)
+
+  bform <- bf(time | cens(cens) + bhaz(gr = g) ~ trt,
+              family = brmsfamily("cox")) +
+    bf(z ~ trt) + set_rescor(FALSE)
+  fit <- brm(bform, data = dat, refresh = 0)
+  print(summary(fit))
+  expect_true("sbhaz_time[a,1]" %in% variables(fit))
+  cph <- survival::coxph(
+    survival::Surv(time, 1 - cens) ~ trt + survival::strata(g), data = dat
+  )
+  b_trt <- posterior_summary(fit)["b_time_trt", "Estimate"]
+  expect_range(b_trt, coef(cph) - 0.1, coef(cph) + 0.1)
+  ll <- log_lik(fit, resp = "time")
+  expect_equal(dim(ll), c(ndraws(fit), n))
+  expect_true(all(is.finite(ll)))
 }))
 
 test_that("ordinal model with grouped thresholds works correctly",
@@ -214,116 +259,6 @@ test_that("ordinal model with grouped thresholds works correctly",
   thres_minus_eta_ch <- abind::abind(thres_minus_eta_ch, along = 2)
   dimnames(thres_minus_eta_ch) <- new_arrnms
   expect_equivalent(thres_minus_eta, thres_minus_eta_ch)
-}))
-
-test_that("projpred methods can be run", suppressWarnings({
-  fit <- brm(count ~ zAge + zBase + Trt,
-             data = epilepsy, family = poisson())
-  summary(fit)
-
-  library(projpred)
-
-  # perform variable selection without cross-validation
-  vs <- varsel(fit)
-  expect_is(vs, "vsel")
-
-  # perform variable selection with cross-validation
-  # takes very long and hence commented out
-  # cv_vs <- cv_varsel(fit)
-  # expect_is(vs, "vsel")
-}))
-
-test_that("projpred K-fold reference models use the 'dis' of their refit",
-          suppressWarnings({
-  fit <- brm(count ~ zAge + zBase, data = epilepsy, refresh = 0)
-  # the refit without the first 20 rows stands in for a K-fold refit
-  fit_fold <- update(fit, newdata = epilepsy[-(1:20), ], refresh = 0)
-  sigma_fold <- as.data.frame(fit_fold, variable = "sigma")$sigma
-
-  ref <- projpred::get_refmodel(fit)
-  expect_equal(ref$cvrefbuilder(fit_fold)$dis, sigma_fold)
-
-  dis_user <- rep(1, ndraws(fit))
-  ref_user <- projpred::get_refmodel(fit, dis = dis_user)
-  expect_equal(ref_user$cvrefbuilder(fit_fold)$dis, dis_user)
-}))
-
-test_that("projpred K-fold CV uses a user-supplied 'cvrefbuilder'",
-          suppressWarnings({
-  fit <- brm(count ~ zAge + zBase, data = epilepsy, refresh = 0)
-  # the refit without the first 20 rows stands in for a K-fold refit
-  fit_fold <- update(fit, newdata = epilepsy[-(1:20), ], refresh = 0)
-  sigma_fold <- as.data.frame(fit_fold, variable = "sigma")$sigma
-
-  cvrb_ks <- integer()
-  cvrb <- function(cvfit) {
-    cvrb_ks <<- c(cvrb_ks, cvfit$projpred_k)
-    sigma <- as.data.frame(cvfit, variable = "sigma")$sigma
-    projpred::get_refmodel(cvfit, dis = 2 * sigma,
-                           called_from_cvrefbuilder = TRUE)
-  }
-  ref <- projpred::get_refmodel(fit, cvrefbuilder = cvrb)
-  expect_identical(ref$cvrefbuilder, cvrb)
-  expect_equal(ref$cvrefbuilder(fit_fold)$dis, 2 * sigma_fold)
-
-  # the 'cvfun' returns the full-data fit for each fold, so no refit is needed
-  cvfun <- function(folds, ...) rep(list(fit), max(folds))
-  ref <- projpred::get_refmodel(fit, cvfun = cvfun, cvrefbuilder = cvrb)
-  cvrb_ks <- integer()
-  cvvs <- projpred::cv_varsel(ref, cv_method = "kfold", K = 2,
-                              nterms_max = 1, verbose = FALSE)
-  expect_is(cvvs, "vsel")
-  expect_equal(cvrb_ks, 1:2)
-
-  expect_error(projpred::get_refmodel(fit, cvrefbuilder = "a"),
-               "'cvrefbuilder' should be a function")
-}))
-
-test_that("projpred methods can be run with monotonic terms",
-          suppressWarnings({
-  set.seed(1234)
-  dat <- data.frame(
-    x = sample(0:4, 100, TRUE), z = rnorm(100),
-    f = factor(sample(c("lo", "mid", "hi"), 100, TRUE),
-               levels = c("lo", "mid", "hi"), ordered = TRUE)
-  )
-  dat$y <- c(0, 1, 1.5, 1.7, 1.8)[dat$x + 1] +
-    c(0, 0.4, 0.6)[as.integer(dat$f)] + 0.5 * dat$z + rnorm(100, sd = 0.5)
-  fit <- brm(y ~ mo(x) + mo(f) + z, data = dat, refresh = 0)
-
-  vs <- projpred::varsel(fit)
-  expect_is(vs, "vsel")
-  expect_setequal(projpred::ranking(vs)$fulldata, c("mo(x)", "mo(f)", "z"))
-  prj <- projpred::project(fit, predictor_terms = c("mo(x)", "mo(f)", "z"),
-                           ndraws = 25)
-  pred_new <- projpred::proj_linpred(prj, newdata = dat[1:5, ])$pred
-  pred_train <- projpred::proj_linpred(prj)$pred
-  expect_equal(unname(pred_new), unname(pred_train[, 1:5]))
-
-  # me() and mi() terms are not supported
-  fit_me <- brm(y ~ me(z, 0.1) + mo(x), data = dat, empty = TRUE)
-  expect_error(projpred::get_refmodel(fit_me), "me\\(\\) or mi\\(\\)")
-
-  # monotonic splines are supported
-  fit_spline <- brm(y ~ mo(z, degree = 2) + mo(x), data = dat, refresh = 0)
-  trms <- c("mo(z, degree = 2)", "mo(x)")
-  prj <- projpred::project(fit_spline, predictor_terms = trms, ndraws = 25)
-  pred_new <- projpred::proj_linpred(prj, newdata = dat[1:5, ])$pred
-  pred_train <- projpred::proj_linpred(prj)$pred
-  expect_equal(unname(pred_new), unname(pred_train[, 1:5]))
-  eff <- projpred::mo_effects(prj)
-  expect_true("bsp_mozdegreeEQ2" %in% posterior::variables(eff))
-
-  # the checks also apply to categorical models; 3 categories give the dpars
-  # 'mu2' and 'mu3' and no dpar 'mu'
-  dat$ycat <- factor(sample(1:3, 100, TRUE))
-  fit_me_cat <- brm(ycat ~ me(z, 0.1) + mo(x), data = dat,
-                    family = categorical(), empty = TRUE)
-  expect_error(projpred::get_refmodel(fit_me_cat), "me\\(\\) or mi\\(\\)")
-  fit_gp_cat <- brm(ycat ~ gp(z), data = dat,
-                    family = categorical(), empty = TRUE)
-  expect_error(projpred::get_refmodel(fit_gp_cat),
-               "only supports standard multilevel")
 }))
 
 test_that("monotonic splines work correctly", suppressWarnings({

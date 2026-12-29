@@ -92,13 +92,14 @@ Authors:
 
 Other contributors:
 \itemize{
+  \item Aki Vehtari [contributor]
+  \item Florence Bockting [contributor]
   \item Jonah Gabry [contributor]
   \item Sebastian Weber [contributor]
   \item Andrew Johnson [contributor]
   \item Martin Modrak [contributor]
   \item Hamada S. Badr [contributor]
   \item Frank Weber [contributor]
-  \item Aki Vehtari [contributor]
   \item Mattan S. Ben-Shachar [contributor]
   \item Hayden Rabel [contributor]
   \item Simon C. Mills [contributor]
@@ -110,7 +111,6 @@ Other contributors:
   \item Wellington J. Silva [contributor]
   \item Luiz Carvalho [contributor]
   \item Sermet Pekin [contributor]
-  \item Florence Bockting [contributor]
 }
 
 }

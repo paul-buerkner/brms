@@ -1100,10 +1100,16 @@ PredictMat <- function(object, data, ...) {
   out
 }
 
-# convenient wrapper around mgcv::smoothCon
+# wrapper around mgcv::smoothCon that rejects shape-constrained smooths
 smoothCon <- function(object, data, ...) {
   data <- sm_prepare_data(object, data)
-  mgcv::smoothCon(object, data = data, ...)
+  out <- mgcv::smoothCon(object, data = data, ...)
+  if (has_shape_constraints(out[[1]])) {
+    label <- object$label
+    stop2("Smooth term '{label}' has shape constraints (for example ",
+          "monotonicity), which brms does not support.")
+  }
+  out
 }
 
 # mgcv doesn't handle a lot of special data types well
