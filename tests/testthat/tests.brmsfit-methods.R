@@ -742,18 +742,20 @@ test_that("pp_check has reasonable outputs", {
   pp <- SW(pp_check(fit1, type = "loo_pit_qq", cores = 1))
   expect_ggplot(pp)
   if (exists("ppc_loo_calibration", asNamespace("bayesplot"))) {
-    # the LOO types use all draws by default (after the LOO, bayesplot
-    # stops, because the response is not binary)
+    # the LOO types use all draws by default (then 'pp_check' stops,
+    # because the response is not binary and 'q' is missing)
     expect_message(
       expect_error(SW(pp_check(fit1, type = "loo_calibration", cores = 1)),
-                   "must be 0 or 1"),
+                   "need a binary response"),
       "Using all posterior draws"
     )
   }
   if (exists("ppc_calibration", asNamespace("bayesplot"))) {
-    # the calibration intervals use all draws by default
+    # the calibration intervals use all draws by default (then 'pp_check'
+    # stops, because the response is not binary and 'q' is missing)
     expect_message(
-      expect_error(pp_check(fit1, type = "calibration"), "must be 0 or 1"),
+      expect_error(pp_check(fit1, type = "calibration"),
+                   "need a binary response"),
       "Using all posterior draws"
     )
   }
@@ -841,6 +843,62 @@ test_that("pp_check computes PIT values from the predictive CDF", {
     SM(pp_check(fit1, type = "loo_pit_overlay", newdata = newdata, cores = 1)),
     "not recommended for binary data"
   )
+})
+
+test_that("pp_check passes binary events to the calibration types", {
+  skip_if_not(exists("ppc_calibration", asNamespace("bayesplot")))
+  skip_if_not("prep" %in% names(formals(bayesplot::ppc_calibration)))
+  y4 <- get_y(fit4)
+  cases <- list(
+    list(args = list(q = 2), y = y4 <= 2),
+    list(args = list(q = 2, lower.tail = FALSE), y = y4 > 2),
+    list(args = list(q = 2, output = "density"), y = y4 == 2)
+  )
+  for (case in cases) {
+    set.seed(1)
+    pp <- SM(do_call(pp_check, c(list(fit4, "calibration"), case$args)))
+    args <- modifyList(list(output = "probability"), case$args)
+    prep <- do_call(posterior_predict, c(list(fit4), args))
+    set.seed(1)
+    ref <- bayesplot::ppc_calibration(1L * case$y, prep = prep,
+                                      interval = "consistency")
+    expect_equal(pp$data, ref$data)
+  }
+  # random events for the confidence band and for mixture models
+  cases <- list(
+    list(fit4, q = 2, output = "random"),
+    list(fit4, q = 2, interval = "confidence"), list(fit5, q = 20)
+  )
+  for (args in cases) {
+    set.seed(1)
+    pp <- SM(do_call(pp_check, c(args, type = "calibration")))
+    set.seed(1)
+    yrep <- posterior_predict(args[[1]])
+    ref <- bayesplot::ppc_calibration(
+      1L * (get_y(args[[1]]) <= args$q), yrep = 1L * (yrep <= args$q),
+      interval = args$interval %||% "consistency"
+    )
+    expect_equal(pp$data, ref$data)
+  }
+
+  expect_ggplot(SM(pp_check(fit4, "calibration_overlay", q = 2)))
+  expect_ggplot(SM(pp_check(fit4, "calibration", q = 2,
+                            newdata = fit4$data[1:20, ])))
+  expect_ggplot(SM(pp_check(fit2, "calibration", q = 1)))
+  expect_ggplot(SM(pp_check(fit4, "calibration", q = 2, output = "density",
+                            log = TRUE)))
+  expect_error(SM(pp_check(fit4, "calibration_overlay", q = 2,
+                           output = "random")),
+               "needs predicted probabilities")
+  expect_error(SM(pp_check(fit4, "calibration")), "need a binary response")
+  expect_error(SM(pp_check(fit4, "calibration", output = "density")),
+               "Argument 'q' is required")
+  expect_error(SM(pp_check(fit1, "calibration", q = 1, output = "density")),
+               "requires a discrete family")
+  expect_error(SM(pp_check(fit4, "calibration", q = 1.5, output = "density")),
+               "needs a whole number")
+  expect_error(SM(pp_check(fit5, "calibration_overlay", q = 20)),
+               "not available for this model")
 })
 
 test_that("posterior_epred has reasonable outputs", {
