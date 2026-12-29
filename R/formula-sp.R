@@ -183,11 +183,10 @@ mi <- function(x, idx = NA) {
 #'   change per knot interval, and the simplex \code{simo} gives the share of
 #'   the total change in each basis function.
 #'
-#'   The default knots are the levels of an ordered factor, all integers from
-#'   the minimum to the maximum of an integer variable, or the unique values
-#'   of another numeric variable. If this gives more than 11 knots for a
-#'   numeric variable, the knots are 11 quantiles of its unique values. New
-#'   data use the knots of the original data.
+#'   The default knots are the levels of an ordered factor or the unique
+#'   values of a numeric variable. With more than 11 unique values, the knots
+#'   are 11 quantiles of these values. New data use the knots of the original
+#'   data.
 #'
 #' @seealso \code{\link{brmsformula}}
 #'
@@ -682,7 +681,20 @@ get_mo_values <- function(term, data, knots = NULL) {
   }
 
   require_package("splines2", version = "0.5.0")
-  knots <- knots %||% mo_knots(x, term$knots)
+  if (is.null(knots)) {
+    knots <- term$knots %||% 11
+    if (length(knots) == 1L) {
+      # use the unique values or this number of their quantiles
+      probs <- seq(0, 1, length.out = knots)
+      x_unique <- sort(unique(x))
+      knots <- if (length(x_unique) > knots) {
+        quantile(x_unique, probs = probs, names = FALSE)
+      } else {
+        x_unique
+      }
+    }
+    knots <- sort(unique(knots))
+  }
   nknots <- length(knots)
   if (nknots < 2L) {
     stop2("Monotonic splines need at least two different knots. ",
@@ -702,29 +714,6 @@ get_mo_values <- function(term, data, knots = NULL) {
   attr(out, "max") <- ncol(out)
   attr(out, "knots") <- knots
   out
-}
-
-# knots of a monotonic spline
-# @param x values of the monotonic variable
-# @param knots a vector of knots, the number of knots, or NULL
-# @return a sorted vector of unique knots
-mo_knots <- function(x, knots = NULL) {
-  if (length(knots) > 1L) {
-    return(sort(unique(knots)))
-  }
-  # the default number of knots is 11
-  nknots <- knots %||% 11
-  x <- sort(unique(x))
-  if (is.null(knots) && all(is_wholenumber(x)) &&
-      max(x) - min(x) + 1 <= nknots) {
-    return(seq(min(x), max(x)))
-  }
-  if (length(x) <= nknots) {
-    return(x)
-  }
-  # quantiles of the unique values avoid knots at the same value
-  probs <- seq(0, 1, length.out = nknots)
-  unique(quantile(x, probs = probs, names = FALSE))
 }
 
 # find names of variables in monotonic terms with 'degree' 0

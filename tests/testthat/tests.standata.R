@@ -431,12 +431,13 @@ test_that("standata correctly prepares data for monotonic effects", {
 test_that("standata correctly prepares data for monotonic splines", {
   skip_if_not_installed("splines2")
   dat <- data.frame(
-    y = rnorm(30), x = seq(0.5, 15, 0.5), x1 = rep(1:5, 6),
+    y = rnorm(30), x = seq(0.5, 15, 0.5), x1 = rep(c(1, 2, 3, 5, 8), 6),
     x2 = factor(rep(c("a", "b", "c"), 10), ordered = TRUE)
   )
-  # knots at the levels or at the quantiles
+  # knots at the unique values, at the levels, or at the quantiles
   knots <- list(
-    "mo(x1, degree = 1)" = 1:5, "mo(x2, degree = 1)" = 0:2,
+    "mo(x1, degree = 1)" = c(1, 2, 3, 5, 8),
+    "mo(x2, degree = 1)" = 0:2,
     "mo(x, degree = 1)" = quantile(dat$x, seq(0, 1, 0.1), names = FALSE),
     "mo(x, degree = 1, knots = 3)" = c(0.5, 7.75, 15),
     "mo(x, degree = 1, knots = c(10, 2, 5))" = c(2, 5, 10)

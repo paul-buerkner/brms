@@ -45,11 +45,10 @@ See Bürkner and Charpentier (2020) for the underlying theory. For
   change per knot interval, and the simplex \code{simo} gives the share of
   the total change in each basis function.
 
-  The default knots are the levels of an ordered factor, all integers from
-  the minimum to the maximum of an integer variable, or the unique values
-  of another numeric variable. If this gives more than 11 knots for a
-  numeric variable, the knots are 11 quantiles of its unique values. New
-  data use the knots of the original data.
+  The default knots are the levels of an ordered factor or the unique
+  values of a numeric variable. With more than 11 unique values, the knots
+  are 11 quantiles of these values. New data use the knots of the original
+  data.
 }
 \examples{
 \dontrun{
