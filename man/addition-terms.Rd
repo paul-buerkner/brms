@@ -142,7 +142,7 @@ These functions are almost solely useful when
   For Cox models, the knots of the baseline hazard splines are placed at
   the quantiles of the event times. The boundary knots span all times,
   truncation bounds, and right ends of interval censoring. Models fitted
-  with \pkg{brms} versions before 2.24.2 keep their old knots in
+  with \pkg{brms} versions before 2.24.3 keep their old knots in
   post-processing.
 
   For Cox models, argument \code{tail} of \code{bhaz} sets the baseline

@@ -477,8 +477,7 @@ stan_bhaz <- function(bterms, prior, threads, normalize, ...) {
     for (b in bound_names) {
       str_add(out$model_def) <- glue("  vector[N{resp}] cbhaz_{b}{resp};\n")
       str_add(comp_bounds) <- glue(
-        "    cbhaz_{b}{resp}[n] = ",
-        "Zcbhaz_{b}{resp}{n} * sbhaz{resp}[Jgrbhaz{resp}{n}];\n"
+        "    cbhaz_{b}{resp}[n] = Zcbhaz_{b}{resp}{n} * sbhaz{resp}[Jgrbhaz{resp}{n}];\n"
       )
     }
     str_add(out$model_comp_basic) <- glue(
@@ -512,8 +511,7 @@ stan_bhaz <- function(bterms, prior, threads, normalize, ...) {
     )
     for (b in bound_names) {
       str_add(out$model_def) <- glue(
-        "  vector[N{resp}] cbhaz_{b}{resp} = ",
-        "Zcbhaz_{b}{resp}{slice} * sbhaz{resp};\n"
+        "  vector[N{resp}] cbhaz_{b}{resp} = Zcbhaz_{b}{resp}{slice} * sbhaz{resp};\n"
       )
     }
     str_add(out$pll_args) <- glue(", vector sbhaz{resp}")
