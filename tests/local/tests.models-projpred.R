@@ -575,6 +575,33 @@ test_that("projpred stops for 'se' with 'sigma = FALSE' and missing responses",
                  "missing response values", fixed = TRUE)
 }))
 
+test_that("projpred stops for 'subset' that excludes observations",
+  suppressWarnings({
+    set.seed(1234)
+    dat <- data.frame(x1 = rnorm(20))
+    dat$y1 <- dat$x1 + rnorm(20)
+    dat$y2 <- dat$x1 + rnorm(20)
+    bform <- bf(y1 | subset(sub) ~ x1) + bf(y2 ~ x1) + set_rescor(FALSE)
+    msg <- "Projpred does not support the addition argument 'subset'"
+    dat$sub <- rep(c(0, 1), 10)
+    fit <- brm(bform, data = dat, chains = 1, iter = 500, refresh = 0)
+    expect_error(projpred::get_refmodel(fit, resp = "y1"), msg, fixed = TRUE)
+    expect_error(projpred::get_refmodel(fit, resp = "y1", latent = TRUE), msg,
+                 fixed = TRUE)
+    # the response without 'subset' is not affected
+    expect_s3_class(projpred::get_refmodel(fit, resp = "y2"), "refmodel")
+    # a subset with all rows works
+    dat_all <- dat
+    dat_all$sub <- 1
+    fit_all <- update(fit, newdata = dat_all, refresh = 0)
+    expect_s3_class(projpred::get_refmodel(fit_all, resp = "y1"), "refmodel")
+    # a subset given as an expression
+    fit_expr <- brm(bf(y1 | subset(x1 > 0) ~ x1) + bf(y2 ~ x1) +
+                      set_rescor(FALSE), data = dat, empty = TRUE)
+    expect_error(projpred::get_refmodel(fit_expr, resp = "y1"), msg,
+                 fixed = TRUE)
+}))
+
 test_that("projpred latent projection supports Gaussian 'cens' and 'trunc'",
   suppressWarnings({
     set.seed(1234)

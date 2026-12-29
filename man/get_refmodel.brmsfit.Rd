@@ -103,6 +103,9 @@ The \code{extract_model_data} function used internally by
   With \code{latent = FALSE}, \pkg{projpred} ignores the addition terms
   \code{se}, \code{mi}, \code{trunc}, \code{cens}, and \code{rate}, and
   \pkg{brms} gives a warning.
+
+  \pkg{projpred} does not support the addition term \code{subset} if it
+  excludes observations of the response.
 }
 \examples{
 \dontrun{

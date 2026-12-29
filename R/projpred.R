@@ -65,6 +65,9 @@
 #'   \code{se}, \code{mi}, \code{trunc}, \code{cens}, and \code{rate}, and
 #'   \pkg{brms} gives a warning.
 #'
+#'   \pkg{projpred} does not support the addition term \code{subset} if it
+#'   excludes observations of the response.
+#'
 #' @return A \code{refmodel} object to be used in conjunction with the
 #'   \pkg{projpred} package.
 #'
@@ -153,6 +156,16 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
   if (any(has_not_ok)) {
     stop2("Projpred only supports standard multilevel, smoothing, and ",
           "monotonic terms as well as offsets.")
+  }
+  if (has_subset(bterms)) {
+    # brms gives predictions, weights and offsets only for the rows of
+    # 'subset', but projpred needs them for all rows of 'data'
+    subset <- get_ad_values(bterms, "subset", "subset", object$data)
+    if (!all(as.logical(subset))) {
+      stop2("Projpred does not support the addition argument 'subset' if it ",
+            "excludes observations of the response. Please fit a model only ",
+            "to the observations in the subset.")
+    }
   }
   sp_terms <- get_effect(bterms, target = "sp")
   if (length(sp_terms)) {
