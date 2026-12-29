@@ -118,7 +118,12 @@ method.}
 \code{NULL}. How often shall the point estimate's value be repeated?
 Defaults to \code{1}.}
 
-\item{...}{Further arguments passed to \code{\link{validate_newdata}}.}
+\item{...}{Further arguments passed to \code{\link{validate_newdata}}.
+For family \code{cox}, also \code{horizon} (see
+\code{\link{posterior_epred.brmsfit}}), \code{tail} (see
+\code{\link[brms:addition-terms]{bhaz}}), and \code{nnodes}, the number
+of quadrature nodes between two knots of the baseline hazard in
+\code{posterior_epred} (default \code{32}).}
 }
 \value{
 An object of class \code{'brmsprep'} or \code{'mvbrmsprep'},
