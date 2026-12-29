@@ -441,6 +441,23 @@ test_that("log_lik has reasonable ouputs", {
   expect_equal(dim(log_lik(fit2)), c(ndraws(fit2), nobs(fit2)))
 })
 
+test_that("functions that need posterior draws stop for projected draws", {
+  prj <- fit3
+  class(prj) <- c("brmsfit_projection", class(prj))
+  msg <- "not available for projected draws"
+  expect_error(SW(loo(fit3, prj)), msg)
+  expect_error(SW(waic(fit3, prj)), msg)
+  expect_error(SW(loo_model_weights(fit3, prj)), msg)
+  expect_error(SW(loo_R2(prj)), msg)
+  expect_error(kfold(prj), msg)
+  expect_error(bridge_sampler(prj), msg)
+
+  # a stored criterion can be used
+  prj <- SW(add_criterion(fit3, "loo"))
+  class(prj) <- c("brmsfit_projection", class(prj))
+  expect_equal(loo(prj)$estimates, prj$criteria$loo$estimates)
+})
+
 test_that("loo has reasonable outputs", {
   skip_on_cran()
 
