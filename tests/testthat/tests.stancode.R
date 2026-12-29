@@ -2997,22 +2997,37 @@ test_that("Grouping prior weights are added to the Stan code", {
   expect_match2(scode, "target += PW_1[j] * std_normal_lpdf(z_1[, j]);")
 })
 
-test_that("smooths with a basis of package scam give an error", {
+test_that("smooths with shape constraints give an error", {
   dat <- data.frame(y = rnorm(50), x = runif(50), z = runif(50),
                     g = factor(rep(c("a", "b"), 25)))
-  # the basis can also be in a tensor product margin or in a factor smooth
-  smooths <- c(
-    "s(x, bs = 'mpd')", "s(x, bs = 'mpi', by = g)",
-    "t2(x, z, bs = c('cr', 'mpi'))", "s(x, g, bs = 'fs', xt = 'mpi')",
-    "s(x, g, bs = 'fs', xt = list(bs = 'mpi'))"
+  # this basis sets 'p.ident' as the bases of package 'scam' do
+  registerS3method(
+    "smooth.construct", "shape.smooth.spec",
+    function(object, data, knots) {
+      class(object) <- "ps.smooth.spec"
+      out <- mgcv::smooth.construct(object, data, knots)
+      out$p.ident <- rep(TRUE, ncol(out$X))
+      out
+    },
+    envir = asNamespace("mgcv")
   )
+  smooths <- c(
+    "s(x, bs = 'shape')", "s(x, bs = 'shape', by = g)",
+    "t2(x, z, bs = c('cr', 'shape'))", "s(x, g, bs = 'fs', xt = 'shape')"
+  )
+  if (exists("smooth.construct.sc.smooth.spec", asNamespace("mgcv"))) {
+    smooths <- c(
+      smooths, "s(x, bs = 'sc', xt = 'm+')",
+      "t2(x, z, bs = c('cr', 'sc'), xt = list(NULL, 'm+'))"
+    )
+    # without constraints, the basis is permitted
+    expect_match2(stancode(y ~ s(x, bs = "sc"), data = dat), "Zs_1_1")
+  }
   for (smooth in smooths) {
     bform <- as.formula(paste("y ~", smooth))
-    msg <- paste0("Smooth term '(s|t2)\\(x.*' uses basis 'mp[id]' of package ",
-                  "'scam'.*does not support the shape constraints")
+    msg <- "Smooth term '(s|t2)\\(x.*' has shape constraints"
     expect_error(stancode(bform, data = dat), msg)
     expect_error(standata(bform, data = dat), msg)
   }
-  # bases of package 'mgcv' still work
   expect_match2(stancode(y ~ s(x), data = dat), "Zs_1_1")
 })

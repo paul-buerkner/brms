@@ -16,8 +16,8 @@ families other than `bernoulli` via argument `q`. Thanks to Aki Vehtari. (#2021)
 * Fix `posterior_epred` of truncated `gaussian` and `student` models with
 `se()`, and of `gaussian` models truncated far in the tails. Thanks to Aki
 Vehtari. (#1998)
-* Raise an error for smooth terms with a basis of package `scam`, whose shape
-constraints were ignored before. Thanks to Aki Vehtari. (#2009)
+* Raise an error for smooth terms with shape constraints, for example of package
+`scam`, which were ignored before. Thanks to Aki Vehtari. (#2009)
 * Fix missing prior draws of `sample_prior = "yes"` when `normalize = FALSE`.
 Thanks to Aki Vehtari. (#1991)
 * Fix infinite log probabilities of `posterior_predict` with
