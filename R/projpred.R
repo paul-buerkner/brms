@@ -59,9 +59,7 @@
 #'
 #'   For \code{cox} models, \pkg{projpred} gets relative hazards and not event
 #'   times as predictions, so use only the performance statistics ELPD, MLPD,
-#'   and GMPD. An event before the lower boundary knot of the baseline hazard,
-#'   for example in \eqn{K}-fold cross-validation, has a log-likelihood of
-#'   \code{-Inf}.
+#'   and GMPD.
 #'
 #'   With \code{latent = FALSE}, \pkg{projpred} ignores the addition terms
 #'   \code{se}, \code{mi}, \code{trunc}, \code{cens}, and \code{rate}, and
@@ -576,11 +574,12 @@ latent_oscale_unsupported <- function(family_name, bterms, data) {
     if (length(unique(bounds$lb)) > 1L || length(unique(bounds$ub)) > 1L) {
       return("truncation bounds that vary between observations")
     }
-    # brms has no expected values for some truncated families, and Cox models
-    # need the baseline hazard at the truncation bounds
+    # brms has no expected values for some truncated families
+    # cox models need the baseline hazard at the truncation bounds
     epred_trunc_fun <- paste0("posterior_epred_trunc_", family_name)
-    if (family_name == "cox" ||
-        !exists(epred_trunc_fun, asNamespace("brms"), inherits = FALSE)) {
+    no_trunc_support <- family_name == "cox" ||
+      !exists(epred_trunc_fun, asNamespace("brms"), inherits = FALSE)
+    if (no_trunc_support) {
       return(paste0("addition argument 'trunc' in family '", family_name, "'"))
     }
   }

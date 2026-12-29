@@ -98,9 +98,7 @@ The \code{extract_model_data} function used internally by
 
   For \code{cox} models, \pkg{projpred} gets relative hazards and not event
   times as predictions, so use only the performance statistics ELPD, MLPD,
-  and GMPD. An event before the lower boundary knot of the baseline hazard,
-  for example in \eqn{K}-fold cross-validation, has a log-likelihood of
-  \code{-Inf}.
+  and GMPD.
 
   With \code{latent = FALSE}, \pkg{projpred} ignores the addition terms
   \code{se}, \code{mi}, \code{trunc}, \code{cens}, and \code{rate}, and
