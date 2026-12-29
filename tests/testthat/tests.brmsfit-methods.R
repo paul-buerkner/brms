@@ -449,7 +449,7 @@ test_that("functions that need posterior draws stop for projected draws", {
   expect_error(SW(waic(fit3, prj)), msg)
   expect_error(SW(loo_model_weights(fit3, prj)), msg)
   expect_error(SW(loo_R2(prj)), msg)
-  expect_error(kfold(prj), msg)
+  expect_error(update(prj), msg)
   expect_error(bridge_sampler(prj), msg)
 
   # a stored criterion can be used
