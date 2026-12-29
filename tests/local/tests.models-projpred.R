@@ -167,6 +167,11 @@ test_that("projpred latent projection has response-scale functions",
         expect_null(bounds_attr, info = fam)
       }
     }
+    # the traditional projection uses the draws of 'shape'
+    fit <- fits$negbinomial
+    refmodel <- get_refmodel(fit)
+    expect_equal(refmodel$dis, as.data.frame(fit, variable = "shape")$shape)
+
     # projpred has the functions for Poisson models without addition terms and
     # for Bernoulli models
     fit_pois <- brm(y_pois ~ x1 + x2 + x3, data = dat, family = poisson(),

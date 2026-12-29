@@ -237,7 +237,7 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
       if (family$family == "gaussian") {
         dis <- paste0("sigma", usc(resp))
         dis <- as.data.frame(object, variable = dis)[[dis]]
-      } else if (family$family == "Gamma") {
+      } else if (family$family %in% c("Gamma", "negbinomial")) {
         dis <- paste0("shape", usc(resp))
         dis <- as.data.frame(object, variable = dis)[[dis]]
       }
