@@ -636,6 +636,17 @@ test_that("projpred latent projection supports Gaussian 'cens' and 'trunc'",
     # the latent projection supports them
     out <- check_latent_oscale(fit, cens = dat$c_y)
     expect_equal(out$ref$dis, as.data.frame(fit, variable = "sigma")$sigma)
+
+    # a Student-t distribution with a large 'nu' gives the same results, also
+    # for the submodels
+    fit_t <- fit
+    fit_t$formula <- bf(formula(fit)$formula, nu = 1e4, family = student())
+    elpd <- lapply(list(fit, fit_t), function(x) {
+      vs <- projpred::varsel(x, latent = TRUE, nterms_max = 2, verbose = FALSE,
+                             seed = 1)
+      return(summary(vs, stats = "elpd")$perf_sub$elpd)
+    })
+    expect_equal(elpd[[2]], elpd[[1]], tolerance = 1e-3)
 }))
 
 test_that("projpred latent projection supports Gaussian 'se'",

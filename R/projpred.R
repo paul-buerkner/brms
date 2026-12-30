@@ -48,13 +48,11 @@
 #'   \code{wrhs} and \code{orhs}, respectively.
 #'
 #'   With \code{latent = TRUE}, results on the response scale are available for
-#'   most families, including ordinal, zero-inflated, and hurdle families, and
-#'   for the addition terms \code{se}, \code{trials}, \code{cens}, and
-#'   \code{trunc}. \pkg{brms} gives a warning if it does not support the
-#'   response scale for a model. With \code{se}, use only the results on the
-#'   response scale. For families with a positive mean, such as \code{Gamma},
-#'   use the log link, because the results can be \code{NA} with the inverse or
-#'   identity link.
+#'   most families, including \code{cumulative}, \code{sratio}, \code{cratio},
+#'   \code{acat}, and most zero-inflated and hurdle families, and for the
+#'   addition terms \code{se}, \code{trials}, \code{cens}, and \code{trunc}.
+#'   \pkg{brms} gives a warning if it does not support the response scale for a
+#'   model. With \code{se}, use only the results on the response scale.
 #'
 #'   For \code{cox} models, \pkg{projpred} gets relative hazards and not event
 #'   times as predictions, so use only the performance statistics ELPD, MLPD,
@@ -355,7 +353,7 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
     oscale_args <- c("latent_ilink", "latent_ll_oscale", "latent_ppd_oscale",
                      "latent_epred", "latent_y_unqs", "latent_oscale_vars")
     if (family$family %in% c("cumulative", "sratio", "cratio", "acat")) {
-      args$latent_ilink <- latent_ilink_ordinal(
+      args$latent_ilink <- args$latent_ilink %||% latent_ilink_ordinal(
         object = object, family = family, bterms = bterms, resp = resp
       )
     } else if (!any(oscale_args %in% names(args))) {
@@ -463,7 +461,7 @@ warn_wrhs_orhs <- function(arg_nm) {
 }
 
 # Construct the inverse-link function required for the latent projection in case
-# of the ordinal families.
+# of the families cumulative, sratio, cratio, and acat.
 #
 # @param object See argument `object` of get_refmodel.brmsfit(), but here, the
 #   `object` as modified inside of get_refmodel.brmsfit() is required.
@@ -494,7 +492,7 @@ latent_ilink_ordinal <- function(object, family, bterms, resp) {
   inv_link_fun <- paste0("inv_link_", family$family)
   inv_link_fun <- get(inv_link_fun, asNamespace("brms"))
   # some families use 'mu - thres' instead of 'thres - mu'
-  sign <- if (has_eta_minus_thres(family)) -1 else 1
+  thres_sign <- if (has_eta_minus_thres(family)) -1 else 1
 
   out <- function(lpreds, cl_ref, wdraws_ref = rep(1, length(cl_ref))) {
     thres_agg <- projpred::cl_agg(thres_draws, cl = cl_ref, wdraws = wdraws_ref)
@@ -509,7 +507,7 @@ latent_ilink_ordinal <- function(object, family, bterms, resp) {
       # * `lpreds` is S_agg x N (with N denoting the number of (possibly
       #   new) observations (not necessarily the original number of
       #   observations)).
-      sign * disc_agg * (thres_agg_c - lpreds)
+      thres_sign * disc_agg * (thres_agg_c - lpreds)
     }, simplify = FALSE)
     # Coerce to an S_agg x N x C_lat array:
     lpreds_thres <- do.call(abind, c(lpreds_thres, rev.along = 0))
@@ -533,11 +531,13 @@ latent_ilink_ordinal <- function(object, family, bterms, resp) {
 # `se`).
 # The functions of Cox models also use the baseline hazard.
 # Element `dis` names a dpar that is the SD of the latent Gaussian distribution
-# if the link is the identity (see latent_dis_dpar()).
+# if the link is the identity (see latent_dis_dpar()). Set it only for the
+# families of which projpred expects this (see argument `latent_lost` of
+# ?projpred::extend_family). Otherwise, the submodels get a wrong variance.
 latent_oscale_families <- function() {
   list(
     gaussian = list(dis = "sigma"),
-    student = list(),
+    student = list(dis = "sigma"),
     skew_normal = list(),
     poisson = list(),
     negbinomial = list(),
@@ -548,13 +548,13 @@ latent_oscale_families <- function() {
     hurdle_negbinomial = list(),
     weibull = list(),
     lognormal = list(dis = "sigma"),
-    shifted_lognormal = list(dis = "sigma"),
+    shifted_lognormal = list(),
     exponential = list(),
     # the names that get_refmodel() uses for 'gamma' and 'beta'
     Gamma = list(),
     Beta = list(),
     hurdle_gamma = list(),
-    hurdle_lognormal = list(dis = "sigma"),
+    hurdle_lognormal = list(),
     zero_inflated_beta = list(),
     cox = list(),
     binomial = list(),
