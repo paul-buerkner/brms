@@ -220,6 +220,36 @@ test_that("projpred latent projection supports zero-inflated and hurdle counts",
     }
 }))
 
+test_that("projpred accepts distributional parameters with only an intercept",
+  suppressWarnings({
+    set.seed(1234)
+    dat <- sim_latent_data()
+    dat$y_zinb <- ifelse(runif(nrow(dat)) < 0.2, 0, dat$y_nb)
+    dat$y_gauss <- dat$eta + rnorm(nrow(dat), sd = 0.5)
+    dat$y_ord <- dat$y_pois + 1
+
+    fit_zi <- brm(bf(y_zinb ~ x1 + x2 + x3, zi ~ 1), data = dat,
+                  family = zero_inflated_negbinomial(), refresh = 0)
+    check_latent_oscale(fit_zi, info = "zi ~ 1")
+
+    # the default 'dis' has the draws of 'sigma'
+    fit_sigma <- brm(bf(y_gauss ~ x1 + x2 + x3, sigma ~ 1), data = dat,
+                     refresh = 0)
+    sigma <- exp(as.data.frame(fit_sigma, variable = "b_sigma_Intercept")[[1]])
+    expect_equal(projpred::get_refmodel(fit_sigma)$dis, sigma)
+    expect_equal(projpred::get_refmodel(fit_sigma, latent = TRUE)$dis, sigma)
+
+    # other distributional models are not supported
+    fit_x1 <- brm(bf(y_zinb ~ x1, zi ~ x1), data = dat, empty = TRUE,
+                  family = zero_inflated_negbinomial())
+    fit_disc <- brm(bf(y_ord ~ x1, disc ~ 1), data = dat, empty = TRUE,
+                    family = cumulative())
+    for (fit in list(fit_x1, fit_disc)) {
+      expect_error(projpred::get_refmodel(fit, latent = TRUE),
+                   "Projpred does not support distributional models")
+    }
+}))
+
 test_that("projpred latent projection supports families with trials",
   suppressWarnings({
     set.seed(1234)

@@ -61,6 +61,10 @@
 #'   times as predictions, so use only the performance statistics ELPD, MLPD,
 #'   and GMPD.
 #'
+#'   \pkg{projpred} does not support distributional models, except if the
+#'   formula of a distributional parameter has only an intercept, for example
+#'   \code{zi ~ 1}.
+#'
 #'   With \code{latent = FALSE}, \pkg{projpred} ignores the addition terms
 #'   \code{se}, \code{mi}, \code{trunc}, \code{cens}, and \code{rate}, and
 #'   \pkg{brms} gives a warning.
@@ -136,8 +140,16 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
 
   # check if the model is supported by projpred
   bterms <- brmsterms(formula)
-  if (length(bterms$dpars) > 1L && !conv_cats_dpars(family)) {
-    stop2("Projpred does not support distributional models.")
+  if (!conv_cats_dpars(family)) {
+    # a dpar with only an intercept has no terms to select
+    dpars_other <- setdiff(names(bterms$dpars), "mu")
+    icpt_only <- ulapply(bterms$dpars[dpars_other], function(x) {
+      formula2str(x$formula) == "~1"
+    })
+    # latent_ilink_cumulative() needs a 'disc' without a formula
+    if (!all(icpt_only) || "disc" %in% dpars_other) {
+      stop2("Projpred does not support distributional models.")
+    }
   }
   if (conv_cats_dpars(family) && length(formula$pforms)) {
     stop2("Projpred does not support category-specific formulas.")
@@ -146,7 +158,8 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
     stop2("Projpred does not support non-linear models.")
   }
   # get_effect() checks the terms of all dpars: if conv_cats_dpars(family),
-  # the dpars are 'mu<category>' (no 'mu'); other dpars stopped above
+  # the dpars are 'mu<category>' (no 'mu'); other dpars stopped above or have
+  # only an intercept
   not_ok_term_types <- setdiff(
     all_term_types(), c("fe", "re", "offset", "sm", "sp")
   )
@@ -224,22 +237,20 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
       # the SD of the latent Gaussian distribution, if the family has a dpar
       # for it (see latent_oscale_families())
       dis_dpar <- latent_dis_dpar(family$family, family$link)
-      if (!is.null(dis_dpar)) {
-        if (no_sigma(bterms)) {
-          # with 'se(sigma = FALSE)', 'sigma' is fixed at 0
-          dis <- rep(0, ndraws(object))
-        } else {
-          dis <- paste0(dis_dpar, usc(resp))
-          dis <- as.data.frame(object, variable = dis)[[dis]]
-        }
-      }
     } else {
-      if (family$family == "gaussian") {
-        dis <- paste0("sigma", usc(resp))
-        dis <- as.data.frame(object, variable = dis)[[dis]]
-      } else if (family$family %in% c("Gamma", "negbinomial")) {
-        dis <- paste0("shape", usc(resp))
-        dis <- as.data.frame(object, variable = dis)[[dis]]
+      dis_dpar <- switch(family$family,
+        gaussian = "sigma", Gamma = , negbinomial = "shape"
+      )
+    }
+    if (!is.null(dis_dpar)) {
+      if (no_sigma(bterms)) {
+        # with 'se(sigma = FALSE)', 'sigma' is fixed at 0
+        dis <- rep(0, ndraws(object))
+      } else {
+        # the draws are the same for all observations
+        dis <- posterior_linpred(
+          object, resp = resp, dpar = dis_dpar, transform = TRUE
+        )[, 1]
       }
     }
   }
@@ -519,8 +530,9 @@ latent_ilink_cumulative <- function(object, family, bterms, resp) {
 # analyses with the latent projection. The functions call log_lik_<family>(),
 # posterior_predict_<family>(), and posterior_epred_<family>() with `mu`
 # replaced by the (projected) predictions. A family can be added here if these
-# functions use only `mu`, dpars that are not predicted, and the data elements
-# set in latent_oscale_funs() (`Y`, `cens`, `lb`, `ub`, `trials`, and `se`).
+# functions use only `mu`, dpars with at most an intercept, and the data
+# elements set in latent_oscale_funs() (`Y`, `cens`, `lb`, `ub`, `trials`, and
+# `se`).
 # The functions of Cox models also use the baseline hazard.
 # Element `dis` names a dpar that is the SD of the latent Gaussian distribution
 # if the link is the identity (see latent_dis_dpar()).
@@ -670,12 +682,15 @@ latent_oscale_funs <- function(object, family, bterms, resp, warn = TRUE) {
   rm(object)
 
   dis_dpar <- latent_dis_dpar(family$family, family$link)
-  # other dpars are not predicted (no distributional models) and their draws
-  # are aggregated in the same way as the projected draws; rep_len() is
-  # required for fixed dpars of older models, which are single values
+  # other dpars have the same value for all observations and their draws are
+  # aggregated in the same way as the projected draws; rep_len() is required
+  # for fixed dpars of older models, which are single values
   prep$dpars$mu <- NULL
-  aux_draws <- lapply(prep$dpars[setdiff(names(prep$dpars), dis_dpar)],
-                      function(x) as.matrix(rep_len(x, prep$ndraws)))
+  aux_dpars <- setdiff(names(prep$dpars), dis_dpar)
+  aux_draws <- lapply(aux_dpars, function(dp) {
+    as.matrix(rep_len(get_dpar(prep, dp, i = 1), prep$ndraws))
+  })
+  names(aux_draws) <- aux_dpars
 
   # truncation bounds are the same for all observations (see above)
   lb <- prep$data[["lb"]][1]
