@@ -97,10 +97,6 @@ The \code{extract_model_data} function used internally by
   times as predictions, so use only the performance statistics ELPD, MLPD,
   and GMPD.
 
-  \pkg{projpred} does not support distributional models, except if the
-  formula of a distributional parameter has only an intercept, for example
-  \code{zi ~ 1}.
-
   With \code{latent = FALSE}, \pkg{projpred} ignores the addition terms
   \code{se}, \code{mi}, \code{trunc}, \code{cens}, and \code{rate}, and
   \pkg{brms} gives a warning.
