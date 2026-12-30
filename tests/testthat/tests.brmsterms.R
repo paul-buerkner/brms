@@ -88,3 +88,17 @@ test_that("unused variables are correctly incorporated", {
   bterms <- brmsterms(bf(y ~ 1, unused = ~ x))
   expect_true("x" %in% all.vars(bterms$allvars))
 })
+
+test_that("brmsterms does not allow ':' inside of special terms", {
+  terms <- c("mo(log(x), knots = 1:5)", "(mo(x, knots = 1:5) | g)",
+             "me(x, z, gr = a:b)", "s(x, by = a:b)", "gp(x, by = a:b)",
+             "mo(x):factor(z, levels = 1:3)")
+  for (term in terms) {
+    expect_error(brmsterms(as.formula(paste("y ~", term))),
+                 "Cannot use ':' inside of a function call", info = term)
+  }
+  # ':' is allowed between terms, in ordinary terms, and in grouping factors
+  form <- y ~ mo(x):base::log(z) + factor(z, levels = 1:3) +
+    (mo(x):z | gr(g, by = a:b))
+  expect_silent(brmsterms(form))
+})

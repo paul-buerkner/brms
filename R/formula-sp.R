@@ -240,8 +240,10 @@ mo <- function(x, id = NA, degree = 0, knots = NULL) {
   if (!degree %in% 0:2) {
     stop2("Argument 'degree' of 'mo' must be 0, 1, or 2.")
   }
-  if (!is.null(knots) && !all(is.finite(knots))) {
-    stop2("Argument 'knots' of 'mo' must contain only finite numbers.")
+  if (!is.null(knots)) {
+    if (!is.numeric(knots) || !is.vector(knots) || !all(is.finite(knots))) {
+      stop2("Argument 'knots' of 'mo' must be a vector of finite numbers.")
+    }
   }
   label <- deparse0(match.call())
   out <- nlist(term, id, degree, knots, label)
@@ -380,6 +382,12 @@ is.meframe <- function(x) {
 # handle default of correlations between 'me' terms
 default_mecor <- function(mecor = NULL) {
   if (is.null(mecor)) TRUE else as_one_logical(mecor)
+}
+
+# find names of all variables used in a special effects type
+get_sp_vars <- function(x, type) {
+  sp_terms <- ulapply(get_effect(x, "sp"), all_terms)
+  all_vars(str2formula(get_matches_expr(regex_sp(type), sp_terms)))
 }
 
 # gather information of special effects terms
@@ -686,10 +694,10 @@ mo_spline_basis <- function(x, knots, degree) {
     # use the unique values or this number of their quantiles
     probs <- seq(0, 1, length.out = knots)
     x_unique <- sort(unique(x))
-    knots <- if (length(x_unique) > knots) {
-      quantile(x_unique, probs = probs, names = FALSE)
+    if (length(x_unique) > knots) {
+      knots <- quantile(x_unique, probs = probs, names = FALSE)
     } else {
-      x_unique
+      knots <- x_unique
     }
   }
   knots <- sort(unique(knots))

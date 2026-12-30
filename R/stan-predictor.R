@@ -1029,6 +1029,7 @@ stan_sp <- function(bframe, prior, stanvars, threads, normalize, ...) {
         id <- spframe$ids_mo[[i]][[k]]
         # index of first ID appearance
         j_id <- match(id, ids)
+        # degree of the k-th 'mo' call of the i-th term
         if (spframe$degree_mo[[i]][[k]] > 0L) {
           str_add(out$data) <- glue(
             "  matrix[N{resp}, Jmo{p}[{j}]] Xmo{p}_{j};",
