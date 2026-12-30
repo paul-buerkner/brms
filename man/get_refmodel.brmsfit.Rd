@@ -89,9 +89,10 @@ The \code{extract_model_data} function used internally by
   With \code{latent = TRUE}, results on the response scale are available for
   the families \code{gaussian}, \code{bernoulli}, \code{binomial},
   \code{beta_binomial}, \code{poisson}, \code{negbinomial}, \code{weibull},
-  \code{lognormal}, \code{cox}, and \code{cumulative}, for the zero-inflated
-  versions of the binomial and count families, and for the hurdle versions
-  of the count families. The addition terms \code{se}, \code{trials},
+  \code{lognormal}, \code{Gamma}, \code{Beta}, \code{cox}, and
+  \code{cumulative}, for the zero-inflated versions of the binomial and
+  count families, and for the hurdle versions of the count families. The
+  addition terms \code{se}, \code{trials},
   \code{cens}, and \code{trunc} are supported for most of these families.
   With \code{se}, use only the results on the response scale. \pkg{brms}
   gives a warning if it does not support the response scale for a model.

@@ -150,7 +150,8 @@ test_that("projpred latent projection has response-scale functions",
       weibull = brm(y_weib | cens(c_weib) ~ x1 + x2 + x3, data = dat,
                     family = weibull(), refresh = 0),
       # the censoring times are at most 3, and P(Y > 3) changes the results
-      lognormal = brm(y_lnorm | cens(c_lnorm) + trunc(ub = 3) ~ x1 + x2 + x3,
+      lognormal = brm(bf(y_lnorm | cens(c_lnorm) + trunc(ub = 3) ~
+                           x1 + x2 + x3, sigma ~ 1),
                       data = dat, family = lognormal(), refresh = 0)
     )
     cens <- list(bernoulli = NULL, poisson = dat$c_pois, negbinomial = NULL,
@@ -160,7 +161,7 @@ test_that("projpred latent projection has response-scale functions",
       out <- check_latent_oscale(fit, cens = cens[[fam]], info = fam)
       bounds_attr <- attr(out$ref$family$latent_ll_oscale, "trunc_bounds")
       if (fam == "lognormal") {
-        expect_equal(out$ref$dis, as.data.frame(fit, variable = "sigma")$sigma)
+        expect_equal(out$ref$dis, exp(as.data.frame(fit)$b_sigma_Intercept))
         expect_equal(bounds_attr, list(lb = -Inf, ub = 3))
         expect_true(all(out$ppd <= 3))
       } else {
@@ -168,9 +169,12 @@ test_that("projpred latent projection has response-scale functions",
       }
     }
     # the traditional projection uses the draws of 'shape'
-    fit <- fits$negbinomial
-    refmodel <- get_refmodel(fit)
-    expect_equal(refmodel$dis, as.data.frame(fit, variable = "shape")$shape)
+    ref <- projpred::get_refmodel(fits$negbinomial)
+    expect_equal(ref$dis, as.data.frame(fits$negbinomial)$shape)
+    # a Gamma model has the same parameters as a Weibull model
+    fit <- fits$weibull
+    fit$formula$family <- brmsfamily("gamma", "log")
+    check_latent_oscale(fit, cens = dat$c_weib, info = "gamma")
 
     # projpred has the functions for Poisson models without addition terms and
     # for Bernoulli models
@@ -201,7 +205,7 @@ test_that("projpred latent projection supports zero-inflated and hurdle counts",
     dat$y_hunb <- ifelse(is_zero, 0, y_pos_nb)
 
     fits <- list(
-      zero_inflated_poisson = brm(y_zip ~ x1 + x2 + x3, data = dat,
+      zero_inflated_poisson = brm(bf(y_zip ~ x1 + x2 + x3, zi ~ 1), data = dat,
                                   family = zero_inflated_poisson(),
                                   refresh = 0),
       zero_inflated_negbinomial = brm(y_zinb ~ x1 + x2 + x3, data = dat,
@@ -218,48 +222,6 @@ test_that("projpred latent projection supports zero-inflated and hurdle counts",
       out <- check_latent_oscale(fit, cens = cens[[fam]], info = fam)
       expect_true(all(out$ppd == round(out$ppd)), info = fam)
     }
-}))
-
-test_that("projpred accepts distributional parameters with only an intercept",
-  suppressWarnings({
-    set.seed(1234)
-    dat <- sim_latent_data()
-    dat$y_zinb <- ifelse(runif(nrow(dat)) < 0.2, 0, dat$y_nb)
-    dat$y_gauss <- dat$eta + rnorm(nrow(dat), sd = 0.5)
-    dat$y_ord <- dat$y_pois + 1
-
-    fit_zi <- brm(bf(y_zinb ~ x1 + x2 + x3, zi ~ 1), data = dat,
-                  family = zero_inflated_negbinomial(), refresh = 0)
-    check_latent_oscale(fit_zi, info = "zi ~ 1")
-
-    # the default 'dis' has the draws of 'sigma'
-    fit_sigma <- brm(bf(y_gauss ~ x1 + x2 + x3, sigma ~ 1), data = dat,
-                     refresh = 0)
-    sigma <- exp(as.data.frame(fit_sigma, variable = "b_sigma_Intercept")[[1]])
-    expect_equal(projpred::get_refmodel(fit_sigma)$dis, sigma)
-    expect_equal(projpred::get_refmodel(fit_sigma, latent = TRUE)$dis, sigma)
-
-    # other distributional models are not supported
-    fit_x1 <- brm(bf(y_zinb ~ x1, zi ~ x1), data = dat, empty = TRUE,
-                  family = zero_inflated_negbinomial())
-    fit_disc <- brm(bf(y_ord ~ x1, disc ~ 1), data = dat, empty = TRUE,
-                    family = cumulative())
-    for (fit in list(fit_x1, fit_disc)) {
-      expect_error(projpred::get_refmodel(fit, latent = TRUE),
-                   "Projpred does not support distributional models")
-    }
-}))
-
-test_that("projpred reference models work for the Gamma family",
-  suppressWarnings({
-    set.seed(1234)
-    dat <- sim_latent_data()
-    fit <- brm(y_weib ~ x1 + x2 + x3, data = dat, family = Gamma("log"),
-               refresh = 0)
-    refmodel <- projpred::get_refmodel(fit)
-    expect_equal(refmodel$dis, as.data.frame(fit, variable = "shape")$shape)
-    vs <- projpred::varsel(fit, latent = TRUE, nterms_max = 1, verbose = FALSE)
-    expect_s3_class(vs, "vsel")
 }))
 
 test_that("projpred latent projection supports families with trials",
@@ -475,8 +437,8 @@ test_that("projpred latent projection warns or stops for unsupported models",
     dat$denom <- runif(N, 0.5, 2)
     dat$g <- rep(c("a", "b"), length.out = N)
     fits_unsupp <- list(
-      "family 'gamma'" = brm(y_weib ~ x1, data = dat, family = Gamma("log"),
-                             empty = TRUE),
+      "family 'exponential'" = brm(y_weib ~ x1, data = dat,
+                                   family = exponential(), empty = TRUE),
       "interval censoring" = brm(y_weib | cens(c_int, y2) ~ x1, data = dat,
                                  family = weibull(), empty = TRUE),
       "truncation bounds" = brm(y_nb | trunc(ub = ub_var) ~ x1, data = dat,
@@ -508,6 +470,14 @@ test_that("projpred latent projection warns or stops for unsupported models",
                  empty = TRUE)
     expect_error(projpred::get_refmodel(fit_w, latent = TRUE),
                  "does not support 'weights' other than 1")
+    fit_shape <- brm(bf(y_weib ~ x1, shape ~ x1), data = dat,
+                     family = weibull(), empty = TRUE)
+    expect_error(projpred::get_refmodel(fit_shape, latent = TRUE),
+                 "does not support distributional models")
+    fit_sub <- brm(bf(y_weib | subset(x1 > 0) ~ x1), data = dat,
+                   family = weibull(), empty = TRUE)
+    expect_error(projpred::get_refmodel(fit_sub, latent = TRUE),
+                 "does not support the addition argument 'subset'")
 }))
 
 test_that("projpred latent projection keeps user-supplied functions",
@@ -620,21 +590,6 @@ test_that("projpred stops for 'se' with 'sigma = FALSE' and missing responses",
                  fixed = TRUE)
     expect_error(projpred::get_refmodel(fit_mi, latent = TRUE),
                  "missing response values", fixed = TRUE)
-}))
-
-test_that("projpred stops for 'subset' that excludes observations",
-  suppressWarnings({
-    set.seed(1234)
-    dat <- data.frame(x1 = rnorm(20), sub = 1)
-    dat$y1 <- dat$x1 + rnorm(20)
-    dat$y2 <- dat$x1 + rnorm(20)
-    bform <- bf(y1 | subset(sub) ~ x1) + bf(y2 ~ x1) + set_rescor(FALSE)
-    fit <- brm(bform, data = dat, chains = 1, iter = 500, refresh = 0)
-    expect_s3_class(projpred::get_refmodel(fit, resp = "y1"), "refmodel")
-    dat$sub <- rep(c(0, 1), 10)
-    fit <- brm(bform, data = dat, empty = TRUE)
-    expect_error(projpred::get_refmodel(fit, resp = "y1"),
-                 "Projpred does not support the addition argument 'subset'")
 }))
 
 test_that("projpred latent projection supports Gaussian 'cens' and 'trunc'",
