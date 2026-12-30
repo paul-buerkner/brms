@@ -350,6 +350,7 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
     # argument 'latent_oscale_vars' needs projpred 3.1.0
     require_package("projpred", "3.1.0")
     # brms adds its functions only if the user passes none of these arguments
+    # (for ordinal families: if the user does not pass 'latent_ilink')
     oscale_args <- c("latent_ilink", "latent_ll_oscale", "latent_ppd_oscale",
                      "latent_epred", "latent_y_unqs", "latent_oscale_vars")
     if (family$family %in% c("cumulative", "sratio", "cratio", "acat")) {
@@ -530,10 +531,11 @@ latent_ilink_ordinal <- function(object, family, bterms, resp) {
 # elements set in latent_oscale_funs() (`Y`, `cens`, `lb`, `ub`, `trials`, and
 # `se`).
 # The functions of Cox models also use the baseline hazard.
-# Element `dis` names a dpar that is the SD of the latent Gaussian distribution
-# if the link is the identity (see latent_dis_dpar()). Set it only for the
-# families of which projpred expects this (see argument `latent_lost` of
-# ?projpred::extend_family). Otherwise, the submodels get a wrong variance.
+# Element `dis` names the dpar for which the submodels use the projected SD of
+# the latent Gaussian distribution if the link is the identity (see
+# latent_dis_dpar()). Set it only for the families listed in the description of
+# argument `latent_lost` of ?projpred::extend_family. For other families, the
+# variance of the submodels would be too large.
 latent_oscale_families <- function() {
   list(
     gaussian = list(dis = "sigma"),
