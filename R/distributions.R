@@ -501,6 +501,7 @@ cp2dp_skew_student <- function(df, mu = 0, sigma = 1, alpha = 0,
 #' @export
 dskew_student <- function(x, df, mu = 0, sigma = 1, alpha = 0,
                           xi = NULL, omega = NULL, log = FALSE) {
+  log <- as_one_logical(log)
   if (is.null(omega) && isTRUE(any(sigma <= 0))) {
     stop2("sigma must be positive.")
   }
@@ -532,6 +533,8 @@ dskew_student <- function(x, df, mu = 0, sigma = 1, alpha = 0,
 pskew_student <- function(q, df, mu = 0, sigma = 1, alpha = 0,
                           xi = NULL, omega = NULL,
                           lower.tail = TRUE, log.p = FALSE) {
+  lower.tail <- as_one_logical(lower.tail)
+  log.p <- as_one_logical(log.p)
   if (is.null(omega) && isTRUE(any(sigma <= 0))) {
     stop2("sigma must be positive.")
   }
@@ -644,6 +647,8 @@ qskew_student <- function(p, df, mu = 0, sigma = 1, alpha = 0,
                           xi = NULL, omega = NULL,
                           lower.tail = TRUE, log.p = FALSE,
                           tol = 1e-8) {
+  lower.tail <- as_one_logical(lower.tail)
+  log.p <- as_one_logical(log.p)
   if (is.null(omega) && isTRUE(any(sigma <= 0))) {
     stop2("sigma must be positive.")
   }
