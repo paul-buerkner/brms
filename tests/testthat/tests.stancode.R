@@ -272,9 +272,9 @@ test_that("coefficients with own priors are excluded from special priors", {
   }
 
   check_code(y ~ x1 + x2 + x3, prior(R2D2()) + own("x1"), Kscales = 2, c(
-    "array[2] int Jspecial_b = {2, 3};", "array[1] int Jfree_b = {1};",
-    "vector[size(Jspecial_b)] zb;", "vector[size(Jfree_b)] par_b;",
-    "b[Jspecial_b] = zb .* sdb;", "b[Jfree_b] = par_b;",
+    "array[2] int Jspecial_b = {2, 3};",
+    "vector[size(Jspecial_b)] zb;", "vector[1] par_b;",
+    "b[Jspecial_b] = zb .* sdb;", "b[{1}] = par_b;",
     "sdb = scales[(1):(size(Jspecial_b))];",
     "lprior += normal_lpdf(b[1] | 0, 1);", "target += std_normal_lpdf(zb);"
   ))
@@ -285,7 +285,7 @@ test_that("coefficients with own priors are excluded from special priors", {
     c("array[2] int Jspecial_b = {1, 3};", "b[2] = 1;",
       "vector[Ksp] bsp;  // special effects coefficients",
       "lprior += normal_lpdf(bsp[1] | 0, 1);"),
-    no_code = c("Jfree_b ", "zbsp", "sdbsp")
+    no_code = c("par_b", "zbsp", "sdbsp")
   )
   # some coefficients of 'bsp' and 'bs' excluded
   check_code(
@@ -313,13 +313,13 @@ test_that("coefficients with own priors are excluded from special priors", {
     prior(R2D2(), dpar = sigma) + own("x1", dpar = "sigma") + own("x2"),
     Kscales = 1,
     c("array[1] int Jspecial_b_sigma = {2};",
-      "b_sigma[Jfree_b_sigma] = par_b_sigma;",
+      "b_sigma[{1}] = par_b_sigma;",
       "lprior += normal_lpdf(b_sigma[1] | 0, 1);"),
     p = "_sigma"
   )
   check_code(
     y ~ x1 + x2, prior(R2D2()) + own("x1"), Kscales = 1,
-    c("b[Jfree_b] = par_b;", ", vector b, "), threads = threading(2)
+    c("b[{1}] = par_b;", ", vector b, "), threads = threading(2)
   )
   # the prior of class 'b' only defines the prior of class 'sd'
   check_code(

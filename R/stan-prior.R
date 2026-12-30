@@ -509,125 +509,69 @@ stan_prior_non_centered <- function(class = "b", suffix = "", suffix_class = "",
   csfx2 <- glue("{class}{suffix_class}{suffix}")
   Ksfx <- glue("K{suffix_K}{suffix}")
   lpdf <- stan_lpdf_name(normalize)
+  Kspecial <- Ksfx
+  Jspecial <- ""
   excluded <- special_prior_excluded(prior, px, coef)
   if (any(excluded)) {
+    # the special prior does not apply to the excluded coefficients
+    class_prior <- find_rows(prior, class = "b", coef = "", group = "", ls = px)
+    prior$prior[class_prior] <- ""
     if (all(excluded)) {
-      # the special prior does not apply to any of these coefficients
-      class_prior <- find_rows(
-        prior, class = "b", coef = "", group = "", ls = px
-      )
-      prior$prior[class_prior] <- ""
       return(stan_prior(
         prior, class = "b", coef = coef, type = glue("vector[{Ksfx}]"),
         px = px, suffix = suffix, header_type = "vector",
         comment = comment, normalize = normalize
       ))
     }
-    return(stan_prior_non_centered_excl(
-      suffix = suffix, Ksfx = Ksfx, prior = prior, coef = coef,
-      px = px, excluded = excluded, normalize = normalize
-    ))
+    ind_special <- paste0(which(!excluded), collapse = ", ")
+    str_add(out$tdata_def) <- glue(
+      "  // indices of the coefficients {csfx} with the special prior\n",
+      "  array[{sum(!excluded)}] int Jspecial_{csfx} = {{{ind_special}}};\n"
+    )
+    Kspecial <- glue("size(Jspecial_{csfx})")
+    Jspecial <- glue("[Jspecial_{csfx}]")
+    free <- NULL
+    for (i in which(excluded)) {
+      own <- stan_prior(
+        prior, class = "b", coef = coef[i], px = px,
+        suffix = glue("{suffix}[{i}]"), normalize = normalize
+      )
+      if (is.null(own$tpar_prior_const)) {
+        c(free) <- i
+        str_add(out$tpar_prior) <- own$tpar_prior
+      } else {
+        str_add(out$tpar_special_prior) <- own$tpar_prior_const
+      }
+    }
+    if (length(free)) {
+      str_add(out$par) <- glue(
+        "  vector[{length(free)}] par_{csfx};",
+        "  // estimated coefficients with their own prior\n"
+      )
+      ind_free <- paste0(free, collapse = ", ")
+      str_add(out$tpar_special_prior) <- glue(
+        "  {csfx}[{{{ind_free}}}] = par_{csfx};\n"
+      )
+    }
   }
   str_add(out$tpar_def) <- glue(
     "  vector[{Ksfx}] {csfx2};  // scaled coefficients\n"
   )
   str_add(out$par) <- glue(
-    "  vector[{Ksfx}] z{csfx};  // unscaled coefficients\n"
+    "  vector[{Kspecial}] z{csfx};  // unscaled coefficients\n"
   )
   str_add(out$tpar_def) <- glue(
-    "  vector<lower=0>[{Ksfx}] sd{csfx};  // SDs of the coefficients\n"
+    "  vector<lower=0>[{Kspecial}] sd{csfx};  // SDs of the coefficients\n"
   )
   str_add(out$tpar_special_prior) <- glue(
-    "  {csfx2} = z{csfx} .* sd{csfx};  // scale coefficients\n"
+    "  {csfx2}{Jspecial} = z{csfx} .* sd{csfx};  // scale coefficients\n"
   )
   str_add(out$model_prior) <- glue(
     "{tp()}std_normal_{lpdf}(z{csfx});\n"
   )
   str_add(out$prior_global_scales) <- glue(" sd{csfx}")
-  str_add(out$prior_global_lengths) <- glue(" {Ksfx}")
+  str_add(out$prior_global_lengths) <- glue(" {Kspecial}")
   str_add(out$pll_args) <- glue(", vector {csfx2}")
-  out
-}
-
-# Stan code of the special prior on a subset of the coefficients of class 'b'
-# the other coefficients have their own priors
-# @param suffix shared suffix of the involved variables
-# @param Ksfx name of the number of coefficients
-# @param prior a brmsprior object
-# @param coef names of the coefficients
-# @param px list or data.frame after which to subset 'prior'
-# @param excluded logical vector; which coefficients have their own prior
-stan_prior_non_centered_excl <- function(suffix, Ksfx, prior, coef, px,
-                                         excluded, normalize = TRUE) {
-  out <- list()
-  csfx <- glue("b{suffix}")
-  lpdf <- stan_lpdf_name(normalize)
-  Jspecial <- glue("Jspecial_{csfx}")
-  ind_special <- which(!excluded)
-  ind_special_str <- paste0(ind_special, collapse = ", ")
-  str_add(out$tdata_def) <- glue(
-    "  // indices of the coefficients {csfx} with the special prior\n",
-    "  array[{length(ind_special)}] int {Jspecial} = {{{ind_special_str}}};\n"
-  )
-  str_add(out$par) <- glue(
-    "  vector[size({Jspecial})] z{csfx};  // unscaled coefficients\n"
-  )
-  str_add(out$tpar_def) <- glue(
-    "  vector[{Ksfx}] {csfx};  // coefficients\n",
-    "  vector<lower=0>[size({Jspecial})] sd{csfx};",
-    "  // SDs of the coefficients\n"
-  )
-  str_add(out$tpar_special_prior) <- glue(
-    "  {csfx}[{Jspecial}] = z{csfx} .* sd{csfx};  // scale coefficients\n"
-  )
-  str_add(out$model_prior) <- glue(
-    "{tp()}std_normal_{lpdf}(z{csfx});\n"
-  )
-  # coefficients with their own prior
-  ind_own <- which(excluded)
-  own_prior <- subset2(prior, class = "b", coef = coef[ind_own], ls = px)
-  own_prior <- own_prior[match(coef[ind_own], own_prior$coef), ]
-  is_const <- ulapply(own_prior$prior, stan_is_constant_prior)
-  ind_free <- ind_own[!is_const]
-  if (length(ind_free)) {
-    Jfree <- glue("Jfree_{csfx}")
-    free_par <- glue("par_{csfx}")
-    ind_free_str <- paste0(ind_free, collapse = ", ")
-    str_add(out$tdata_def) <- glue(
-      "  // indices of the estimated coefficients {csfx}",
-      " with their own prior\n",
-      "  array[{length(ind_free)}] int {Jfree} = {{{ind_free_str}}};\n"
-    )
-    str_add(out$par) <- glue(
-      "  vector[size({Jfree})] {free_par};",
-      "  // estimated coefficients with their own prior\n"
-    )
-    str_add(out$tpar_special_prior) <- glue(
-      "  {csfx}[{Jfree}] = {free_par};\n"
-    )
-  }
-  for (i in seq_along(ind_own)) {
-    par_i <- glue("{csfx}[{ind_own[i]}]")
-    prior_i <- own_prior$prior[i]
-    if (is_const[i]) {
-      str_add(out$tpar_special_prior) <- paste0(
-        stan_constant_prior(prior_i, par_i), ";\n"
-      )
-    } else {
-      tag_i <- own_prior$tag[i]
-      tag_i <- if (isTRUE(nzchar(tag_i))) tag_i
-      str_add(out$tpar_prior) <- paste0(
-        lpp(tag = tag_i),
-        stan_target_prior(
-          prior_i, par_i, resp = px$resp[1], normalize = normalize
-        ),
-        ";\n"
-      )
-    }
-  }
-  str_add(out$prior_global_scales) <- glue(" sd{csfx}")
-  str_add(out$prior_global_lengths) <- glue(" size({Jspecial})")
-  str_add(out$pll_args) <- glue(", vector {csfx}")
   out
 }
 
