@@ -229,7 +229,7 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
       dis_dpar <- latent_dis_dpar(family$family, family$link)
     } else {
       dis_dpar <- switch(family$family,
-        gaussian = "sigma", Gamma = , negbinomial = "shape"
+        gaussian = "sigma", Gamma = "shape", negbinomial = "shape"
       )
     }
     if (!is.null(dis_dpar)) {
@@ -237,7 +237,9 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
         # with 'se(sigma = FALSE)', 'sigma' is fixed at 0
         dis <- rep(0, ndraws(object))
       } else {
-        # the draws are the same for all observations
+        # with 'sigma ~ 1' or 'shape ~ 1', the fit has only draws of the
+        # intercept on the link scale, so compute the dpar for one observation
+        # (it is the same for all observations)
         dis <- posterior_linpred(
           object, newdata = object$data[1, , drop = FALSE], resp = resp,
           dpar = dis_dpar, transform = TRUE
