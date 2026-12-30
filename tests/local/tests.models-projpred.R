@@ -171,19 +171,41 @@ test_that("projpred latent projection has response-scale functions",
     # the traditional projection uses the draws of 'shape'
     ref <- projpred::get_refmodel(fits$negbinomial)
     expect_equal(ref$dis, as.data.frame(fits$negbinomial)$shape)
-    # a Gamma model has the same parameters as a Weibull model
+    # these families have no other parameters than a Weibull model
     fit <- fits$weibull
-    fit$formula$family <- brmsfamily("gamma", "log")
-    check_latent_oscale(fit, cens = dat$c_weib, info = "gamma")
+    for (fam in c("gamma", "exponential")) {
+      fit$formula$family <- brmsfamily(fam, "log")
+      check_latent_oscale(fit, cens = dat$c_weib, info = fam)
+    }
 
     # projpred has the functions for Poisson models without addition terms and
     # for Bernoulli models
-    fit_pois <- brm(y_pois ~ x1 + x2 + x3, data = dat, family = poisson(),
-                    refresh = 0)
+    fit_pois <- fits$poisson
+    fit_pois$formula$formula[[2]] <- quote(y_pois)
     check_latent_oscale(fit_pois, info = "poisson without cens")
     fit_bern <- brm(y_bern ~ x1 + x2 + x3, data = dat, family = bernoulli(),
                     refresh = 0)
     check_latent_oscale(fit_bern, info = "bernoulli")
+}))
+
+test_that("projpred latent projection supports ordinal models",
+  suppressWarnings({
+    set.seed(1234)
+    dat <- sim_latent_data()
+    dat$y_ord <- findInterval(dat$eta + rlogis(nrow(dat)), c(-1, 0.5)) + 1
+    fit <- brm(y_ord ~ x1 + x2 + x3, data = dat, family = cumulative(),
+               refresh = 0)
+    family <- family(fit)
+    # these families have the same parameters
+    for (fam in c("cumulative", "sratio", "cratio", "acat")) {
+      fit$formula$family <- brmsfamily(fam)
+      fit$formula$family[c("thres", "cats")] <- family[c("thres", "cats")]
+      ref <- projpred::get_refmodel(fit, latent = TRUE)
+      probs <- ref$family$latent_ilink(t(ref$mu), cl_ref = seq_len(ndraws(fit)))
+      expect_equivalent(probs, posterior_epred(fit), info = fam)
+    }
+    vs <- projpred::varsel(ref, nterms_max = 2, verbose = FALSE)
+    expect_true(all(is.finite(summary(vs, stats = "elpd")$perf_sub$elpd)))
 }))
 
 test_that("projpred latent projection supports zero-inflated and hurdle counts",
@@ -437,8 +459,8 @@ test_that("projpred latent projection warns or stops for unsupported models",
     dat$denom <- runif(N, 0.5, 2)
     dat$g <- rep(c("a", "b"), length.out = N)
     fits_unsupp <- list(
-      "family 'exponential'" = brm(y_weib ~ x1, data = dat,
-                                   family = exponential(), empty = TRUE),
+      "family 'frechet'" = brm(y_weib ~ x1, data = dat, family = frechet(),
+                               empty = TRUE),
       "interval censoring" = brm(y_weib | cens(c_int, y2) ~ x1, data = dat,
                                  family = weibull(), empty = TRUE),
       "truncation bounds" = brm(y_nb | trunc(ub = ub_var) ~ x1, data = dat,
