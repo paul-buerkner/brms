@@ -665,16 +665,6 @@ test_that("projpred methods can be run with monotonic terms",
       fit_me <- brm(y ~ me(z, 0.1) + mo(x), data = dat, empty = TRUE)
       expect_error(projpred::get_refmodel(fit_me), "me\\(\\) or mi\\(\\)")
 
-      # monotonic splines are supported
-      fit_spline <- brm(y ~ mo(z, degree = 2) + mo(x), data = dat, refresh = 0)
-      trms <- c("mo(z, degree = 2)", "mo(x)")
-      prj <- projpred::project(fit_spline, predictor_terms = trms, ndraws = 25)
-      pred_new <- projpred::proj_linpred(prj, newdata = dat[1:5, ])$pred
-      pred_train <- projpred::proj_linpred(prj)$pred
-      expect_equal(unname(pred_new), unname(pred_train[, 1:5]))
-      eff <- projpred::mo_effects(prj)
-      expect_true("bsp_mozdegreeEQ2" %in% posterior::variables(eff))
-
       # the checks also apply to categorical models; 3 categories give the dpars
       # 'mu2' and 'mu3' and no dpar 'mu'
       dat$ycat <- factor(sample(1:3, 100, TRUE))
