@@ -316,7 +316,8 @@ stan_fe <- function(bframe, prior, stanvars, threads, primitive,
     if (decomp == "none") {
       if (has_special_prior) {
         str_add_list(out) <- stan_prior_non_centered(
-          suffix = p, suffix_K = ct, normalize = normalize
+          suffix = p, suffix_K = ct, normalize = normalize,
+          prior = prior, coef = fixef, px = px
         )
       } else {
         str_add_list(out) <- stan_prior(
@@ -331,7 +332,7 @@ stan_fe <- function(bframe, prior, stanvars, threads, primitive,
       if (has_special_prior) {
         str_add_list(out) <- stan_prior_non_centered(
           suffix = p, suffix_class = "Q", suffix_K = ct,
-          normalize = normalize
+          normalize = normalize, prior = prior, coef = fixef, px = px
         )
       } else {
         str_add_list(out) <- stan_prior(
@@ -801,7 +802,9 @@ stan_sm <- function(bframe, prior, threads, normalize, ...) {
     str_add(out$pll_args) <- glue(", data matrix Xs{p}")
     if (has_special_prior(prior, px, class = "b")) {
       str_add_list(out) <- stan_prior_non_centered(
-        suffix = glue("s{p}"), normalize = normalize
+        suffix = glue("s{p}"), normalize = normalize,
+        prior = prior, coef = Xs_names, px = px,
+        comment = "unpenalized spline coefficients"
       )
     } else {
       str_add_list(out) <- stan_prior(
@@ -1067,7 +1070,9 @@ stan_sp <- function(bframe, prior, stanvars, threads, normalize, ...) {
   if (has_special_prior(prior, bframe, class = "b")) {
     stopif_prior_bound(prior, class = "b", ls = px)
     str_add_list(out) <- stan_prior_non_centered(
-      suffix = glue("sp{p}"), normalize = normalize
+      suffix = glue("sp{p}"), normalize = normalize,
+      prior = prior, coef = spframe$coef, px = px,
+      comment = "special effects coefficients"
     )
   } else {
     str_add_list(out) <- stan_prior(

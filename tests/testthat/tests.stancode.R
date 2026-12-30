@@ -236,6 +236,10 @@ test_that("special shrinkage priors appear in the Stan code", {
                "Special priors are not yet allowed")
   bprior <- prior(horseshoe()) + prior(normal(0, 1), coef = "y")
   expect_error(stancode(x1 ~ y, dat, prior = bprior),
+               "special prior of class 'b' applies to no coefficient")
+  bprior <- prior(R2D2(main = TRUE)) + prior(R2D2(), class = sd) +
+    prior(normal(0, 1), class = sd, group = "g")
+  expect_error(stancode(y ~ x1 + (1|g), dat, prior = bprior),
                "Defining separate priors for single coefficients")
   expect_error(stancode(x1 ~ y, dat, prior = prior(horseshoe(), lb = 0)),
                "Setting boundaries on coefficients is not allowed")
@@ -243,6 +247,98 @@ test_that("special shrinkage priors appear in the Stan code", {
     stancode(y ~ x1*x2, data = dat, prior = prior(lasso(2, scale = 10))),
     "The lasso prior is no longer supported"
   )
+})
+
+test_that("coefficients with own priors are excluded from special priors", {
+  dat <- data.frame(
+    y = rnorm(30), x1 = rnorm(30), x2 = rnorm(30), x3 = rnorm(30),
+    z1 = sample(1:4, 30, TRUE), z2 = sample(1:4, 30, TRUE), g = 1:5
+  )
+  own <- function(coef, prior = "normal(0, 1)", ...) {
+    set_prior(prior, coef = coef, ...)
+  }
+  # expect Stan code without warnings and the number of special coefficients
+  check_code <- function(formula, prior, Kscales, code, no_code = NULL,
+                         p = "", ...) {
+    expect_silent(scode <- stancode(formula, dat, prior = prior, ...))
+    for (x in code) {
+      expect_match2(scode, x)
+    }
+    for (x in no_code) {
+      expect_true(!grepl(x, scode))
+    }
+    sdata <- standata(formula, dat, prior = prior)
+    expect_equal(sdata[[paste0("Kscales", p)]], Kscales)
+  }
+
+  check_code(y ~ x1 + x2 + x3, prior(R2D2()) + own("x1"), Kscales = 2, c(
+    "array[2] int Jspecial_b = {2, 3};",
+    "vector[size(Jspecial_b)] zb;", "vector[1] par_b;",
+    "b[Jspecial_b] = zb .* sdb;", "b[{1}] = par_b;",
+    "sdb = scales[(1):(size(Jspecial_b))];",
+    "lprior += normal_lpdf(b[1] | 0, 1);", "target += std_normal_lpdf(zb);"
+  ))
+  # a constant, and all coefficients of 'bsp' excluded
+  check_code(
+    y ~ x1 + x2 + x3 + mo(z1),
+    prior(horseshoe()) + own("moz1") + own("x2", "constant(1)"), Kscales = 2,
+    c("array[2] int Jspecial_b = {1, 3};", "b[2] = 1;",
+      "vector[Ksp] bsp;  // special effects coefficients",
+      "lprior += normal_lpdf(bsp[1] | 0, 1);"),
+    no_code = c("par_b", "zbsp", "sdbsp")
+  )
+  # some coefficients of 'bsp' and 'bs' excluded
+  check_code(
+    y ~ x1 + mo(z1) + mo(z2) + s(x2, k = 4) + s(x3, k = 4),
+    prior(R2D2()) + own("moz1") + own("sx2_1"), Kscales = 3,
+    c("array[1] int Jspecial_bsp = {2};", "array[1] int Jspecial_bs = {2};",
+      "sdb = scales[(1):(Kc)];",
+      "sdbsp = scales[(1+Kc):(Kc+size(Jspecial_bsp))];",
+      paste0("sdbs = scales[(1+Kc+size(Jspecial_bsp)):",
+             "(Kc+size(Jspecial_bsp)+size(Jspecial_bs))];"),
+      "lprior += normal_lpdf(bsp[1] | 0, 1);",
+      "lprior += normal_lpdf(bs[1] | 0, 1);")
+  )
+  check_code(
+    y ~ 0 + x1 + Intercept + x2,
+    prior(R2D2()) + own("x1", "normal(0, 2)", tag = "tag1") + own("Intercept"),
+    Kscales = 1,
+    c("array[1] int Jspecial_b = {3};",
+      "lprior_tag1 += normal_lpdf(b[1] | 0, 2);",
+      "lprior += normal_lpdf(b[2] | 0, 1);")
+  )
+  # the prior of 'x2' in the formula of 'mu' does not matter for 'sigma'
+  check_code(
+    bf(y ~ x2, sigma ~ x1 + x2),
+    prior(R2D2(), dpar = sigma) + own("x1", dpar = "sigma") + own("x2"),
+    Kscales = 1,
+    c("array[1] int Jspecial_b_sigma = {2};",
+      "b_sigma[{1}] = par_b_sigma;",
+      "lprior += normal_lpdf(b_sigma[1] | 0, 1);"),
+    p = "_sigma"
+  )
+  check_code(
+    y ~ x1 + x2, prior(R2D2()) + own("x1"), Kscales = 1,
+    c("b[{1}] = par_b;", ", vector b, "), threads = threading(2)
+  )
+  # the prior of class 'b' only defines the prior of class 'sd'
+  check_code(
+    bf(y ~ 1, sigma ~ x1 + (1 | g)),
+    prior(R2D2(main = TRUE), dpar = sigma) +
+      prior(R2D2(), class = sd, dpar = sigma) + own("x1", dpar = "sigma"),
+    Kscales = 1, "sd_1 = scales_sigma[(1):(M_1)];", no_code = "sdb",
+    p = "_sigma"
+  )
+  # no coefficient has its own prior
+  check_code(y ~ x1 + x2, prior(R2D2()), Kscales = 2,
+             "b = zb .* sdb;  // scale coefficients", no_code = "Jspecial")
+
+  expect_error(stancode(y ~ x1 + x2, dat,
+                        prior = prior(R2D2()) + own("x1", "R2D2()")),
+               "Special priors cannot be set on single coefficients")
+  expect_error(stancode(bf(y ~ x1 + x2, decomp = "QR"), dat,
+                        prior = prior(R2D2()) + own("x1")),
+               "cannot be combined with special priors when using the QR")
 })
 
 test_that("priors can be fixed to constants", {

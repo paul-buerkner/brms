@@ -76,7 +76,8 @@ exclude_pars.bframel <- function(x, save_pars, ...) {
     # removed the "Intercept" and "first_Intercept" parameters from this list
     # to reduce the number of models that need refitting for moment matching
     par_classes <- c(
-      "bQ", "zb", "zbsp", "zbs", "zar", "zma", "hs_local", "R2D2_phi",
+      "bQ", "zb", "zbsp", "zbs", "par_b", "par_bsp", "par_bs",
+      "zar", "zma", "hs_local", "R2D2_phi",
       "scales", "merged_Intercept", "zcar", "nszcar", "zerr"
     )
     c(out) <- paste0(par_classes, p)

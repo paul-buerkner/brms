@@ -121,8 +121,11 @@ rename_fe <- function(bframe, pars, prior, ...) {
   if (has_special_prior(prior, bframe, class = "b")) {
     sdb <- paste0("sdb", p)
     pos <- grepl(paste0("^", sdb, "\\["), pars)
-    sdb_names <- paste0(sdb, "_", fixef)
-    lc(out) <- rlist(pos, sdb_names)
+    excluded <- special_prior_excluded(prior, bframe, fixef)
+    sdb_names <- paste0(sdb, "_", fixef[!excluded])
+    if (any(pos)) {
+      lc(out) <- rlist(pos, sdb_names)
+    }
   }
   out
 }
@@ -155,8 +158,11 @@ rename_sp <- function(bframe, pars, prior, ...) {
   if (has_special_prior(prior, bframe, class = "b")) {
     sdbsp <- paste0("sdbsp", p)
     pos <- grepl(paste0("^", sdbsp, "\\["), pars)
-    sdbsp_names <- paste0(sdbsp, "_", spframe$coef)
-    lc(out) <- rlist(pos, sdbsp_names)
+    excluded <- special_prior_excluded(prior, bframe, spframe$coef)
+    sdbsp_names <- paste0(sdbsp, "_", spframe$coef[!excluded])
+    if (any(pos)) {
+      lc(out) <- rlist(pos, sdbsp_names)
+    }
   }
   out
 }
@@ -356,8 +362,11 @@ rename_sm <- function(bframe, pars, prior, ...) {
   if (has_special_prior(prior, bframe, class = "b")) {
     sdbs <- paste0("sdbs", p)
     pos <- grepl(paste0("^", sdbs, "\\["), pars)
-    sdbs_names <- paste0(sdbs, "_", Xs_names)
-    lc(out) <- rlist(pos, sdbs_names)
+    excluded <- special_prior_excluded(prior, bframe, Xs_names)
+    sdbs_names <- paste0(sdbs, "_", Xs_names[!excluded])
+    if (any(pos)) {
+      lc(out) <- rlist(pos, sdbs_names)
+    }
   }
 
   sds <- paste0("sds", p)

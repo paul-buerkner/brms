@@ -145,6 +145,8 @@ Define priors for specific parameters or classes of parameters.
   on all other population-level effects.
   However, this will break vectorization and
   may slow down the sampling procedure a bit.
+  A coefficient with an empty prior gets the prior of its class, so a single
+  coefficient cannot have a flat prior if the class has a prior.
 
   In case of the default intercept parameterization
   (discussed in the 'Details' section of \code{\link{brmsformula}}),
@@ -358,6 +360,11 @@ Define priors for specific parameters or classes of parameters.
   (moving average coefficients), \code{sderr} (SD of latent residuals),
   \code{sdcar} (SD of spatial CAR structures), \code{sd} (SD of varying
   coefficients).
+
+  If a shrinkage prior is set on class \code{b}, single coefficients can
+  still have their own prior, for example,
+  \code{set_prior("R2D2()") + set_prior("normal(0, 1)", coef = "x1")}.
+  The shrinkage prior then applies only to the other coefficients.
 
   11. Fixing parameters to constants
 
