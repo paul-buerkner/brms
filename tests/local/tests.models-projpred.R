@@ -549,10 +549,12 @@ test_that("projpred latent functions work with 'resp' and other links",
 
     # in multivariate models, the functions are defined for the response 'resp'
     dat$y_g <- rnorm(N, dat$eta)
+    dat$y_ord <- findInterval(dat$eta + rlogis(N), c(-1, 0.5)) + 1
     fit_mv <- brm(
       bf(y_weib | cens(c_weib) ~ x1 + x2 + x3, family = weibull()) +
         bf(y_nb ~ x1 + x2 + x3, family = negbinomial()) +
-        bf(y_g ~ x1 + x2 + x3, family = gaussian()) + set_rescor(FALSE),
+        bf(y_g ~ x1 + x2 + x3, family = gaussian()) +
+        bf(y_ord ~ x1 + x2 + x3, family = cumulative()) + set_rescor(FALSE),
       data = dat, refresh = 0
     )
     cens <- list(yweib = dat$c_weib, ynb = NULL, yg = NULL)
@@ -574,6 +576,10 @@ test_that("projpred latent functions work with 'resp' and other links",
       expect_equivalent(epred, posterior_epred(fit_mv, resp = resp),
                         info = resp)
     }
+    ref <- projpred::get_refmodel(fit_mv, resp = "yord", latent = TRUE)
+    probs <- ref$family$latent_ilink(t(ref$mu),
+                                     cl_ref = seq_len(ndraws(fit_mv)))
+    expect_equivalent(probs, posterior_epred(fit_mv, resp = "yord"))
 
     # with other links than the identity, 'sigma' is not the SD of the latent
     # Gaussian distribution and comes from the draws of the model

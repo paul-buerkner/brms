@@ -355,7 +355,7 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
                      "latent_epred", "latent_y_unqs", "latent_oscale_vars")
     if (family$family %in% c("cumulative", "sratio", "cratio", "acat")) {
       args$latent_ilink <- args$latent_ilink %||% latent_ilink_ordinal(
-        object = object, family = family, bterms = bterms, resp = resp
+        object = object, family = family, resp = resp
       )
     } else if (!any(oscale_args %in% names(args))) {
       c(args) <- latent_oscale_funs(
@@ -469,18 +469,15 @@ warn_wrhs_orhs <- function(arg_nm) {
 # @param family The `family` object corresponding to `object` (taking `resp`
 #   into account). Could be re-inferred from `object` and `resp`, but for
 #   computational efficiency, this is avoided.
-# @param bterms The `brmsterms` object corresponding to `object` (or rather
-#   `object`'s `formula`, taking `resp` into account). Could be re-inferred from
-#   `object` and `resp`, but for computational efficiency, this is avoided.
 # @param resp See argument `resp` of get_refmodel.brmsfit(), but here, the
 #   `resp` as modified inside of get_refmodel.brmsfit() is required.
 #
 # @return A function to be supplied to projpred::extend_family()'s argument
 #   `latent_ilink`.
-latent_ilink_ordinal <- function(object, family, bterms, resp) {
+latent_ilink_ordinal <- function(object, family, resp) {
   stopifnot(!is.null(family$cats))
   draws_mat <- as_draws_matrix(object)
-  thres_regex <- paste0("^b", usc(combine_prefix(bterms)), "_Intercept\\[")
+  thres_regex <- paste0("^b", usc(resp), "_Intercept\\[")
   thres_draws <- prepare_draws(draws_mat, variable = thres_regex, regex = TRUE)
   if (ncol(thres_draws) > length(family$cats) - 1L) {
     stop2("Currently, projpred does not support group-specific thresholds ",
@@ -488,7 +485,7 @@ latent_ilink_ordinal <- function(object, family, bterms, resp) {
   }
   # Note: Currently, `disc` should always be constantly 1 because
   # distributional models are not allowed here.
-  disc_regex <- paste0("^", "disc", resp, "$")
+  disc_regex <- paste0("^disc", usc(resp), "$")
   disc_draws <- prepare_draws(draws_mat, variable = disc_regex, regex = TRUE)
   inv_link_fun <- paste0("inv_link_", family$family)
   inv_link_fun <- get(inv_link_fun, asNamespace("brms"))
@@ -647,7 +644,8 @@ warn_projpred_ignored_ad <- function(family_name, bterms, data) {
 # Construct the functions required for response-scale analyses with the latent
 # projection for the families in latent_oscale_families().
 #
-# @param object, family, bterms, resp See latent_ilink_ordinal().
+# @param object, family, resp See latent_ilink_ordinal().
+# @param bterms A brmsterms object.
 # @param warn Warn if the model is not supported?
 #
 # @return NULL if projpred defines the functions for the family or if the
