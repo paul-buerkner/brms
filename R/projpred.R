@@ -69,9 +69,6 @@
 #'   \code{se}, \code{mi}, \code{trunc}, \code{cens}, and \code{rate}, and
 #'   \pkg{brms} gives a warning.
 #'
-#'   \pkg{projpred} does not support the addition term \code{subset} if it
-#'   excludes observations of the response.
-#'
 #' @return A \code{refmodel} object to be used in conjunction with the
 #'   \pkg{projpred} package.
 #'
@@ -146,7 +143,7 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
     icpt_only <- ulapply(bterms$dpars[dpars_other], function(x) {
       formula2str(x$formula) == "~1"
     })
-    # latent_ilink_cumulative() needs a 'disc' without a formula
+    # the functions for ordinal models need a 'disc' without a formula
     if (!all(icpt_only) || "disc" %in% dpars_other) {
       stop2("Projpred does not support distributional models.")
     }
@@ -249,7 +246,8 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
       } else {
         # the draws are the same for all observations
         dis <- posterior_linpred(
-          object, resp = resp, dpar = dis_dpar, transform = TRUE
+          object, newdata = object$data[1, , drop = FALSE], resp = resp,
+          dpar = dis_dpar, transform = TRUE
         )[, 1]
       }
     }
