@@ -104,12 +104,18 @@ is.brmsfit_multiple <- function(x) {
   inherits(x, "brmsfit_multiple")
 }
 
-# stop if the draws of a brmsfit were projected by projpred, because they are
-# not draws from the posterior distribution of the model
+# checks if argument is a brmsfit with draws that were projected by projpred
+is.brmsfit_projection <- function(x) {
+  inherits(x, "brmsfit_projection")
+}
+
+# stop for projected draws, because they are not draws from the posterior
+# distribution of the model
 stop_if_projection <- function(x) {
-  if (inherits(x, "brmsfit_projection")) {
+  if (is.brmsfit_projection(x)) {
     stop2("This function is not available for projected draws.")
   }
+  invisible(NULL)
 }
 
 is.stanfit <- function(x) {

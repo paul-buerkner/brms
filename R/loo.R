@@ -772,6 +772,7 @@ r_eff_log_lik <- function(x, ...) {
 
 #' @export
 r_eff_log_lik.matrix <- function(x, fit, allow_na = FALSE, ...) {
+  # stop instead of returning 1 because PSIS is invalid for projected draws
   stop_if_projection(fit)
   if (is.brmsfit_multiple(fit)) {
     # due to stacking of chains from multiple models
