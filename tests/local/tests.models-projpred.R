@@ -250,6 +250,18 @@ test_that("projpred accepts distributional parameters with only an intercept",
     }
 }))
 
+test_that("projpred reference models work for the Gamma family",
+  suppressWarnings({
+    set.seed(1234)
+    dat <- sim_latent_data()
+    fit <- brm(y_weib ~ x1 + x2 + x3, data = dat, family = Gamma("log"),
+               refresh = 0)
+    refmodel <- projpred::get_refmodel(fit)
+    expect_equal(refmodel$dis, as.data.frame(fit, variable = "shape")$shape)
+    vs <- projpred::varsel(fit, latent = TRUE, nterms_max = 1, verbose = FALSE)
+    expect_s3_class(vs, "vsel")
+}))
+
 test_that("projpred latent projection supports families with trials",
   suppressWarnings({
     set.seed(1234)
