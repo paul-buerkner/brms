@@ -459,8 +459,8 @@ test_that("standata correctly prepares data for monotonic splines", {
 
   expect_error(standata(y ~ mo(x, degree = 3), dat),
                "Argument 'degree' of 'mo' must be 0, 1, or 2")
-  expect_error(standata(y ~ mo(x, degree = 1, knots = 1.5), dat),
-               "Argument 'knots' of 'mo' must be a vector of numbers")
+  expect_error(standata(y ~ mo(x, degree = 1, knots = c(2, NA)), dat),
+               "Argument 'knots' of 'mo' must have finite numbers")
   expect_error(standata(y ~ mo(x, degree = 1, knots = c(2, 2)), dat),
                "need at least two different knots")
   expect_error(standata(y ~ mo(x, degree = 1, knots = 1:5), dat),

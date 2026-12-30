@@ -22,10 +22,9 @@ interacting covariates (Bürkner & Charpentier, 2020).}
 knots: \code{0} (steps, the default), \code{1} (linear) or \code{2}
 (quadratic with a continuous first derivative). See 'Details'.}
 
-\item{knots}{Optional knots for \code{degree} 1 or 2: either a vector of
-numbers (the boundary knots included), written with \code{c()} or
-\code{seq()}, or the number of knots at quantiles of the unique values of
-\code{x}. See 'Details'.}
+\item{knots}{Optional knots for \code{degree} 1 or 2: either all knots
+including the boundary knots, or the number of knots at quantiles of the
+unique values of \code{x}. See 'Details'.}
 }
 \description{
 Specify a monotonic predictor term in \pkg{brms}. The function does not

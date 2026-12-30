@@ -165,10 +165,9 @@ mi <- function(x, idx = NA) {
 #' @param degree Polynomial degree of the monotonic function between the
 #'   knots: \code{0} (steps, the default), \code{1} (linear) or \code{2}
 #'   (quadratic with a continuous first derivative). See 'Details'.
-#' @param knots Optional knots for \code{degree} 1 or 2: either a vector of
-#'   numbers (the boundary knots included), written with \code{c()} or
-#'   \code{seq()}, or the number of knots at quantiles of the unique values of
-#'   \code{x}. See 'Details'.
+#' @param knots Optional knots for \code{degree} 1 or 2: either all knots
+#'   including the boundary knots, or the number of knots at quantiles of the
+#'   unique values of \code{x}. See 'Details'.
 #'
 #' @details See Bürkner and Charpentier (2020) for the underlying theory. For
 #'   detailed documentation of the formula syntax used for monotonic terms,
@@ -243,13 +242,8 @@ mo <- function(x, id = NA, degree = 0, knots = NULL) {
     stop2("Argument 'degree' of 'mo' must be 0, 1, or 2.")
   }
   degree <- as.integer(degree)
-  if (!is.null(knots)) {
-    knots <- SW(as.numeric(knots))
-    is_count <- length(knots) == 1L && is_wholenumber(knots) && knots >= 2
-    if (!all(is.finite(knots)) || (length(knots) < 2L && !is_count)) {
-      stop2("Argument 'knots' of 'mo' must be a vector of numbers or ",
-            "a single integer of at least 2.")
-    }
+  if (!is.null(knots) && !all(is.finite(knots))) {
+    stop2("Argument 'knots' of 'mo' must have finite numbers.")
   }
   label <- deparse0(match.call())
   out <- nlist(term, id, degree, knots, label)
@@ -674,12 +668,19 @@ get_mo_values <- function(term, data, knots = NULL) {
       " or ordered factors. Error occurred for variable '", term$term, "'."
     )
   }
-  if (!is_spline) {
-    x <- as.array(x)
-    attr(x, "max") <- max_value
-    return(x)
+  if (is_spline) {
+    return(mo_spline_basis(x, term = term, knots = knots))
   }
+  x <- as.array(x)
+  attr(x, "max") <- max_value
+  x
+}
 
+# basis functions of a monotonic spline
+# @param x values of the monotonic variable
+# @param term,knots see 'get_mo_values'
+# @return a matrix with attributes 'max' (see 'get_mo_values') and 'knots'
+mo_spline_basis <- function(x, term, knots = NULL) {
   require_package("splines2", version = "0.5.0")
   if (is.null(knots)) {
     knots <- term$knots %||% 11
