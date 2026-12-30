@@ -469,6 +469,7 @@ skew_normal_cumulants <- function(xi = 0, omega = 1, alpha = 0, n = 4) {
 #'
 #' @export
 dsplit_normal <- function(x, mu = 0, sigma = 1, alpha = 0, log = FALSE) {
+  log <- as_one_logical(log)
   if (isTRUE(any(sigma <= 0))) {
     stop2("sigma must be positive.")
   }
@@ -490,6 +491,8 @@ dsplit_normal <- function(x, mu = 0, sigma = 1, alpha = 0, log = FALSE) {
 #' @export
 psplit_normal <- function(q, mu = 0, sigma = 1, alpha = 0,
                           lower.tail = TRUE, log.p = FALSE) {
+  lower.tail <- as_one_logical(lower.tail)
+  log.p <- as_one_logical(log.p)
   if (isTRUE(any(sigma <= 0))) {
     stop2("sigma must be positive.")
   }
@@ -509,9 +512,6 @@ psplit_normal <- function(q, mu = 0, sigma = 1, alpha = 0,
   } else {
     out <- ifelse(z < 0, log1m_prob(lcdf_lo), lccdf_hi)
   }
-  # ifelse() returns the type of its test, which is logical for empty input;
-  # set the type without dropping dim or names
-  storage.mode(out) <- "double"
   if (!log.p) {
     out <- exp(out)
   }
@@ -522,6 +522,8 @@ psplit_normal <- function(q, mu = 0, sigma = 1, alpha = 0,
 #' @export
 qsplit_normal <- function(p, mu = 0, sigma = 1, alpha = 0,
                           lower.tail = TRUE, log.p = FALSE) {
+  lower.tail <- as_one_logical(lower.tail)
+  log.p <- as_one_logical(log.p)
   if (isTRUE(any(sigma <= 0))) {
     stop2("sigma must be positive.")
   }
