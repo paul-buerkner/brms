@@ -102,6 +102,8 @@
 #'   on all other population-level effects.
 #'   However, this will break vectorization and
 #'   may slow down the sampling procedure a bit.
+#'   A coefficient with an empty prior gets the prior of its class, so a single
+#'   coefficient cannot have a flat prior if the class has a prior.
 #'
 #'   In case of the default intercept parameterization
 #'   (discussed in the 'Details' section of \code{\link{brmsformula}}),
