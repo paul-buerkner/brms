@@ -235,10 +235,10 @@ predictor_sp <- function(prep, i) {
 #   functions of a monotonic spline
 .mo <- function(simplex, X) {
   stopifnot(is.matrix(simplex), is.atomic(X))
-  D <- NCOL(simplex)
   if (is.matrix(X)) {
-    return(D * tcrossprod(simplex, X))
+    return(tcrossprod(simplex, X))
   }
+  D <- NCOL(simplex)
   simplex <- cbind(0, simplex)
   for (i in seq_cols(simplex)[-1]) {
     # compute the cumulative representation of the simplex

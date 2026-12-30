@@ -618,7 +618,7 @@ get_int_vars.mvbrmsterms <- function(x, ...) {
 get_int_vars.brmsterms <- function(x, ...) {
   adterms <- c("trials", "thres", "vint")
   advars <- ulapply(rmNULL(x$adforms[adterms]), all_vars)
-  unique(c(advars, get_mo0_vars(x)))
+  unique(c(advars, get_mo_int_vars(x)))
 }
 
 # transform posterior draws of ordinal probabilities to a

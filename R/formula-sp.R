@@ -184,8 +184,7 @@ mi <- function(x, idx = NA) {
 #'
 #'   The default knots are the levels of an ordered factor or the unique
 #'   values of a numeric variable. With more than 11 unique values, the knots
-#'   are 11 quantiles of these values. New data use the knots of the original
-#'   data.
+#'   are 11 quantiles of these values.
 #'
 #' @seealso \code{\link{brmsformula}}
 #'
@@ -241,9 +240,8 @@ mo <- function(x, id = NA, degree = 0, knots = NULL) {
   if (!degree %in% 0:2) {
     stop2("Argument 'degree' of 'mo' must be 0, 1, or 2.")
   }
-  degree <- as.integer(degree)
   if (!is.null(knots) && !all(is.finite(knots))) {
-    stop2("Argument 'knots' of 'mo' must have finite numbers.")
+    stop2("Argument 'knots' of 'mo' must contain only finite numbers.")
   }
   label <- deparse0(match.call())
   out <- nlist(term, id, degree, knots, label)
@@ -432,9 +430,9 @@ frame_sp <- function(x, data) {
         if (length(mo_match) > 1L || nchar(mo_match) < nchar(mo_term)) {
           stop2("The monotonic term '",  mo_term, "' is invalid.")
         }
-        mo_term <- eval2(mo_term)
-        out$ids_mo[[i]][j] <- mo_term$id
-        out$degree_mo[[i]][j] <- mo_term$degree
+        mo_obj <- eval2(mo_term)
+        out$ids_mo[[i]][j] <- mo_obj$id
+        out$degree_mo[[i]][j] <- mo_obj$degree
       }
     }
     # prepare me terms
@@ -669,7 +667,8 @@ get_mo_values <- function(term, data, knots = NULL) {
     )
   }
   if (is_spline) {
-    return(mo_spline_basis(x, term = term, knots = knots))
+    knots <- knots %||% term$knots %||% 11
+    return(mo_spline_basis(x, knots = knots, degree = term$degree))
   }
   x <- as.array(x)
   attr(x, "max") <- max_value
@@ -678,55 +677,45 @@ get_mo_values <- function(term, data, knots = NULL) {
 
 # basis functions of a monotonic spline
 # @param x values of the monotonic variable
-# @param term,knots see 'get_mo_values'
+# @param knots all knots or their number
+# @param degree 1 or 2
 # @return a matrix with attributes 'max' (see 'get_mo_values') and 'knots'
-mo_spline_basis <- function(x, term, knots = NULL) {
+mo_spline_basis <- function(x, knots, degree) {
   require_package("splines2", version = "0.5.0")
-  if (is.null(knots)) {
-    knots <- term$knots %||% 11
-    if (length(knots) == 1L) {
-      # use the unique values or this number of their quantiles
-      probs <- seq(0, 1, length.out = knots)
-      x_unique <- sort(unique(x))
-      knots <- if (length(x_unique) > knots) {
-        quantile(x_unique, probs = probs, names = FALSE)
-      } else {
-        x_unique
-      }
+  if (length(knots) == 1L) {
+    # use the unique values or this number of their quantiles
+    nknots <- knots
+    knots <- sort(unique(x))
+    if (length(knots) > nknots) {
+      probs <- seq(0, 1, length.out = nknots)
+      knots <- quantile(knots, probs = probs, names = FALSE)
     }
-    knots <- sort(unique(knots))
   }
+  knots <- sort(unique(knots))
   nknots <- length(knots)
   if (nknots < 2L) {
-    stop2("Monotonic splines need at least two different knots. ",
-          "Error occurred for variable '", term$term, "'.")
+    stop2("Monotonic splines need at least two different knots.")
   }
   # the effect is constant outside of the boundary knots
   x <- pmin(pmax(x, knots[1]), knots[nknots])
   # the additional first value is required if all values of 'x' are missing
   basis <- splines2::iSpline(
     c(knots[1], x), knots = knots[-c(1, nknots)], intercept = TRUE,
-    Boundary.knots = knots[c(1, nknots)], degree = term$degree - 1
+    Boundary.knots = knots[c(1, nknots)], degree = degree - 1
   )
-  out <- matrix(basis[-1, ], nrow = length(x))
-  # the Stan function 'mo' multiplies by the number of columns, so this factor
-  # makes 'bsp' the average change per knot interval
-  out <- out * (nknots - 1) / ncol(out)
+  # with this factor, 'bsp' is the average change per knot interval
+  out <- (nknots - 1) * matrix(basis[-1, ], nrow = length(x))
   attr(out, "max") <- ncol(out)
   attr(out, "knots") <- knots
   out
 }
 
-# find names of variables in monotonic terms with 'degree' 0
-get_mo0_vars <- function(x) {
+# find names of variables that must be integers in monotonic terms
+get_mo_int_vars <- function(x) {
   sp_terms <- ulapply(get_effect(x, "sp"), all_terms)
   mo_terms <- get_matches_expr(regex_sp("mo"), sp_terms)
-  is_mo0 <- ulapply(mo_terms, function(t) eval2(t)$degree == 0L)
-  mo_terms <- mo_terms[is_mo0]
-  if (!length(mo_terms)) {
-    return(character(0))
-  }
-  all_vars(str2formula(mo_terms))
+  is_int <- ulapply(mo_terms, function(term) eval2(term)$degree == 0)
+  all_vars(str2formula(mo_terms[is_int]))
 }
 
 # prepare 'sp_term' objects

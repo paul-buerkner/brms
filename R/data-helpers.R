@@ -552,7 +552,7 @@ validate_newdata <- function(
   }
   # validate monotonic variables of 'degree' 0
   # monotonic splines are constant outside of their boundary knots
-  mo_vars <- get_mo0_vars(bterms)
+  mo_vars <- get_mo_int_vars(bterms)
   if (length(mo_vars)) {
     # factors have already been checked
     num_mo_vars <- names(mf)[!is_factor & names(mf) %in% mo_vars]

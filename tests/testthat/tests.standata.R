@@ -452,15 +452,15 @@ test_that("standata correctly prepares data for monotonic splines", {
   dat$x <- rep(c(0, 2, 3, 4, 6, 9), 5)
   sdata <- standata(y ~ mo(x, degree = 1, knots = c(2, 4, 8)), dat)
   expect_equivalent(sdata$Xmo_1[1:6, ],
-                    cbind(c(0, 0, 0.5, 1, 1, 1), c(0, 0, 0, 0, 0.5, 1)))
+                    2 * cbind(c(0, 0, 0.5, 1, 1, 1), c(0, 0, 0, 0, 0.5, 1)))
   sdata <- standata(y ~ mo(x, degree = 2, knots = c(2, 4)), dat)
   expect_equivalent(sdata$Xmo_1[1:6, ],
-                    cbind(c(0, 0, 0.75, 1, 1, 1), c(0, 0, 0.25, 1, 1, 1)) / 2)
+                    cbind(c(0, 0, 0.75, 1, 1, 1), c(0, 0, 0.25, 1, 1, 1)))
 
   expect_error(standata(y ~ mo(x, degree = 3), dat),
                "Argument 'degree' of 'mo' must be 0, 1, or 2")
   expect_error(standata(y ~ mo(x, degree = 1, knots = c(2, NA)), dat),
-               "Argument 'knots' of 'mo' must have finite numbers")
+               "Argument 'knots' of 'mo' must contain only finite numbers")
   expect_error(standata(y ~ mo(x, degree = 1, knots = c(2, 2)), dat),
                "need at least two different knots")
   expect_error(standata(y ~ mo(x, degree = 1, knots = 1:5), dat),

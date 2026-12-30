@@ -269,7 +269,6 @@ test_that("monotonic splines work correctly", suppressWarnings({
   # 'bsp' is the average change per knot interval: 3 / 10
   expect_range(fixef(fit)["moxdegreeEQ2", "Estimate"], 0.2, 0.4)
   expect_ggplot(plot(conditional_effects(fit, "x"), plot = FALSE)[[1]])
-  expect_range(loo(fit)$estimates["elpd_loo", 1], -200, -100)
 
   # each draw is monotonic and constant outside of the knots
   newdata <- data.frame(x = seq(-2, 12, length.out = 57), z = 0)

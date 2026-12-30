@@ -46,8 +46,7 @@ See Bürkner and Charpentier (2020) for the underlying theory. For
 
   The default knots are the levels of an ordered factor or the unique
   values of a numeric variable. With more than 11 unique values, the knots
-  are 11 quantiles of these values. New data use the knots of the original
-  data.
+  are 11 quantiles of these values.
 }
 \examples{
 \dontrun{
