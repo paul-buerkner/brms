@@ -53,10 +53,10 @@
 #'   \code{lognormal}, \code{Gamma}, \code{Beta}, \code{cox}, and
 #'   \code{cumulative}, for the zero-inflated versions of the binomial and
 #'   count families, and for the hurdle versions of the count families. The
-#'   addition terms \code{se}, \code{trials},
-#'   \code{cens}, and \code{trunc} are supported for most of these families.
-#'   With \code{se}, use only the results on the response scale. \pkg{brms}
-#'   gives a warning if it does not support the response scale for a model.
+#'   addition terms \code{se}, \code{trials}, \code{cens}, and \code{trunc} are
+#'   supported for most of these families. With \code{se}, use only the results
+#'   on the response scale. \pkg{brms} gives a warning if it does not support
+#'   the response scale for a model.
 #'
 #'   For \code{cox} models, \pkg{projpred} gets relative hazards and not event
 #'   times as predictions, so use only the performance statistics ELPD, MLPD,
@@ -546,7 +546,7 @@ latent_oscale_families <- function() {
     hurdle_negbinomial = list(),
     weibull = list(),
     lognormal = list(dis = "sigma"),
-    # get_refmodel.brmsfit() uses these names of 'gamma' and 'beta'
+    # the names that get_refmodel() uses for 'gamma' and 'beta'
     Gamma = list(),
     Beta = list(),
     cox = list(),
@@ -604,7 +604,7 @@ latent_oscale_unsupported <- function(family_name, bterms, data) {
     }
     # brms has no expected values for some truncated families
     # cox models need the baseline hazard at the truncation bounds
-    epred_trunc_fun <- paste0("posterior_epred_trunc_", family_name)
+    epred_trunc_fun <- paste0("posterior_epred_trunc_", tolower(family_name))
     no_trunc_support <- family_name == "cox" ||
       !exists(epred_trunc_fun, asNamespace("brms"), inherits = FALSE)
     if (no_trunc_support) {

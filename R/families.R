@@ -388,7 +388,7 @@ family_info.default <- function(x, y, ...) {
   if (!nzchar(x)) {
     return(NULL)
   }
-  # get_refmodel.brmsfit() uses the family names 'Gamma' and 'Beta'
+  # family objects of other packages use names such as 'Gamma'
   info <- get(paste0(".family_", tolower(x)))()
   if (y == "link") {
     out <- info$links[1]  # default link

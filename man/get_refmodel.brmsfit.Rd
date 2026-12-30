@@ -92,10 +92,10 @@ The \code{extract_model_data} function used internally by
   \code{lognormal}, \code{Gamma}, \code{Beta}, \code{cox}, and
   \code{cumulative}, for the zero-inflated versions of the binomial and
   count families, and for the hurdle versions of the count families. The
-  addition terms \code{se}, \code{trials},
-  \code{cens}, and \code{trunc} are supported for most of these families.
-  With \code{se}, use only the results on the response scale. \pkg{brms}
-  gives a warning if it does not support the response scale for a model.
+  addition terms \code{se}, \code{trials}, \code{cens}, and \code{trunc} are
+  supported for most of these families. With \code{se}, use only the results
+  on the response scale. \pkg{brms} gives a warning if it does not support
+  the response scale for a model.
 
   For \code{cox} models, \pkg{projpred} gets relative hazards and not event
   times as predictions, so use only the performance statistics ELPD, MLPD,
