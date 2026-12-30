@@ -978,6 +978,7 @@ rshifted_logstudent <- function(n, df, mu = 0, sigma = 1, shift = 0) {
 
 # log Student-t distribution without shift
 dlogstudent <- function(x, df, mu = 0, sigma = 1, log = FALSE) {
+  log <- as_one_logical(log)
   logx <- suppressWarnings(log(x))
   out <- dstudent_t(logx, df, mu, sigma, log = TRUE) - logx
   out[x <= 0] <- -Inf
@@ -989,6 +990,8 @@ dlogstudent <- function(x, df, mu = 0, sigma = 1, log = FALSE) {
 
 plogstudent <- function(q, df, mu = 0, sigma = 1,
                         lower.tail = TRUE, log.p = FALSE) {
+  lower.tail <- as_one_logical(lower.tail)
+  log.p <- as_one_logical(log.p)
   # log(0) is -Inf so that q <= 0 has probability zero
   pstudent_t(log(pmax(q, 0)), df, mu, sigma,
              lower.tail = lower.tail, log.p = log.p)
@@ -996,6 +999,8 @@ plogstudent <- function(q, df, mu = 0, sigma = 1,
 
 qlogstudent <- function(p, df, mu = 0, sigma = 1,
                         lower.tail = TRUE, log.p = FALSE) {
+  lower.tail <- as_one_logical(lower.tail)
+  log.p <- as_one_logical(log.p)
   exp(qstudent_t(p, df, mu, sigma, lower.tail = lower.tail, log.p = log.p))
 }
 
