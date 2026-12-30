@@ -684,11 +684,12 @@ mo_spline_basis <- function(x, knots, degree) {
   require_package("splines2", version = "0.5.0")
   if (length(knots) == 1L) {
     # use the unique values or this number of their quantiles
-    nknots <- knots
-    knots <- sort(unique(x))
-    if (length(knots) > nknots) {
-      probs <- seq(0, 1, length.out = nknots)
-      knots <- quantile(knots, probs = probs, names = FALSE)
+    probs <- seq(0, 1, length.out = knots)
+    x_unique <- sort(unique(x))
+    knots <- if (length(x_unique) > knots) {
+      quantile(x_unique, probs = probs, names = FALSE)
+    } else {
+      x_unique
     }
   }
   knots <- sort(unique(knots))
