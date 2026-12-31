@@ -973,7 +973,11 @@ stan_sp <- function(bframe, prior, stanvars, threads, normalize, ...) {
   for (i in seq_rows(spframe)) {
     eta <- spframe$joint_call[[i]]
     if (!is.null(spframe$calls_mo[[i]])) {
-      new_mo <- glue("mo(simo{p}_{spframe$Imo[[i]]}, Xmo{p}_{spframe$Imo[[i]]}{n})")
+      # monotonic splines have a matrix of basis functions
+      mo_fun <- ifelse(spframe$degree_mo[[i]] > 0L, "dot_product", "mo")
+      new_mo <- glue(
+        "{mo_fun}(simo{p}_{spframe$Imo[[i]]}, Xmo{p}_{spframe$Imo[[i]]}{n})"
+      )
       eta <- rename(eta, spframe$calls_mo[[i]], new_mo)
     }
     if (!is.null(spframe$calls_me[[i]])) {
@@ -1028,11 +1032,21 @@ stan_sp <- function(bframe, prior, stanvars, threads, normalize, ...) {
         id <- spframe$ids_mo[[i]][[k]]
         # index of first ID appearance
         j_id <- match(id, ids)
-        str_add(out$data) <- glue(
-          "  array[N{resp}] int Xmo{p}_{j};  // monotonic variable\n"
-        )
+        # degree of the k-th 'mo' call of the i-th term
+        if (spframe$degree_mo[[i]][[k]] > 0L) {
+          str_add(out$data) <- glue(
+            "  matrix[N{resp}, Jmo{p}[{j}]] Xmo{p}_{j};",
+            "  // monotonic spline basis\n"
+          )
+          Xmo_type <- "data matrix"
+        } else {
+          str_add(out$data) <- glue(
+            "  array[N{resp}] int Xmo{p}_{j};  // monotonic variable\n"
+          )
+          Xmo_type <- "array[] int"
+        }
         str_add(out$pll_args) <- glue(
-          ", array[] int Xmo{p}_{j}, vector simo{p}_{j}"
+          ", {Xmo_type} Xmo{p}_{j}, vector simo{p}_{j}"
         )
         if (is.na(id) || j_id == j) {
           # no ID or first appearance of the ID

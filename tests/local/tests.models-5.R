@@ -261,6 +261,26 @@ test_that("ordinal model with grouped thresholds works correctly",
   expect_equivalent(thres_minus_eta, thres_minus_eta_ch)
 }))
 
+test_that("monotonic splines work correctly", suppressWarnings({
+  set.seed(1234)
+  dat <- data.frame(x = runif(200, 0, 10), z = rnorm(200))
+  dat$y <- 3 * plogis(2 * (dat$x - 5)) + 0.5 * dat$z + rnorm(200, sd = 0.5)
+  # the default degree is 2 for non-integer variables
+  fit <- brm(y ~ mo(x) + z, data = dat, refresh = 0)
+  # 'bsp' is the average change per knot interval: 3 / 10
+  expect_range(fixef(fit)["mox", "Estimate"], 0.2, 0.4)
+  expect_ggplot(plot(conditional_effects(fit, "x"), plot = FALSE)[[1]])
+
+  # each draw is monotonic and constant outside of the knots
+  newdata <- data.frame(x = seq(-2, 12, length.out = 57), z = 0)
+  eta <- posterior_linpred(fit, newdata = newdata)
+  expect_true(all(apply(eta, 1, function(e) {
+    all(diff(e) >= -1e-10) || all(diff(e) <= 1e-10)
+  })))
+  expect_equal(eta[, 1], eta[, 8])
+  expect_equal(eta[, 50], eta[, 57])
+}))
+
 test_that("alternative algorithms can be used", suppressWarnings({
   fit <- brm(
     count ~ zBase, data = epilepsy,

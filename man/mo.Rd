@@ -4,10 +4,11 @@
 \alias{mo}
 \title{Monotonic Predictors in \pkg{brms} Models}
 \usage{
-mo(x, id = NA)
+mo(x, id = NA, degree = NULL, knots = NULL)
 }
 \arguments{
-\item{x}{An integer variable or an ordered factor to be modeled as monotonic.}
+\item{x}{An integer variable, an ordered factor, or another numeric
+variable to be modeled as monotonic.}
 
 \item{id}{Optional character string. All monotonic terms
 with the same \code{id} within one formula will be modeled as
@@ -15,6 +16,16 @@ having the same simplex (shape) parameter vector. If all monotonic terms
 of the same predictor have the same \code{id}, the resulting
 predictions will be conditionally monotonic for all values of
 interacting covariates (Bürkner & Charpentier, 2020).}
+
+\item{degree}{Polynomial degree of the monotonic function between the
+knots: \code{0} (steps), \code{1} (linear) or \code{2} (quadratic with
+a continuous first derivative). The default is \code{0} for integer
+variables and ordered factors, and \code{2} for other numeric variables
+and if \code{knots} is specified. See 'Details'.}
+
+\item{knots}{Optional knots for \code{degree} 1 or 2: either all knots
+including the boundary knots, or the number of knots at quantiles of the
+unique values of \code{x}. See 'Details'.}
 }
 \description{
 Specify a monotonic predictor term in \pkg{brms}. The function does not
@@ -24,6 +35,19 @@ evaluate its arguments -- it exists purely to help set up a model.
 See Bürkner and Charpentier (2020) for the underlying theory. For
   detailed documentation of the formula syntax used for monotonic terms,
   see \code{help(brmsformula)} as well as \code{vignette("brms_monotonic")}.
+
+  \bold{Monotonic splines}
+
+  With \code{degree = 0}, the effect of \code{x} is a step function with a
+  step at each level. With \code{degree} 1 or 2, it is a monotonic spline
+  (Ramsay, 1988) that is piecewise linear or quadratic between the knots
+  and constant outside of them. The coefficient \code{bsp} is the average
+  change per knot interval, and the simplex \code{simo} gives the share of
+  the total change in each basis function.
+
+  The default knots are the levels of an ordered factor or the unique
+  values of a numeric variable. With more than 11 unique values, the knots
+  are 11 quantiles of these values.
 }
 \examples{
 \dontrun{
@@ -51,6 +75,13 @@ plot(conditional_effects(fit2), points = TRUE)
 fit3 <- brm(ls ~ mo(income, id = "i")*x, data = dat)
 summary(fit3)
 plot(conditional_effects(fit3), points = TRUE)
+
+# monotonic spline of a continuous predictor
+dat$z <- runif(100, 0, 10)
+dat$ls2 <- 40 + 30 * plogis(2 * (dat$z - 5)) + rnorm(100, sd = 7)
+fit4 <- brm(ls2 ~ mo(z), data = dat)
+summary(fit4)
+plot(conditional_effects(fit4), points = TRUE)
 }
 
 }
@@ -58,6 +89,9 @@ plot(conditional_effects(fit3), points = TRUE)
 Bürkner P. C. & Charpentier E. (2020). Modeling Monotonic Effects of Ordinal
 Predictors in Regression Models. British Journal of Mathematical and
 Statistical Psychology. doi:10.1111/bmsp.12195
+
+Ramsay J. O. (1988). Monotone Regression Splines in Action. Statistical
+Science, 3(4), 425-441. doi:10.1214/ss/1177012761
 }
 \seealso{
 \code{\link{brmsformula}}

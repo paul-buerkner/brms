@@ -352,6 +352,7 @@ terms_fe <- function(formula) {
   if (!is.terms(formula)) {
     formula <- terms(formula)
   }
+  check_colons_in_special_terms(formula)
   all_terms <- all_terms(formula)
   sp_terms <- find_terms(all_terms, "all", complete = FALSE)
   re_terms <- all_terms[grepl("\\|", all_terms)]
@@ -1132,6 +1133,34 @@ check_accidental_helper_functions <- function(formula) {
       stop2("Function '", m, "' should not be part of the right-hand side ",
             "of a formula. See help('brmsformula-helpers') for the correct syntax.")
     }
+  }
+  invisible(TRUE)
+}
+
+# check for ':' inside of function calls in special terms, which is not allowed
+# because brms splits these terms at ':'
+# @param formula a 'terms' object
+check_colons_in_special_terms <- function(formula) {
+  # the rows are the parts of the interactions and the columns are the terms
+  factors <- attr(formula, "factors")
+  if (!length(factors)) {
+    return(invisible(TRUE))
+  }
+  parts <- rownames(factors)
+  # all other special terms allow ':' (see 'regex_sp')
+  funs <- c(all_sp_types(), "s", "t2", "te", "ti", "gp")
+  regex <- paste0("(^|[^[:alnum:]._])", regex_or(funs), "\\(")
+  # the left-hand side of group-level terms is checked in 'split_re_terms'
+  is_special <- grepl(regex, parts) & !grepl("\\|", parts)
+  # calls such as 'pkg::fun(x)' are allowed outside of the special calls
+  parts <- ifelse(is_special, parts, gsub(":::?", "", parts))
+  has_colon <- grepl(":", parts)
+  invalid <- colSums(factors[is_special, , drop = FALSE]) > 0 &
+    colSums(factors[has_colon, , drop = FALSE]) > 0
+  if (any(invalid)) {
+    term <- colnames(factors)[invalid][1]
+    stop2("Cannot use ':' inside of a function call in the term '{term}'. ",
+          "For example, write 'seq(1, 5)' instead of '1:5'.")
   }
   invisible(TRUE)
 }

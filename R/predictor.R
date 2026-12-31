@@ -231,9 +231,13 @@ predictor_sp <- function(prep, i) {
 
 # R implementation of the user defined Stan function 'mo'
 # @param simplex posterior draws of a simplex parameter vector
-# @param X variable modeled as monotonic
+# @param X variable modeled as monotonic, or a matrix with the basis
+#   functions of a monotonic spline (Stan then uses 'dot_product')
 .mo <- function(simplex, X) {
   stopifnot(is.matrix(simplex), is.atomic(X))
+  if (is.matrix(X)) {
+    return(tcrossprod(simplex, X))
+  }
   D <- NCOL(simplex)
   simplex <- cbind(0, simplex)
   for (i in seq_cols(simplex)[-1]) {

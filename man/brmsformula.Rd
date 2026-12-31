@@ -176,7 +176,7 @@ models for all parameters of the assumed response distribution.
   main vignette (type \code{vignette("brms_overview")}).
   The other three effect types are explained in the following.
 
-  A monotonic predictor must either be integer valued or an ordered factor,
+  A monotonic predictor can be integer valued or an ordered factor,
   which is the first difference to an ordinary continuous predictor.
   More importantly, predictor categories (or integers) are not assumed to be
   equidistant with respect to their effect on the response variable.
@@ -188,8 +188,9 @@ models for all parameters of the assumed response distribution.
   estimates the normalized distances between consecutive predictor categories.
   A main application of monotonic effects are ordinal predictors that
   can this way be modeled without (falsely) treating them as continuous
-  or as unordered categorical predictors. For more details and examples
-  see \code{vignette("brms_monotonic")}.
+  or as unordered categorical predictors. Other numeric predictors are
+  modeled with monotonic splines (see \code{\link{mo}}). For more details
+  and examples see \code{vignette("brms_monotonic")}.
 
   Quite often, predictors are measured and as such naturally contain
   measurement error. Although most researchers are well aware of this problem,
