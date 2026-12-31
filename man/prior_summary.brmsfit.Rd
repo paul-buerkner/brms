@@ -21,6 +21,11 @@ An \code{brmsprior} object.
 \description{
 Extract priors of models fitted with \pkg{brms}.
 }
+\details{
+Some rows inherit their priors from more general rows. Printing a
+  subset warns if it excludes a row that supplies an inherited prior to a
+  retained row. Print the full summary to see the priors used by the model.
+}
 \examples{
 \dontrun{
 fit <- brm(
