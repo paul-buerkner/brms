@@ -482,7 +482,7 @@ validate_newdata <- function(
   if (is.null(group_vars)) {
     group_vars <- get_group_vars(object)
   }
-  do_check <- union(get_pred_vars(bterms), get_int_vars(bterms))
+  do_check <- union(get_pred_vars(bterms), get_int_vars(bterms, data = mf))
   # do not check variables from the 'unused' argument #1238
   unused_arg_vars <- get_unused_arg_vars(bterms)
   dont_check <- unique(c(group_vars, cens_vars, unused_arg_vars))
@@ -552,7 +552,7 @@ validate_newdata <- function(
   }
   # validate monotonic variables of 'degree' 0
   # monotonic splines are constant outside of their boundary knots
-  mo_vars <- get_mo_int_vars(bterms)
+  mo_vars <- get_mo_int_vars(bterms, data = mf)
   if (length(mo_vars)) {
     # factors have already been checked
     num_mo_vars <- names(mf)[!is_factor & names(mf) %in% mo_vars]

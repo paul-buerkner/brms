@@ -4,12 +4,11 @@
 \alias{mo}
 \title{Monotonic Predictors in \pkg{brms} Models}
 \usage{
-mo(x, id = NA, degree = 0, knots = NULL)
+mo(x, id = NA, degree = NULL, knots = NULL)
 }
 \arguments{
-\item{x}{An integer variable or an ordered factor to be modeled as
-monotonic. For \code{degree} 1 or 2, \code{x} can also be a numeric
-variable.}
+\item{x}{An integer variable, an ordered factor, or another numeric
+variable to be modeled as monotonic.}
 
 \item{id}{Optional character string. All monotonic terms
 with the same \code{id} within one formula will be modeled as
@@ -19,8 +18,10 @@ predictions will be conditionally monotonic for all values of
 interacting covariates (Bürkner & Charpentier, 2020).}
 
 \item{degree}{Polynomial degree of the monotonic function between the
-knots: \code{0} (steps, the default), \code{1} (linear) or \code{2}
-(quadratic with a continuous first derivative). See 'Details'.}
+knots: \code{0} (steps), \code{1} (linear) or \code{2} (quadratic with
+a continuous first derivative). The default is \code{0} for integer
+variables and ordered factors, and \code{2} for other numeric variables
+and if \code{knots} is specified. See 'Details'.}
 
 \item{knots}{Optional knots for \code{degree} 1 or 2: either all knots
 including the boundary knots, or the number of knots at quantiles of the
@@ -78,7 +79,7 @@ plot(conditional_effects(fit3), points = TRUE)
 # monotonic spline of a continuous predictor
 dat$z <- runif(100, 0, 10)
 dat$ls2 <- 40 + 30 * plogis(2 * (dat$z - 5)) + rnorm(100, sd = 7)
-fit4 <- brm(ls2 ~ mo(z, degree = 2), data = dat)
+fit4 <- brm(ls2 ~ mo(z), data = dat)
 summary(fit4)
 plot(conditional_effects(fit4), points = TRUE)
 }

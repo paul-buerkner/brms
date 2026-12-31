@@ -417,7 +417,7 @@ test_that("standata correctly prepares data for monotonic effects", {
   expect_true(!"sdata$con_simo_3" %in% names(sdata))
 
   expect_error(
-    standata(y ~ mo(z), data = data),
+    standata(y ~ mo(z, degree = 0), data = data),
     "Monotonic predictors must be integers or ordered factors"
   )
 
@@ -448,6 +448,14 @@ test_that("standata correctly prepares data for monotonic splines", {
     expect_equal(as.vector(sdata$Jmo), length(knots[[term]]) - 1, info = term)
   }
 
+  # the default degree is 2 for non-integer variables and with knots, and 0
+  # otherwise
+  expect_equal(standata(y ~ mo(x), dat)$Xmo_1,
+               standata(y ~ mo(x, degree = 2), dat)$Xmo_1)
+  expect_equal(standata(y ~ mo(x1, knots = 3), dat)$Xmo_1,
+               standata(y ~ mo(x1, degree = 2, knots = 3), dat)$Xmo_1)
+  expect_true(!is.matrix(standata(y ~ mo(x1) + mo(x2), dat)$Xmo_1))
+
   # linear and quadratic functions that are constant outside of the knots
   dat$x <- rep(c(0, 2, 3, 4, 6, 9), 5)
   sdata <- standata(y ~ mo(x, degree = 1, knots = c(2, 4, 8)), dat)
@@ -468,14 +476,24 @@ test_that("standata correctly prepares data for monotonic splines", {
 test_that("standata uses the knots of monotonic splines for new data", {
   skip_if_not_installed("splines2")
   dat <- data.frame(y = rnorm(30), x = seq(0.5, 15, 0.5), x1 = rep(1:5, 6))
-  fit <- brm(y ~ mo(x, degree = 2) + mo(x1), dat, empty = TRUE)
+  fit <- brm(y ~ mo(x) + mo(x1), dat, empty = TRUE)
   X_orig <- standata(fit)$Xmo_1
+  # also the degree is taken from the original data
   newdata <- data.frame(y = 0, x = c(-10, 7, 100), x1 = c(1, 2, 5))
   X_new <- standata(fit, newdata = newdata)$Xmo_1
   expect_equal(attr(X_new, "knots"), attr(X_orig, "knots"))
   expect_equivalent(X_new[1:3, ], X_orig[c(1, 14, 30), ])
   # only monotonic variables of degree 0 must be integers
   newdata$x1 <- 1.5
+  expect_error(standata(fit, newdata = newdata),
+               "Invalid values in variable 'x1'")
+
+  # the default degree depends on the data of the subset
+  dat$x1[1] <- 2.5
+  dat$sub <- dat$x1 != 2.5
+  form <- bf(y | subset(sub) ~ mo(x1)) + bf(x ~ 1) + set_rescor(FALSE)
+  fit <- brm(form, dat, empty = TRUE)
+  newdata <- data.frame(y = 0, x = 0, x1 = 1.5, sub = TRUE)
   expect_error(standata(fit, newdata = newdata),
                "Invalid values in variable 'x1'")
 })

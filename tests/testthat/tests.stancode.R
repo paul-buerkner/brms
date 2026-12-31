@@ -1197,7 +1197,8 @@ test_that("monotonic splines appear in the Stan code", {
   skip_if_not_installed("splines2")
   dat <- data.frame(y = rnorm(30), x = seq(0.5, 15, 0.5), x1 = rep(1:5, 6))
 
-  scode <- stancode(y ~ mo(x, degree = 2) * mo(x1), dat)
+  # the default degree is 2 for 'x' and 0 for 'x1'
+  scode <- stancode(y ~ mo(x) * mo(x1), dat)
   expect_match2(scode, "matrix[N, Jmo[1]] Xmo_1;")
   expect_match2(scode, "array[N] int Xmo_2;")
   expect_match2(scode, "dot_product(simo_3, Xmo_3[n]) * mo(simo_4, Xmo_4[n])")

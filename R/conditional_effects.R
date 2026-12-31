@@ -319,7 +319,7 @@ conditional_effects.brmsfit <- function(x, effects = NULL, conditions = NULL,
   int_conditions <- lapply(int_conditions,
     function(x) if (is.numeric(x)) sort(x, TRUE) else x
   )
-  int_vars <- get_int_vars(bterms)
+  int_vars <- get_int_vars(bterms, data = mf)
   group_vars <- get_group_vars(bterms)
   out <- list()
   for (i in seq_along(effects)) {
@@ -611,14 +611,14 @@ get_int_vars <- function(x, ...) {
 
 #' @export
 get_int_vars.mvbrmsterms <- function(x, ...) {
-  unique(ulapply(x$terms, get_int_vars))
+  unique(ulapply(x$terms, get_int_vars, ...))
 }
 
 #' @export
-get_int_vars.brmsterms <- function(x, ...) {
+get_int_vars.brmsterms <- function(x, data, ...) {
   adterms <- c("trials", "thres", "vint")
   advars <- ulapply(rmNULL(x$adforms[adterms]), all_vars)
-  unique(c(advars, get_mo_int_vars(x)))
+  unique(c(advars, get_mo_int_vars(x, data)))
 }
 
 # transform posterior draws of ordinal probabilities to a
@@ -777,7 +777,7 @@ prepare_conditions <- function(fit, conditions = NULL, effects = NULL,
   }
   # use sensible default values for unspecified variables
   subset_vars <- get_ad_vars(bterms, "subset")
-  int_vars <- get_int_vars(bterms)
+  int_vars <- get_int_vars(bterms, data = mf)
   group_vars <- get_group_vars(bterms)
   req_vars <- setdiff(req_vars, group_vars)
   for (v in req_vars) {

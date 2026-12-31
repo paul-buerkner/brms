@@ -153,9 +153,8 @@ mi <- function(x, idx = NA) {
 #' Specify a monotonic predictor term in \pkg{brms}. The function does not
 #' evaluate its arguments -- it exists purely to help set up a model.
 #'
-#' @param x An integer variable or an ordered factor to be modeled as
-#'   monotonic. For \code{degree} 1 or 2, \code{x} can also be a numeric
-#'   variable.
+#' @param x An integer variable, an ordered factor, or another numeric
+#'   variable to be modeled as monotonic.
 #' @param id Optional character string. All monotonic terms
 #'  with the same \code{id} within one formula will be modeled as
 #'  having the same simplex (shape) parameter vector. If all monotonic terms
@@ -163,8 +162,10 @@ mi <- function(x, idx = NA) {
 #'  predictions will be conditionally monotonic for all values of
 #'  interacting covariates (Bürkner & Charpentier, 2020).
 #' @param degree Polynomial degree of the monotonic function between the
-#'   knots: \code{0} (steps, the default), \code{1} (linear) or \code{2}
-#'   (quadratic with a continuous first derivative). See 'Details'.
+#'   knots: \code{0} (steps), \code{1} (linear) or \code{2} (quadratic with
+#'   a continuous first derivative). The default is \code{0} for integer
+#'   variables and ordered factors, and \code{2} for other numeric variables
+#'   and if \code{knots} is specified. See 'Details'.
 #' @param knots Optional knots for \code{degree} 1 or 2: either all knots
 #'   including the boundary knots, or the number of knots at quantiles of the
 #'   unique values of \code{x}. See 'Details'.
@@ -226,19 +227,21 @@ mi <- function(x, idx = NA) {
 #' # monotonic spline of a continuous predictor
 #' dat$z <- runif(100, 0, 10)
 #' dat$ls2 <- 40 + 30 * plogis(2 * (dat$z - 5)) + rnorm(100, sd = 7)
-#' fit4 <- brm(ls2 ~ mo(z, degree = 2), data = dat)
+#' fit4 <- brm(ls2 ~ mo(z), data = dat)
 #' summary(fit4)
 #' plot(conditional_effects(fit4), points = TRUE)
 #' }
 #'
 #' @export
-mo <- function(x, id = NA, degree = 0, knots = NULL) {
+mo <- function(x, id = NA, degree = NULL, knots = NULL) {
   # use 'term' for consistency with other special terms
   term <- deparse0(substitute(x))
   id <- as_one_character(id, allow_na = TRUE)
-  degree <- as_one_numeric(degree)
-  if (!degree %in% 0:2) {
-    stop2("Argument 'degree' of 'mo' must be 0, 1, or 2.")
+  if (!is.null(degree)) {
+    degree <- as_one_numeric(degree)
+    if (!degree %in% 0:2) {
+      stop2("Argument 'degree' of 'mo' must be 0, 1, or 2.")
+    }
   }
   if (!is.null(knots)) {
     if (!is.numeric(knots) || !is.vector(knots) || !all(is.finite(knots))) {
@@ -440,7 +443,10 @@ frame_sp <- function(x, data) {
         }
         mo_obj <- eval2(mo_term)
         out$ids_mo[[i]][j] <- mo_obj$id
-        out$degree_mo[[i]][j] <- mo_obj$degree
+        # new data use the degree of the original data, which is stored in
+        # the basis (without a basis, 'data' is the original data)
+        out$degree_mo[[i]][j] <- x$basis$sp$degree_mo[[i]][j] %||%
+          get_mo_degree(mo_obj, data)
       }
     }
     # prepare me terms
@@ -645,15 +651,17 @@ get_me_group <- function(term, data) {
 # extract mo variables
 # @param term a 'mo_term' object or its call as a string
 # @param data data frame containing the monotonic variable
+# @param degree optional degree of the original data
 # @param knots optional knots of the original data ('degree' 1 or 2 only)
 # @return an array of integer codes ('degree' 0) or a matrix of basis
 #   functions ('degree' 1 or 2) with attribute 'max', the length of the
 #   simplex
-get_mo_values <- function(term, data, knots = NULL) {
+get_mo_values <- function(term, data, degree = NULL, knots = NULL) {
   term <- get_sp_term(term)
   stopifnot(is.mo_term(term))
   x <- eval2(term$term, data)
-  is_spline <- term$degree > 0L
+  degree <- degree %||% get_mo_degree(term, data)
+  is_spline <- degree > 0L
   if (is.ordered(x)) {
     # counting starts at zero
     max_value <- length(levels(x)) - 1
@@ -676,7 +684,7 @@ get_mo_values <- function(term, data, knots = NULL) {
   }
   if (is_spline) {
     knots <- knots %||% term$knots %||% 11
-    return(mo_spline_basis(x, knots = knots, degree = term$degree))
+    return(mo_spline_basis(x, knots = knots, degree = degree))
   }
   x <- as.array(x)
   attr(x, "max") <- max_value
@@ -719,11 +727,34 @@ mo_spline_basis <- function(x, knots, degree) {
   out
 }
 
+# degree of a monotonic term
+# @param term a 'mo_term' object or its call as a string
+# @param data data frame containing the monotonic variable
+# @return 0, 1, or 2
+get_mo_degree <- function(term, data) {
+  term <- get_sp_term(term)
+  if (!is.null(term$degree)) {
+    return(term$degree)
+  }
+  # by default, only terms with knots and non-integer numeric variables are
+  # modeled as splines
+  x <- eval2(term$term, data)
+  is_int <- !is.numeric(x) || all(is_wholenumber(x), na.rm = TRUE)
+  if (is.null(term$knots) && is_int) 0 else 2
+}
+
 # find names of variables that must be integers in monotonic terms
-get_mo_int_vars <- function(x) {
+# @param x a 'brmsterms' or 'mvbrmsterms' object
+# @param data the original data of the model
+get_mo_int_vars <- function(x, data) {
+  if (is.mvbrmsterms(x)) {
+    return(unique(ulapply(x$terms, get_mo_int_vars, data = data)))
+  }
+  # the default degree depends on the data that the response uses
+  data <- subset_data(data, x)
   sp_terms <- ulapply(get_effect(x, "sp"), all_terms)
   mo_terms <- get_matches_expr(regex_sp("mo"), sp_terms)
-  is_int <- ulapply(mo_terms, function(term) eval2(term)$degree == 0)
+  is_int <- ulapply(mo_terms, get_mo_degree, data = data) == 0
   all_vars(str2formula(mo_terms[is_int]))
 }
 

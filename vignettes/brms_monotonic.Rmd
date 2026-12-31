@@ -40,8 +40,9 @@ ggplot2::theme_set(theme_default())
 This vignette is about monotonic effects, a special way of handling discrete
 predictors that are on an ordinal or higher scale (Bürkner & Charpentier, in
 review). A predictor, which we want to model as monotonic (i.e., having a
-monotonically increasing or decreasing relationship with the response), must
-either be integer valued or an ordered factor. As opposed to a continuous
+monotonically increasing or decreasing relationship with the response), can
+be integer valued or an ordered factor. Other numeric predictors are modeled
+with monotonic splines (see `help("mo")`). As opposed to a continuous
 predictor, predictor categories (or integers) are not assumed to be equidistant
 with respect to their effect on the response variable. Instead, the distance
 between adjacent predictor categories (or integers) is estimated from the data

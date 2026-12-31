@@ -400,9 +400,13 @@ data_sp <- function(bframe, data, data2, prior) {
     # prepare data specific to monotonic effects
     out[[paste0("Imo", p)]] <- max(unlist(spframe$Imo))
     calls_mo <- unlist(spframe$calls_mo)
+    degree_mo <- unlist(spframe$degree_mo)
     # monotonic splines use the knots of the original data
     Xmo <- lapply(seq_along(calls_mo), function(i) {
-      get_mo_values(calls_mo[[i]], data = data, knots = basis$knots_mo[[i]])
+      get_mo_values(
+        calls_mo[[i]], data = data, degree = degree_mo[i],
+        knots = basis$knots_mo[[i]]
+      )
     })
     Xmo_names <- paste0("Xmo", p, "_", seq_along(Xmo))
     c(out) <- setNames(Xmo, Xmo_names)

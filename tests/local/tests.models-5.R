@@ -265,9 +265,10 @@ test_that("monotonic splines work correctly", suppressWarnings({
   set.seed(1234)
   dat <- data.frame(x = runif(200, 0, 10), z = rnorm(200))
   dat$y <- 3 * plogis(2 * (dat$x - 5)) + 0.5 * dat$z + rnorm(200, sd = 0.5)
-  fit <- brm(y ~ mo(x, degree = 2) + z, data = dat, refresh = 0)
+  # the default degree is 2 for non-integer variables
+  fit <- brm(y ~ mo(x) + z, data = dat, refresh = 0)
   # 'bsp' is the average change per knot interval: 3 / 10
-  expect_range(fixef(fit)["moxdegreeEQ2", "Estimate"], 0.2, 0.4)
+  expect_range(fixef(fit)["mox", "Estimate"], 0.2, 0.4)
   expect_ggplot(plot(conditional_effects(fit, "x"), plot = FALSE)[[1]])
 
   # each draw is monotonic and constant outside of the knots
