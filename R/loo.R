@@ -261,6 +261,7 @@ compute_loo <- function(x, criterion, newdata = NULL, resp = NULL,
     message("Recomputing '", criterion, "' for model '", model_name, "'")
   }
   if (!is.loo(out) || !use_stored) {
+    stop_if_projection(x)
     args <- nlist(x, newdata, resp, model_name, ...)
     out <- do_call(paste0(".", criterion), args)
     attr(out, "yhash") <- hash_response(x, newdata = newdata, resp = resp)
@@ -771,6 +772,8 @@ r_eff_log_lik <- function(x, ...) {
 
 #' @export
 r_eff_log_lik.matrix <- function(x, fit, allow_na = FALSE, ...) {
+  # stop instead of returning 1 because PSIS is invalid for projected draws
+  stop_if_projection(fit)
   if (is.brmsfit_multiple(fit)) {
     # due to stacking of chains from multiple models
     # efficiency computations will likely be incorrect
