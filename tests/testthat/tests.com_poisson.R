@@ -62,11 +62,12 @@ test_that("COM-Poisson log_lik applies censoring, truncation, and weights", {
         class = "brmsprep")
       if (is.finite(bounds[1])) prep$data$lb <- bounds[1]
       if (is.finite(bounds[2])) prep$data$ub <- bounds[2]
-      mass <- switch(as.character(cens),
-        "0" = ref$p[2], "-1" = sum(ref$p[ref$y <= 1]),
-        "1" = sum(ref$p[ref$y > 1]),
-        "2" = sum(ref$p[ref$y > 1 & ref$y <= 3]))
-      norm <- sum(ref$p[ref$y >= ceiling(bounds[1]) & ref$y <= bounds[2]])
+      in_bounds <- ref$y >= ceiling(bounds[1]) & ref$y <= bounds[2]
+      event <- switch(as.character(cens),
+        "0" = ref$y == 1, "-1" = ref$y <= 1,
+        "1" = ref$y > 1, "2" = ref$y > 1 & ref$y <= 3)
+      mass <- sum(ref$p[in_bounds & event])
+      norm <- sum(ref$p[in_bounds])
       expect_equal(brms:::log_lik_com_poisson(1, prep),
                    rep(2.5 * (log(mass) - log(norm)), 2), tolerance = 1e-10)
     }
@@ -206,7 +207,7 @@ test_that("compiled COM-Poisson values and gradients match independent reference
     "real lnorm = log_diff_exp(com_poisson_lcdf(5 | 0.8, 2), com_poisson_lcdf(-1 | 0.8, 2));",
     "ll[1] = com_poisson_lpmf(1 | 0.8, 2) - lnorm;",
     "ll[2] = com_poisson_lcdf(1 | 0.8, 2) - lnorm;",
-    "ll[3] = com_poisson_lccdf(1 | 0.8, 2) - lnorm;",
+    "ll[3] = log_diff_exp(com_poisson_lccdf(1 | 0.8, 2), com_poisson_lccdf(5 | 0.8, 2)) - lnorm;",
     "ll[4] = log_diff_exp(com_poisson_lcdf(3 | 0.8, 2), com_poisson_lcdf(1 | 0.8, 2)) - lnorm; }")
   sf <- tempfile(fileext = ".stan")
   writeLines(code, sf)
