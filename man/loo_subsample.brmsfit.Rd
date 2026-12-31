@@ -30,8 +30,13 @@ values as model names.}
 Efficient approximate leave-one-out cross-validation (LOO) using subsampling
 }
 \details{
-More details can be found on
-\code{\link[loo:loo_subsample]{loo_subsample}}.
+By default, relative efficiencies are estimated for all
+observations. Pass \code{r_eff} through \code{...} to supply them
+instead. Use a scalar for a common value or a vector with one value
+per observation. A value of 1 assumes nearly independent posterior
+draws and can make effective sample size and Monte Carlo error estimates
+too optimistic for autocorrelated draws. See
+\code{\link[loo:loo_subsample]{loo_subsample}} for details.
 }
 \examples{
 \dontrun{

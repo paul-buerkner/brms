@@ -4,8 +4,13 @@
 #'
 #' @inheritParams loo.brmsfit
 #'
-#' @details More details can be found on
-#' \code{\link[loo:loo_subsample]{loo_subsample}}.
+#' @details By default, relative efficiencies are estimated for all
+#' observations. Pass \code{r_eff} through \code{...} to supply them
+#' instead. Use a scalar for a common value or a vector with one value
+#' per observation. A value of 1 assumes nearly independent posterior
+#' draws and can make effective sample size and Monte Carlo error estimates
+#' too optimistic for autocorrelated draws. See
+#' \code{\link[loo:loo_subsample]{loo_subsample}} for details.
 #'
 #' @examples
 #' \dontrun{
@@ -38,10 +43,10 @@ loo_subsample.brmsfit <- function(x, ..., compare = TRUE, resp = NULL,
 
 # compute 'loo_subsample' criterion using the 'loo' package
 # @param model_name ignored but included to avoid being passed to '...'
-.loo_subsample <- function(x, newdata, resp, model_name, ...) {
+.loo_subsample <- function(x, newdata, resp, model_name, ..., r_eff = NULL) {
   loo_args <- prepare_loo_args(
-    x, newdata = newdata, resp = resp,
-    pointwise = TRUE, ...
+    x, newdata = newdata, resp = resp, pointwise = TRUE, ...,
+    r_eff_override = r_eff
   )
   do_call("loo_subsample", loo_args, pkg = "loo")
 }
