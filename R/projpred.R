@@ -48,14 +48,11 @@
 #'   \code{wrhs} and \code{orhs}, respectively.
 #'
 #'   With \code{latent = TRUE}, results on the response scale are available for
-#'   the families \code{gaussian}, \code{bernoulli}, \code{binomial},
-#'   \code{beta_binomial}, \code{poisson}, \code{negbinomial}, \code{weibull},
-#'   \code{lognormal}, \code{cox}, and \code{cumulative}, for the zero-inflated
-#'   versions of the binomial and count families, and for the hurdle versions
-#'   of the count families. The addition terms \code{se}, \code{trials},
-#'   \code{cens}, and \code{trunc} are supported for most of these families.
-#'   With \code{se}, use only the results on the response scale. \pkg{brms}
-#'   gives a warning if it does not support the response scale for a model.
+#'   most families, including \code{cumulative}, \code{sratio}, \code{cratio},
+#'   \code{acat}, and most zero-inflated and hurdle families, and for the
+#'   addition terms \code{se}, \code{trials}, \code{cens}, and \code{trunc}.
+#'   \pkg{brms} gives a warning if it does not support the response scale for a
+#'   model. With \code{se}, use only the results on the response scale.
 #'
 #'   For \code{cox} models, \pkg{projpred} gets relative hazards and not event
 #'   times as predictions, so use only the performance statistics ELPD, MLPD,
@@ -133,8 +130,16 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
 
   # check if the model is supported by projpred
   bterms <- brmsterms(formula)
-  if (length(bterms$dpars) > 1L && !conv_cats_dpars(family)) {
-    stop2("Projpred does not support distributional models.")
+  if (!conv_cats_dpars(family)) {
+    # a dpar with only an intercept has no terms to select
+    dpars_other <- setdiff(names(bterms$dpars), "mu")
+    icpt_only <- ulapply(bterms$dpars[dpars_other], function(x) {
+      formula2str(x$formula) == "~1"
+    })
+    # the functions for ordinal models need a 'disc' without a formula
+    if (!all(icpt_only) || "disc" %in% dpars_other) {
+      stop2("Projpred does not support distributional models.")
+    }
   }
   if (conv_cats_dpars(family) && length(formula$pforms)) {
     stop2("Projpred does not support category-specific formulas.")
@@ -143,7 +148,8 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
     stop2("Projpred does not support non-linear models.")
   }
   # get_effect() checks the terms of all dpars: if conv_cats_dpars(family),
-  # the dpars are 'mu<category>' (no 'mu'); other dpars stopped above
+  # the dpars are 'mu<category>' (no 'mu'); other dpars stopped above or have
+  # only an intercept
   not_ok_term_types <- setdiff(
     all_term_types(), c("fe", "re", "offset", "sm", "sp")
   )
@@ -153,6 +159,16 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
   if (any(has_not_ok)) {
     stop2("Projpred only supports standard multilevel, smoothing, and ",
           "monotonic terms as well as offsets.")
+  }
+  if (has_subset(bterms)) {
+    # brms gives predictions, weights and offsets only for the rows of
+    # 'subset', but projpred needs them for all rows of 'data'
+    subset <- get_ad_values(bterms, "subset", "subset", object$data)
+    if (!all(as.logical(subset))) {
+      stop2("Projpred does not support the addition argument 'subset' if it ",
+            "excludes observations of the response. Please fit a model only ",
+            "to the observations in the subset.")
+    }
   }
   sp_terms <- get_effect(bterms, target = "sp")
   if (length(sp_terms)) {
@@ -211,22 +227,23 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
       # the SD of the latent Gaussian distribution, if the family has a dpar
       # for it (see latent_oscale_families())
       dis_dpar <- latent_dis_dpar(family$family, family$link)
-      if (!is.null(dis_dpar)) {
-        if (no_sigma(bterms)) {
-          # with 'se(sigma = FALSE)', 'sigma' is fixed at 0
-          dis <- rep(0, ndraws(object))
-        } else {
-          dis <- paste0(dis_dpar, usc(resp))
-          dis <- as.data.frame(object, variable = dis)[[dis]]
-        }
-      }
     } else {
-      if (family$family == "gaussian") {
-        dis <- paste0("sigma", usc(resp))
-        dis <- as.data.frame(object, variable = dis)[[dis]]
-      } else if (family$family == "Gamma") {
-        dis <- paste0("shape", usc(resp))
-        dis <- as.data.frame(object, variable = dis)[[dis]]
+      dis_dpar <- switch(family$family,
+        gaussian = "sigma", Gamma = "shape", negbinomial = "shape"
+      )
+    }
+    if (!is.null(dis_dpar)) {
+      if (no_sigma(bterms)) {
+        # with 'se(sigma = FALSE)', 'sigma' is fixed at 0
+        dis <- rep(0, ndraws(object))
+      } else {
+        # with 'sigma ~ 1' or 'shape ~ 1', the fit has only draws of the
+        # intercept on the link scale, so compute the dpar for one observation
+        # (it is the same for all observations)
+        dis <- posterior_linpred(
+          object, newdata = object$data[1, , drop = FALSE], resp = resp,
+          dpar = dis_dpar, transform = TRUE
+        )[, 1]
       }
     }
   }
@@ -331,11 +348,12 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
     # argument 'latent_oscale_vars' needs projpred 3.1.0
     require_package("projpred", "3.1.0")
     # brms adds its functions only if the user passes none of these arguments
+    # (for ordinal families: if the user does not pass 'latent_ilink')
     oscale_args <- c("latent_ilink", "latent_ll_oscale", "latent_ppd_oscale",
                      "latent_epred", "latent_y_unqs", "latent_oscale_vars")
-    if (family$family == "cumulative") {
-      args$latent_ilink <- latent_ilink_cumulative(
-        object = object, family = family, bterms = bterms, resp = resp
+    if (family$family %in% c("cumulative", "sratio", "cratio", "acat")) {
+      args$latent_ilink <- args$latent_ilink %||% latent_ilink_ordinal(
+        object = object, family = family, resp = resp
       )
     } else if (!any(oscale_args %in% names(args))) {
       c(args) <- latent_oscale_funs(
@@ -350,10 +368,7 @@ get_refmodel.brmsfit <- function(object, newdata = NULL, resp = NULL,
             "'latent_oscale_vars' (see ?projpred::extend_family).")
     }
     # TODO: If requested by users, add response-scale support for more families.
-    # Ordinal families other than cumulative() need a `latent_ilink` function
-    # that gives the category probabilities (projpred has the other functions
-    # for categorical responses). Families with a numeric response can be added
-    # in latent_oscale_families().
+    # Families with a numeric response can be added in latent_oscale_families().
   }
   out <- do_call(projpred::init_refmodel, args)
   # warn only after projpred accepted the model (for example the family)
@@ -445,25 +460,22 @@ warn_wrhs_orhs <- function(arg_nm) {
 }
 
 # Construct the inverse-link function required for the latent projection in case
-# of the cumulative family.
+# of the families cumulative, sratio, cratio, and acat.
 #
 # @param object See argument `object` of get_refmodel.brmsfit(), but here, the
 #   `object` as modified inside of get_refmodel.brmsfit() is required.
 # @param family The `family` object corresponding to `object` (taking `resp`
 #   into account). Could be re-inferred from `object` and `resp`, but for
 #   computational efficiency, this is avoided.
-# @param bterms The `brmsterms` object corresponding to `object` (or rather
-#   `object`'s `formula`, taking `resp` into account). Could be re-inferred from
-#   `object` and `resp`, but for computational efficiency, this is avoided.
 # @param resp See argument `resp` of get_refmodel.brmsfit(), but here, the
 #   `resp` as modified inside of get_refmodel.brmsfit() is required.
 #
 # @return A function to be supplied to projpred::extend_family()'s argument
 #   `latent_ilink`.
-latent_ilink_cumulative <- function(object, family, bterms, resp) {
+latent_ilink_ordinal <- function(object, family, resp) {
   stopifnot(!is.null(family$cats))
   draws_mat <- as_draws_matrix(object)
-  thres_regex <- paste0("^b", usc(combine_prefix(bterms)), "_Intercept\\[")
+  thres_regex <- paste0("^b", usc(resp), "_Intercept\\[")
   thres_draws <- prepare_draws(draws_mat, variable = thres_regex, regex = TRUE)
   if (ncol(thres_draws) > length(family$cats) - 1L) {
     stop2("Currently, projpred does not support group-specific thresholds ",
@@ -471,8 +483,12 @@ latent_ilink_cumulative <- function(object, family, bterms, resp) {
   }
   # Note: Currently, `disc` should always be constantly 1 because
   # distributional models are not allowed here.
-  disc_regex <- paste0("^", "disc", resp, "$")
+  disc_regex <- paste0("^disc", usc(resp), "$")
   disc_draws <- prepare_draws(draws_mat, variable = disc_regex, regex = TRUE)
+  inv_link_fun <- paste0("inv_link_", family$family)
+  inv_link_fun <- get(inv_link_fun, asNamespace("brms"))
+  # some families use 'mu - thres' instead of 'thres - mu'
+  thres_sign <- if (has_eta_minus_thres(family)) -1 else 1
 
   out <- function(lpreds, cl_ref, wdraws_ref = rep(1, length(cl_ref))) {
     thres_agg <- projpred::cl_agg(thres_draws, cl = cl_ref, wdraws = wdraws_ref)
@@ -487,12 +503,12 @@ latent_ilink_cumulative <- function(object, family, bterms, resp) {
       # * `lpreds` is S_agg x N (with N denoting the number of (possibly
       #   new) observations (not necessarily the original number of
       #   observations)).
-      disc_agg * (thres_agg_c - lpreds)
+      thres_sign * disc_agg * (thres_agg_c - lpreds)
     }, simplify = FALSE)
     # Coerce to an S_agg x N x C_lat array:
     lpreds_thres <- do.call(abind, c(lpreds_thres, rev.along = 0))
     # Transform to response space, yielding an S_agg x N x C_cat array:
-    return(inv_link_cumulative(lpreds_thres, link = family$link))
+    return(inv_link_fun(lpreds_thres, link = family$link))
   }
   # Free up some memory (keeping `draws_mat` and `object` would lead to
   # unnecessary memory usage because they would continue to live in the
@@ -506,22 +522,37 @@ latent_ilink_cumulative <- function(object, family, bterms, resp) {
 # analyses with the latent projection. The functions call log_lik_<family>(),
 # posterior_predict_<family>(), and posterior_epred_<family>() with `mu`
 # replaced by the (projected) predictions. A family can be added here if these
-# functions use only `mu`, dpars that are not predicted, and the data elements
-# set in latent_oscale_funs() (`Y`, `cens`, `lb`, `ub`, `trials`, and `se`).
+# functions use only `mu`, dpars with at most an intercept, and the data
+# elements set in latent_oscale_funs() (`Y`, `cens`, `lb`, `ub`, `trials`, and
+# `se`).
 # The functions of Cox models also use the baseline hazard.
-# Element `dis` names a dpar that is the SD of the latent Gaussian distribution
-# if the link is the identity (see latent_dis_dpar()).
+# Element `dis` names the dpar for which the submodels use the projected SD of
+# the latent Gaussian distribution if the link is the identity (see
+# latent_dis_dpar()). Set it only for the families listed in the description of
+# argument `latent_lost` of ?projpred::extend_family. For other families, the
+# variance of the submodels would be too large.
 latent_oscale_families <- function() {
   list(
     gaussian = list(dis = "sigma"),
+    student = list(dis = "sigma"),
+    skew_normal = list(),
     poisson = list(),
     negbinomial = list(),
+    geometric = list(),
     zero_inflated_poisson = list(),
     zero_inflated_negbinomial = list(),
     hurdle_poisson = list(),
     hurdle_negbinomial = list(),
     weibull = list(),
     lognormal = list(dis = "sigma"),
+    shifted_lognormal = list(),
+    exponential = list(),
+    # the names that get_refmodel() uses for 'gamma' and 'beta'
+    Gamma = list(),
+    Beta = list(),
+    hurdle_gamma = list(),
+    hurdle_lognormal = list(),
+    zero_inflated_beta = list(),
     cox = list(),
     binomial = list(),
     beta_binomial = list(),
@@ -577,7 +608,7 @@ latent_oscale_unsupported <- function(family_name, bterms, data) {
     }
     # brms has no expected values for some truncated families
     # cox models need the baseline hazard at the truncation bounds
-    epred_trunc_fun <- paste0("posterior_epred_trunc_", family_name)
+    epred_trunc_fun <- paste0("posterior_epred_trunc_", tolower(family_name))
     no_trunc_support <- family_name == "cox" ||
       !exists(epred_trunc_fun, asNamespace("brms"), inherits = FALSE)
     if (no_trunc_support) {
@@ -611,7 +642,8 @@ warn_projpred_ignored_ad <- function(family_name, bterms, data) {
 # Construct the functions required for response-scale analyses with the latent
 # projection for the families in latent_oscale_families().
 #
-# @param object, family, bterms, resp See latent_ilink_cumulative().
+# @param object, family, resp See latent_ilink_ordinal().
+# @param bterms A brmsterms object.
 # @param warn Warn if the model is not supported?
 #
 # @return NULL if projpred defines the functions for the family or if the
@@ -657,12 +689,15 @@ latent_oscale_funs <- function(object, family, bterms, resp, warn = TRUE) {
   rm(object)
 
   dis_dpar <- latent_dis_dpar(family$family, family$link)
-  # other dpars are not predicted (no distributional models) and their draws
-  # are aggregated in the same way as the projected draws; rep_len() is
-  # required for fixed dpars of older models, which are single values
+  # other dpars have the same value for all observations and their draws are
+  # aggregated in the same way as the projected draws; rep_len() is required
+  # for fixed dpars of older models, which are single values
   prep$dpars$mu <- NULL
-  aux_draws <- lapply(prep$dpars[setdiff(names(prep$dpars), dis_dpar)],
-                      function(x) as.matrix(rep_len(x, prep$ndraws)))
+  aux_dpars <- setdiff(names(prep$dpars), dis_dpar)
+  aux_draws <- lapply(aux_dpars, function(dp) {
+    as.matrix(rep_len(get_dpar(prep, dp, i = 1), prep$ndraws))
+  })
+  names(aux_draws) <- aux_dpars
 
   # truncation bounds are the same for all observations (see above)
   lb <- prep$data[["lb"]][1]

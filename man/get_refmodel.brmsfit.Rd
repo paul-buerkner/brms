@@ -87,14 +87,11 @@ The \code{extract_model_data} function used internally by
   \code{wrhs} and \code{orhs}, respectively.
 
   With \code{latent = TRUE}, results on the response scale are available for
-  the families \code{gaussian}, \code{bernoulli}, \code{binomial},
-  \code{beta_binomial}, \code{poisson}, \code{negbinomial}, \code{weibull},
-  \code{lognormal}, \code{cox}, and \code{cumulative}, for the zero-inflated
-  versions of the binomial and count families, and for the hurdle versions
-  of the count families. The addition terms \code{se}, \code{trials},
-  \code{cens}, and \code{trunc} are supported for most of these families.
-  With \code{se}, use only the results on the response scale. \pkg{brms}
-  gives a warning if it does not support the response scale for a model.
+  most families, including \code{cumulative}, \code{sratio}, \code{cratio},
+  \code{acat}, and most zero-inflated and hurdle families, and for the
+  addition terms \code{se}, \code{trials}, \code{cens}, and \code{trunc}.
+  \pkg{brms} gives a warning if it does not support the response scale for a
+  model. With \code{se}, use only the results on the response scale.
 
   For \code{cox} models, \pkg{projpred} gets relative hazards and not event
   times as predictions, so use only the performance statistics ELPD, MLPD,
