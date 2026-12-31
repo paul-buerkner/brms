@@ -117,6 +117,13 @@ bridge_sampler.brmsfit <- function(samples, recompile = FALSE, ...) {
 #'   Thus, please set \code{save_all_pars = TRUE} in the call to \code{brm},
 #'   if you are planning to apply \code{bayes_factor} to your models.
 #'
+#'   Improper priors have arbitrary normalizing constants. The Bayes factor
+#'   is undefined if these constants do not cancel between the models.
+#'   This method warns when the models assign improper flat priors to
+#'   different population-level coefficients, matched by coefficient name
+#'   and model component. Check that any shared improper priors describe
+#'   the same parameters on the same scale.
+#'
 #'   The computation of Bayes factors based on bridge sampling requires
 #'   a lot more posterior samples than usual. A good conservative
 #'   rule of thumb is perhaps 10-fold more samples (read: the default of 4000
@@ -166,11 +173,33 @@ bayes_factor.brmsfit <- function(x1, x2, log = FALSE, ...) {
   model_name_1 <- deparse0(substitute(x1))
   model_name_2 <- deparse0(substitute(x2))
   match_response(list(x1, x2))
+  flat1 <- flat_population_priors(x1)
+  flat2 <- flat_population_priors(x2)
+  if (anyNA(match_rows(flat1, flat2)) || anyNA(match_rows(flat2, flat1))) {
+    warning2(
+      "The models have different coefficients with improper flat priors. ",
+      "The Bayes factor may be undefined. Use proper priors for these coefficients."
+    )
+  }
   bridge1 <- bridge_sampler(x1, ...)
   bridge2 <- bridge_sampler(x2, ...)
   out <- bayes_factor(bridge1, bridge2, log = log)
   attr(out, "model_names") <- c(model_name_1, model_name_2)
   out
+}
+
+# Find population-level coefficients with no prior density and unbounded support.
+flat_population_priors <- function(x) {
+  prior <- subset2(prior_summary(x), class = "b")
+  coefs <- prior[nzchar(prior$coef) & !nzchar(prior$prior), ]
+  flat <- logical(nrow(coefs))
+  for (i in seq_rows(coefs)) {
+    if (!nzchar(stan_base_prior(prior, sel_prior = coefs[i, ]))) {
+      bounds <- stan_base_prior(prior, c("lb", "ub"), sel_prior = coefs[i, ])
+      flat[i] <- bounds$lb %in% c("", "-Inf") || bounds$ub %in% c("", "Inf")
+    }
+  }
+  coefs[flat, c("coef", vars_prefix())]
 }
 
 #' Posterior Model Probabilities from Marginal Likelihoods
